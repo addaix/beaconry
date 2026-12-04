@@ -1,0 +1,19 @@
+# beaconry
+
+> Monitoring notifications that remember what they said and why: alert evaluation, a scrubbed history with evidence, delivery channels, and agent-readable surfaces.
+
+
+## Pages in this subsection
+
+- [beaconry](beaconry.html.md): beaconry: monitoring notifications that remember what they said, and why.
+- [beaconry.channels](beaconry.channels.html.md): Delivery channels: callables that take a &#96;Notice&#96; and send it.
+- [beaconry.evidence](beaconry.evidence.html.md): Evidence gathered when a notice is due: what an agent will want to read about it.
+- [beaconry.history](beaconry.history.html.md): The history of every notice: what was sent, when, why, with what evidence.
+- [beaconry.model](beaconry.model.html.md): The data beaconry speaks: a check result, a notice, and an alert policy.
+- [beaconry.monitor](beaconry.monitor.html.md): One monitoring step: evaluate, gather, scrub, send, record, persist.
+- [beaconry.stores](beaconry.stores.html.md): Where beaconry keeps its data by default: JSON files under one data root.
+- [beaconry.tools](beaconry.tools.html.md): The agent-facing read tools: plain functions returning JSON-ready data.
+
+## Optional
+
+- [Top-level llms.txt](../llms.txt): Complete documentation index.

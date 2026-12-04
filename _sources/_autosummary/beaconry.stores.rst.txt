@@ -1,0 +1,14 @@
+beaconry.stores
+===============
+
+.. automodule:: beaconry.stores
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      beaconry_home
+      default_store
+      json_store
+   

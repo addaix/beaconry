@@ -1,0 +1,26 @@
+# beaconry
+
+> Monitoring notifications that remember what they said and why: alert evaluation, a scrubbed history with evidence, delivery channels, and agent-readable surfaces.
+
+
+## Pages
+
+- [beaconry](index.html.md): Monitoring notifications that remember what they said, and why.
+- [API reference](api.html.md): | &#96;beaconry&#96;   | beaconry: monitoring notifications that remember what they said, and why.   |
+- [beaconry](_autosummary/beaconry.html.md): beaconry: monitoring notifications that remember what they said, and why.
+- [beaconry.channels](_autosummary/beaconry.channels.html.md): Delivery channels: callables that take a &#96;Notice&#96; and send it.
+- [beaconry.evidence](_autosummary/beaconry.evidence.html.md): Evidence gathered when a notice is due: what an agent will want to read about it.
+- [beaconry.history](_autosummary/beaconry.history.html.md): The history of every notice: what was sent, when, why, with what evidence.
+- [beaconry.model](_autosummary/beaconry.model.html.md): The data beaconry speaks: a check result, a notice, and an alert policy.
+- [beaconry.monitor](_autosummary/beaconry.monitor.html.md): One monitoring step: evaluate, gather, scrub, send, record, persist.
+- [beaconry.stores](_autosummary/beaconry.stores.html.md): Where beaconry keeps its data by default: JSON files under one data root.
+- [beaconry.tools](_autosummary/beaconry.tools.html.md): The agent-facing read tools: plain functions returning JSON-ready data.
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-04 08:53 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+
+## Optional
+
+- [beaconry.md](beaconry.md): Complete documentation in a single file.
+
+## Build
+
+- [build_info.json](build_info.json): build provenance (commit, version, tool versions, whether the docs match the package)

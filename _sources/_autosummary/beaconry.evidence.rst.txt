@@ -1,0 +1,13 @@
+beaconry.evidence
+=================
+
+.. automodule:: beaconry.evidence
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      gather_default
+      journal
+   

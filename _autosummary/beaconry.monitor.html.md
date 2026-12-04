@@ -1,0 +1,72 @@
+# beaconry.monitor
+
+One monitoring step: evaluate, gather, scrub, send, record, persist.
+
+[`tick()`](#beaconry.monitor.tick) is the one call a monitor makes after running its checks. Every step is a
+keyword argument with a working default:
+
+| `history=`     | where notices are recorded (default: JSON files on disk)                                                                                |
+|----------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| `state_store=` | where the alert state lives, keyed by source (default: JSON files)                                                                      |
+| `send=`        | how a notice is delivered (default: [`ntfy_sender()`](beaconry.channels.html.md#beaconry.channels.ntfy_sender))       |
+| `gather=`      | what evidence is gathered (default: [`gather_default()`](beaconry.evidence.html.md#beaconry.evidence.gather_default)) |
+| `scrub=`       | how secrets are removed (default: `scrub()`)                                                                                            |
+| `policy=`      | alert policy or settings data (default: [`Policy`](beaconry.model.html.md#beaconry.model.Policy))                  |
+
+[`notify()`](#beaconry.monitor.notify) (scrub, send, record) is the same last half on its own, for an alerter
+that decides for itself when to speak; [`adopt_state()`](#beaconry.monitor.adopt_state) imports the state a monitor
+kept before it moved onto beaconry.
+
+Every notice that is due is recorded, with its delivery outcome, including failed
+deliveries: the history is what an agent reads, and “the alert never arrived” is part
+of the story.
+
+### Functions
+
+| [`adopt_state`](#beaconry.monitor.adopt_state)(raw, \*, source[, state_store, ...])   | Import a monitor's existing alert state (JSON or legacy one-line text) for `source`.   |
+|-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| [`notify`](#beaconry.monitor.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.             |
+| [`send_test`](#beaconry.monitor.send_test)(source, \*[, history, send, scrub, ...]) | Send and record a "monitoring is live" test notice for `source`.                       |
+| [`tick`](#beaconry.monitor.tick)(checks, \*, source[, history, ...])           | Evaluate `checks` for `source`; send, record and return the notice due, if any.        |
+
+### beaconry.monitor.adopt_state(raw, , source, state_store=None, replace=False)
+
+Import a monitor’s existing alert state (JSON or legacy one-line text) for `source`.
+
+For a monitor moving onto beaconry: the state it kept (`raw`: file text, bytes or a
+dict) becomes the state [`tick()`](#beaconry.monitor.tick) starts from, so the move does not re-send the
+alert that is already out. Does nothing when `source` already has a state, unless
+`replace`. Returns the state now held.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### beaconry.monitor.notify(notice, , send=None, history=None, scrub=None, secrets=())
+
+Scrub, send and record one notice; return it with its `id` and `delivery`.
+
+The building block for an alerter that decides for itself when to speak (one that
+does not go through [`tick()`](#beaconry.monitor.tick)). The notice is recorded whether or not delivery
+worked; a failure to record is reported on stderr, never raised, since the notice
+may already have been delivered.
+
+* **Return type:**
+  [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
+
+### beaconry.monitor.send_test(source, , history=None, send=None, scrub=None, now=None, secrets=(), label=None)
+
+Send and record a “monitoring is live” test notice for `source`.
+
+* **Return type:**
+  [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
+
+### beaconry.monitor.tick(checks, , source, history=None, state_store=None, send=None, gather=None, scrub=None, policy=None, now=None, secrets=(), label=None)
+
+Evaluate `checks` for `source`; send, record and return the notice due, if any.
+
+`checks` are [`Check`](beaconry.model.html.md#beaconry.model.Check) objects or check dicts. `secrets`
+are literal values to scrub from the notice (the sender’s own, such as the ntfy
+topic, are added). `label` names the source in titles (default: `source`).
+
+* **Return type:**
+  [`Notice`](beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)

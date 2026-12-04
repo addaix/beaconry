@@ -1,0 +1,20 @@
+beaconry.model
+==============
+
+.. automodule:: beaconry.model
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      resolve_policy
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Check
+      Notice
+      Policy
+   

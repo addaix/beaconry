@@ -1,0 +1,19 @@
+beaconry.history
+================
+
+.. automodule:: beaconry.history
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      check_source
+      parse_since
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      History
+   

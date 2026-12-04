@@ -1,0 +1,15 @@
+beaconry.monitor
+================
+
+.. automodule:: beaconry.monitor
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      adopt_state
+      notify
+      send_test
+      tick
+   

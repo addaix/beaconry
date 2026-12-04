@@ -1,0 +1,22 @@
+beaconry.tools
+==============
+
+.. automodule:: beaconry.tools
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      check_host
+      latest
+      list_notices
+      show
+      sources
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      RemoteError
+   

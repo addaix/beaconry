@@ -1,0 +1,50 @@
+﻿beaconry
+========
+
+.. automodule:: beaconry
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      adopt_state
+      alert_part
+      beaconry_home
+      correspond_sender
+      evaluate
+      gather_default
+      journal
+      json_store
+      notify
+      ntfy_sender
+      parse_state
+      resolve_policy
+      scrub
+      send_test
+      signature
+      tick
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Check
+      Decision
+      History
+      Notice
+      Policy
+   
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   channels
+   evidence
+   history
+   model
+   monitor
+   stores
+   tools
