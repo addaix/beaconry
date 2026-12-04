@@ -205,8 +205,10 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.channels.html">beaconry.channels</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.evidence.html">beaconry.evidence</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.history.html">beaconry.history</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.model.html">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.tools.html">beaconry.tools</a></li>
 </ul>
@@ -246,12 +248,15 @@
         </div>
         <article role="main" id="furo-main-content">
           <h1>Source code for beaconry.tools</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""The agent-facing read tools: plain functions returning JSON-ready data.</span>
+<span></span><span class="sd">"""The agent-facing tools: plain functions taking and returning JSON-ready data.</span>
 
 <span class="sd">This module is the single source of truth for every surface: the CLI</span>
-<span class="sd">(:mod:`beaconry.__main__`) and, next, the MCP server project these same functions.</span>
+<span class="sd">(:mod:`beaconry.__main__`) and the MCP server (:mod:`beaconry.mcp`) project these same</span>
+<span class="sd">functions. :data:`READ_TOOLS` read the notice history and the settings;</span>
+<span class="sd">:data:`WRITE_TOOLS` change how a source alerts (a knob, a silence, an acknowledgement),</span>
+<span class="sd">each change validated and audited. Nothing here deletes a source or edits the history.</span>
 
-<span class="sd">Every tool takes ``on=HOST`` to read another machine's history instead: it runs</span>
+<span class="sd">Every tool takes ``on=HOST`` to act on another machine instead: it runs</span>
 <span class="sd">``ssh HOST beaconry &lt;command&gt; ... --json`` and returns the parsed reply. The remote</span>
 <span class="sd">command is ``$BEACONRY_REMOTE_CMD`` if set (for a host where ``beaconry`` is not on a</span>
 <span class="sd">non-interactive ``PATH``), else ``beaconry``.</span>
@@ -265,7 +270,8 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">History</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span> <span class="k">as</span> <span class="n">_settings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">History</span><span class="p">,</span> <span class="n">check_source</span>
 
 
 <div class="viewcode-block" id="RemoteError">
@@ -304,7 +310,7 @@
     <span class="n">argv</span> <span class="o">=</span> <span class="p">[</span><span class="n">command</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">positional</span> <span class="k">if</span> <span class="n">p</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">)]</span>
     <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">options</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">argv</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"--</span><span class="si">{</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'_'</span><span class="p">,</span><span class="w"> </span><span class="s1">'-'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)]</span>
+            <span class="n">argv</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"--</span><span class="si">{</span><span class="n">name</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s1">'_'</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'_'</span><span class="p">,</span><span class="w"> </span><span class="s1">'-'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)]</span>
     <span class="n">remote_cmd</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"BEACONRY_REMOTE_CMD"</span><span class="p">,</span> <span class="s2">"beaconry"</span><span class="p">)</span>
     <span class="n">line</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="n">remote_cmd</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="n">shlex</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">argv</span><span class="p">),</span> <span class="s2">"--json"</span><span class="p">])</span>
     <span class="k">try</span><span class="p">:</span>
@@ -402,7 +408,140 @@
 
 
 
-<span class="n">_dispatch_funcs</span> <span class="o">=</span> <span class="p">[</span><span class="n">latest</span><span class="p">,</span> <span class="n">list_notices</span><span class="p">,</span> <span class="n">show</span><span class="p">,</span> <span class="n">sources</span><span class="p">]</span>
+<div class="viewcode-block" id="settings">
+<a class="viewcode-back" href="../../_autosummary/beaconry.tools.html#beaconry.tools.settings">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">settings</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">on</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""How a source alerts: its declared knobs, its policy and its active silences.</span>
+
+<span class="sd">    For each knob and policy field: the current ``value``, the ``default``, whether it</span>
+<span class="sd">    is ``overridden``, and its declaration (type, min, max, help, unit). Without</span>
+<span class="sd">    ``source``, one such view per source that has notices or settings.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"settings"</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">source</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_settings</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">))</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">_settings</span><span class="o">.</span><span class="n">configured_sources</span><span class="p">())</span> <span class="o">|</span> <span class="nb">set</span><span class="p">(</span><span class="n">History</span><span class="p">()</span><span class="o">.</span><span class="n">sources</span><span class="p">())</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">_settings</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">names</span><span class="p">)]</span></div>
+
+
+
+<div class="viewcode-block" id="set_knob">
+<a class="viewcode-back" href="../../_autosummary/beaconry.tools.html#beaconry.tools.set_knob">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">set_knob</span><span class="p">(</span>
+    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">value</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">on</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Set a declared knob or policy field of ``source``; returns the audit record.</span>
+
+<span class="sd">    ``name`` is a knob the source's monitor declared, or a policy field</span>
+<span class="sd">    (``renotify_hours``, ``renotify_max_hours``, ``recover_ticks``, ``retry_minutes``,</span>
+<span class="sd">    ``group_minutes``). ``value`` is checked against its type and range, and anything</span>
+<span class="sd">    else is refused. ``by`` names who is changing it, ``reason`` why. Undo by setting</span>
+<span class="sd">    the old value back (the record holds it).</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"set"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_settings</span><span class="o">.</span><span class="n">set_knob</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="silence">
+<a class="viewcode-back" href="../../_autosummary/beaconry.tools.html#beaconry.tools.silence">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">silence</span><span class="p">(</span>
+    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">match</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">for_</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">until</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">on</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Silence the failing checks of ``source`` that ``match`` covers, for a while.</span>
+
+<span class="sd">    ``match`` is a check key or a glob (``svc:*``). Give exactly one of ``for_`` (a</span>
+<span class="sd">    duration: ``4h``, ``2d``; at most 30 days) or ``until`` (an ISO time). A silenced</span>
+<span class="sd">    check is not pushed, and is listed under ``silenced`` in the notices recorded</span>
+<span class="sd">    meanwhile; when the silence ends and it still fails, it is pushed again. Returns</span>
+<span class="sd">    the silence (its ``id`` is what :func:`unsilence` takes).</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span>
+            <span class="n">on</span><span class="p">,</span> <span class="s2">"silence"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">match</span><span class="p">,</span> <span class="n">for_</span><span class="o">=</span><span class="n">for_</span><span class="p">,</span> <span class="n">until</span><span class="o">=</span><span class="n">until</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span>
+        <span class="p">)</span>
+    <span class="n">sid</span> <span class="o">=</span> <span class="n">_settings</span><span class="o">.</span><span class="n">silence</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">match</span><span class="p">,</span> <span class="n">for_</span><span class="o">=</span><span class="n">for_</span><span class="p">,</span> <span class="n">until</span><span class="o">=</span><span class="n">until</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">(</span>
+        <span class="n">s</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">_settings</span><span class="o">.</span><span class="n">silences</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">active_only</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">s</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="o">==</span> <span class="n">sid</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="unsilence">
+<a class="viewcode-back" href="../../_autosummary/beaconry.tools.html#beaconry.tools.unsilence">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">unsilence</span><span class="p">(</span>
+    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">on</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""End the silence ``id`` of ``source`` now; returns it, marked ended."""</span>
+    <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"unsilence"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="nb">id</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_settings</span><span class="o">.</span><span class="n">unsilence</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="nb">id</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="ack">
+<a class="viewcode-back" href="../../_autosummary/beaconry.tools.html#beaconry.tools.ack">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">ack</span><span class="p">(</span>
+    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">on</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops</span>
+<span class="sd">    repeating on every run and falls back to slow reminders until it clears. If it</span>
+<span class="sd">    turns critical again later, it repeats again. Returns the acknowledgement.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"ack"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_settings</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="audit">
+<a class="viewcode-back" href="../../_autosummary/beaconry.tools.html#beaconry.tools.audit">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">audit</span><span class="p">(</span>
+    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">since</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">50</span><span class="p">,</span>
+    <span class="n">on</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Settings changes newest first: ts, source, what, name, old, new, by, reason.</span>
+
+<span class="sd">    ``since`` is a duration (``2d``, ``6h``) or an ISO time.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"audit"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_settings</span><span class="o">.</span><span class="n">audit</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">)</span></div>
+
+
+
+<span class="c1">#: The tools that only read, and those that change how a source alerts.</span>
+<span class="n">READ_TOOLS</span> <span class="o">=</span> <span class="p">[</span><span class="n">latest</span><span class="p">,</span> <span class="n">list_notices</span><span class="p">,</span> <span class="n">show</span><span class="p">,</span> <span class="n">sources</span><span class="p">,</span> <span class="n">settings</span><span class="p">,</span> <span class="n">audit</span><span class="p">]</span>
+<span class="n">WRITE_TOOLS</span> <span class="o">=</span> <span class="p">[</span><span class="n">set_knob</span><span class="p">,</span> <span class="n">silence</span><span class="p">,</span> <span class="n">unsilence</span><span class="p">,</span> <span class="n">ack</span><span class="p">]</span>
+<span class="n">_dispatch_funcs</span> <span class="o">=</span> <span class="n">READ_TOOLS</span> <span class="o">+</span> <span class="n">WRITE_TOOLS</span>
 </pre></div>
         </article>
       </div>
@@ -431,7 +570,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=5c79bd3c"></script>
+</div><script src="../../_static/documentation_options.js?v=f539c95a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

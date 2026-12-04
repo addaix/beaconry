@@ -9,6 +9,7 @@ beaconry.history
    .. autosummary::
    
       check_source
+      parse_duration
       parse_since
    
    .. rubric:: Classes

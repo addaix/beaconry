@@ -21,6 +21,7 @@ True
 
 | [`check_source`](#beaconry.history.check_source)(source)          | `source` if it is a valid source name (letters, digits, `_.-`), else raise.          |
 |--------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| [`parse_duration`](#beaconry.history.parse_duration)(text)          | Seconds in a duration like `"90s"`, `"30m"`, `"4h"`, `"2d"` or `"1w"`.               |
 | [`parse_since`](#beaconry.history.parse_since)(since, \*[, now]) | An ISO-UTC lower bound from a duration (`"2d"`, `"6h"`), an ISO time, or a datetime. |
 
 ### Classes
@@ -88,6 +89,22 @@ ValueError: invalid source name 'a/b': use letters, digits, '_', '.', '-'
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### beaconry.history.parse_duration(text)
+
+Seconds in a duration like `"90s"`, `"30m"`, `"4h"`, `"2d"` or `"1w"`.
+
+```pycon
+>>> parse_duration("4h"), parse_duration("1.5d")
+(14400.0, 129600.0)
+>>> parse_duration("soon")
+Traceback (most recent call last):
+  ...
+ValueError: a duration looks like '30m', '4h', '2d' or '1w', not 'soon'
+```
+
+* **Return type:**
+  [`float`](https://docs.python.org/3/builtins/functions.html#float)
 
 ### beaconry.history.parse_since(since, , now=None)
 

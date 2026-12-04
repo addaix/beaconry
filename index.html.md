@@ -16,13 +16,13 @@ pip install beaconry
 from beaconry import Check, tick
 
 checks = [
-    Check("disk", "Disk /", "crit", "95% used", remedy="Clear old logs.", volatile=True),
+    Check("disk", "Disk /", "warn", "85% used", remedy="Clear old logs.", volatile=True),
     Check("web", "Web app", "ok", "200 in 80 ms"),
 ]
 tick(checks, source="myserver")  # run this every few minutes, e.g. from cron
 ```
 
-The first run sends “myserver: 1 issue(s)” to your ntfy topic (`$NTFY_TOPIC`) and records it under `~/.local/share/beaconry/`. The same run again sends nothing: the alert has not changed.
+The first run sends “myserver: 1 issue(s)” to your ntfy topic (`$NTFY_TOPIC`) and records it under `~/.local/share/beaconry/`. The same run again sends nothing: the alert has not changed. Had the disk been `crit`, it would be pushed on every run until it clears or someone acknowledges it (`beaconry ack myserver disk --by me`).
 
 ## Reading the history (CLI)
 
@@ -37,6 +37,51 @@ beaconry latest myserver --json --on otherhost   # read another machine's histor
 
 Human output is short; `--json` is the agent format. `--on HOST` runs `ssh HOST beaconry ... --json` (set `$BEACONRY_REMOTE_CMD` if `beaconry` is not on that host’s non-interactive `PATH`). The same functions are in `beaconry.tools`, for other surfaces.
 
+## Tune it
+
+Adding a check is code; tuning how a source alerts is data, which an agent can read and change without touching the monitor. The monitor declares what may be tuned and reads the current values:
+
+```python
+from beaconry import declare, knob
+
+declare(
+    "myserver",
+    {
+        "disk_warn_pct": {
+            "default": 85,
+            "type": "int",
+            "min": 50,
+            "max": 99,
+            "help": "warn above this disk use",
+            "unit": "%",
+        },
+    },
+)
+warn_at = knob("myserver", "disk_warn_pct")  # the stored value, or the default
+```
+
+Then, from any shell (or for another machine, with `--on HOST`):
+
+```bash
+beaconry settings myserver                     # knobs (current, default, help), policy, silences
+beaconry set myserver disk_warn_pct 90 --by ops --reason "new disk"
+beaconry set myserver renotify_hours 12 --by ops      # the policy fields are knobs too
+beaconry silence myserver 'svc:*' --for 4h --reason "planned upgrade" --by ops
+beaconry unsilence myserver s-1a2b3c4d --by ops
+beaconry ack myserver all --by ops             # critical checks stop repeating until they clear
+beaconry audit myserver                        # who changed what, from what, to what, why
+```
+
+Every value is checked against its declaration (type, range), and an undeclared name is refused; the policy fields (`renotify_hours`, `renotify_max_hours`, `recover_ticks`, `retry_minutes`, `group_minutes`) have built-in ranges. Every change is recorded in the audit and can be undone: set the old value back (setting a knob to its default removes the override), or `unsilence`. A silence covers a check key or a glob for at most 30 days. While it lasts, a matching failing check is not pushed (silencing an alert that is out sends nothing) and recorded notices list it under `silenced`; if it still fails when the silence ends, that is news. Nothing deletes a source or edits the history.
+
+`tick` reads the stored policy: code defaults, then stored settings, then the `policy=` argument (a `Policy` replaces both; settings data overrides only the fields it names). In Python: `declare`, `knob`, `knobs`, `set_knob`, `silence`, `unsilence`, `silences`, `ack`, `audit`, `source_policy`.
+
+For an MCP client, install the `mcp` extra (`beaconry[mcp]`) and run `beaconry mcp` (stdio): the read tools plus `set_knob`, `silence`, `unsilence` and `ack` (`--read-only` leaves the writes out).
+
+```json
+{"mcpServers": {"beaconry": {"command": "beaconry", "args": ["mcp"]}}}
+```
+
 ## The seams
 
 Each step of `tick` is a keyword argument with a working default:
@@ -47,7 +92,9 @@ Each step of `tick` is a keyword argument with a working default:
 | `send=`                    | `ntfy_sender()`: a stdlib POST, topic from `$NTFY_TOPIC` or `ntfy_sender(topic_file=...)`                                                    | `correspond_sender("ntfy:")` (`pip install beaconry[correspond]`), or any `notice -> (ok, error)` callable                      |
 | `gather=`                  | the recent journal (`journalctl`) of the units a check names in `evidence_units`, skipped off Linux                                          | any `checks -> dict` callable                                                                                                   |
 | `scrub=`                   | regex scrubber (token shapes, PEM blocks, `name=value` secrets, long hex/base64) plus the literal `secrets=` you pass and the sender’s topic | any `(obj, *, secrets) -> obj` callable                                                                                         |
-| `policy=`                  | `Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30)`                                                         | a `Policy`, or settings data with per-source overrides: `{"renotify_hours": 12, "sources": {"myserver": {"recover_ticks": 1}}}` |
+| `policy=`                  | `Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30, group_minutes=60)`, under the source’s stored settings   | a `Policy`, or settings data with per-source overrides: `{"renotify_hours": 12, "sources": {"myserver": {"recover_ticks": 1}}}` |
+| `settings_store=`          | JSON files under `~/.local/share/beaconry/settings/`: declared knobs, overrides, silences, acknowledgements, the audit                       | any `MutableMapping`                                                                                                            |
+| `level=`                   | `default_level`: a check’s own `level`, else crit is critical, warn needs-action                                                             | any `check -> "info" | "needs-action" | "critical"` callable                                                                    |
 
 `notify(notice, send=..., history=...)` is the scrub-send-record half on its own, for an alerter that decides for itself when to speak. `adopt_state(old_state_text, source=...)` imports the state a monitor kept before moving onto beaconry (JSON, or a legacy `"<sig> <ts>"` line), so the move does not re-send the alert already out.
 
@@ -55,10 +102,15 @@ The decision itself is a pure function, `evaluate(checks, state, now=..., policy
 
 ## What it decides
 
-- **Alert on change.** A failing check is identified by its `cause`, or by its status for a `volatile` measurement (a growing disk), or by its rendered value with elapsed times masked (“unshipped for 10h59m” and “for 11h09m” are the same problem). The same set of problems is not news.
-- **Reminders with backoff.** An unchanged alert is re-sent after 6 h, then 12 h, then every 24 h.
-- **Resolved and recovered.** When some alerted checks clear, a quiet “N resolved, M still open”; when all clear, “myserver recovered”.
-- **Hysteresis.** A check must stay ok for 3 runs before it counts as resolved, so a value flapping around its threshold does not spam.
-- **Retry backoff.** A notice whose delivery failed is retried at most every 30 minutes while it stays the same, and recorded either way.
+Every failing check has a level: **info** (never pushed: an agent handles it, or it calls for nothing), **needs-action** (pushed once, reminded slowly, announced when resolved) or **critical** (the system risks stopping: pushed on every run until it clears or is acknowledged). By default `crit` is critical and `warn` is needs-action; a check’s own `level` field, or a `level=` callable passed to `tick`, says otherwise.
+
+- **News is a new check or an escalation.** A check not in the alert already told, or one that became critical, is news. A moving value, count, list or cause inside a check, or a de-escalation, updates the record silently.
+- **Grouping.** News waits until the last push is an hour old (`group_minutes`), so problems arriving one by one go out together; news with a `crit` status goes out at once.
+- **Critical repeats** on every run, at urgent priority, until the check clears or is acknowledged (`beaconry ack SOURCE KEY|all --by WHO`); acknowledged, it falls back to reminders, and repeats again if it turns critical again later.
+- **Resolved and recovered.** A told check that clears is announced in a quiet “resolved” notice (grouped like news, unless it was critical); when nothing is left, “myserver recovered”.
+- **Hysteresis and flap guard.** A check must stay ok for 3 runs before it counts as cleared; one that cleared in the last 6 hours (`renotify_hours`) and comes back below critical rejoins the alert silently.
+- **Reminders with backoff.** An open alert is re-sent after 6 h, then 12 h, then every 24 h, with the current values.
+- **Retry backoff.** A failed push of the same message is retried at most every 30 minutes, and recorded either way; a different message is tried at once.
+- **Silences.** A silenced check is treated like info and leaves the alert without a “resolved”; see “Tune it” above.
 
 <p class="epythet-aggregates">This documentation as a single file: <a href="beaconry.md">beaconry.md</a> (Markdown, for agents).</p>

@@ -1,0 +1,42 @@
+beaconry.settings
+=================
+
+.. automodule:: beaconry.settings
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      KNOB_TYPES
+      SPEC_KEYS
+      POLICY_KNOBS
+      MAX_SILENCE_SECONDS
+      SILENCE_RETENTION_SECONDS
+      MAX_BY
+      MAX_REASON
+      MAX_MATCH
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      ack
+      ack_epoch
+      acks
+      audit
+      configured_sources
+      declarations
+      declare
+      is_active
+      knob
+      knobs
+      set_knob
+      silence
+      silenced_by
+      silences
+      source_policy
+      stored_policy
+      unsilence
+      view
+   

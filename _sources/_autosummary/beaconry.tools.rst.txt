@@ -4,15 +4,27 @@ beaconry.tools
 .. automodule:: beaconry.tools
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      READ_TOOLS
+   
    .. rubric:: Functions
 
    .. autosummary::
    
+      ack
+      audit
       check_host
       latest
       list_notices
+      set_knob
+      settings
       show
+      silence
       sources
+      unsilence
    
    .. rubric:: Exceptions
 

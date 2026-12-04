@@ -205,8 +205,10 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.channels.html">beaconry.channels</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.evidence.html">beaconry.evidence</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.history.html">beaconry.history</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.model.html">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.tools.html">beaconry.tools</a></li>
 </ul>
@@ -273,6 +275,13 @@
 <span class="n">STATUS_RANK</span> <span class="o">=</span> <span class="p">{</span><span class="n">OK</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="n">WARN</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="n">CRIT</span><span class="p">:</span> <span class="mi">2</span><span class="p">}</span>
 <span class="n">NOTICE_KINDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"alert"</span><span class="p">,</span> <span class="s2">"reminder"</span><span class="p">,</span> <span class="s2">"resolved"</span><span class="p">,</span> <span class="s2">"recovered"</span><span class="p">,</span> <span class="s2">"test"</span><span class="p">)</span>
 
+<span class="c1">#: How much a failing check matters to the person alerted. ``info``: never pushed (an</span>
+<span class="c1">#: agent handles it, or it calls for nothing). ``needs-action``: pushed once when it</span>
+<span class="c1">#: starts, reminded slowly, announced when resolved. ``critical``: the system risks</span>
+<span class="c1">#: stopping; pushed on every run until it clears or is acknowledged.</span>
+<span class="n">INFO</span><span class="p">,</span> <span class="n">NEEDS_ACTION</span><span class="p">,</span> <span class="n">CRITICAL</span> <span class="o">=</span> <span class="s2">"info"</span><span class="p">,</span> <span class="s2">"needs-action"</span><span class="p">,</span> <span class="s2">"critical"</span>
+<span class="n">LEVELS</span> <span class="o">=</span> <span class="p">(</span><span class="n">INFO</span><span class="p">,</span> <span class="n">NEEDS_ACTION</span><span class="p">,</span> <span class="n">CRITICAL</span><span class="p">)</span>
+
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_known</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">mapping</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The items of ``mapping`` that name a field of the dataclass ``cls``."""</span>
@@ -300,6 +309,8 @@
 <span class="sd">    ``cause`` names what is wrong with no measurement in it, and ``volatile`` marks a</span>
 <span class="sd">    measurement that drifts while the problem stays the same. ``evidence_units`` names</span>
 <span class="sd">    the system units whose recent journal is worth gathering when this check alerts.</span>
+<span class="sd">    ``level`` (one of :data:`LEVELS`, or empty for the default) overrides how much the</span>
+<span class="sd">    check matters when it fails; see :func:`default_level`.</span>
 <span class="sd">    """</span>
 
     <span class="n">key</span><span class="p">:</span> <span class="nb">str</span>
@@ -311,12 +322,15 @@
     <span class="n">cause</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">volatile</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">evidence_units</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>
+    <span class="n">level</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">STATUS_RANK</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"status must be one of </span><span class="si">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">STATUS_RANK</span><span class="p">)</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="si">!r}</span><span class="s2">"</span>
             <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">level</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">level</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">LEVELS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"level must be one of </span><span class="si">{</span><span class="n">LEVELS</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">level</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">evidence_units</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">evidence_units</span> <span class="ow">or</span> <span class="p">())</span>
 
 <div class="viewcode-block" id="Check.from_mapping">
@@ -343,6 +357,27 @@
 
 
 
+<div class="viewcode-block" id="default_level">
+<a class="viewcode-back" href="../../_autosummary/beaconry.model.html#beaconry.default_level">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">default_level</span><span class="p">(</span><span class="n">c</span><span class="p">:</span> <span class="n">Check</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The level of a check: its own ``level`` if set, else crit is critical, warn is</span>
+<span class="sd">    needs-action (and ok is info).</span>
+
+<span class="sd">    &gt;&gt;&gt; default_level(Check("svc", "caddy", "crit", "inactive"))</span>
+<span class="sd">    'critical'</span>
+<span class="sd">    &gt;&gt;&gt; default_level(Check("disk", "Disk /", "warn", "81% used"))</span>
+<span class="sd">    'needs-action'</span>
+<span class="sd">    &gt;&gt;&gt; default_level(Check("procs", "procs", "warn", "2 GB", level="info"))</span>
+<span class="sd">    'info'</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OK</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">INFO</span>
+    <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">level</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">c</span><span class="o">.</span><span class="n">level</span>
+    <span class="k">return</span> <span class="n">CRITICAL</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">CRIT</span> <span class="k">else</span> <span class="n">NEEDS_ACTION</span></div>
+
+
+
 <div class="viewcode-block" id="Notice">
 <a class="viewcode-back" href="../../_autosummary/beaconry.model.html#beaconry.Notice">[docs]</a>
 <span class="nd">@dataclass</span>
@@ -350,8 +385,10 @@
 <span class="w">    </span><span class="sd">"""One notification: what was said, why, with what evidence, and whether it arrived.</span>
 
 <span class="sd">    ``kind`` is one of :data:`NOTICE_KINDS`. ``checks`` are the check dicts the notice is</span>
-<span class="sd">    about, ``evidence`` what was gathered when it was sent (already scrubbed of secrets),</span>
-<span class="sd">    and ``delivery`` the outcome: ``{"ok": bool, "channel": str, "error": str}``.</span>
+<span class="sd">    about, ``silenced`` the failing checks a silence kept out of it (each with the</span>
+<span class="sd">    ``silence`` id that matched), ``evidence`` what was gathered when it was sent</span>
+<span class="sd">    (already scrubbed of secrets), and ``delivery`` the outcome:</span>
+<span class="sd">    ``{"ok": bool, "channel": str, "error": str}``.</span>
 <span class="sd">    ``id`` is assigned when the notice is recorded in a :class:`~beaconry.history.History`.</span>
 <span class="sd">    """</span>
 
@@ -363,6 +400,7 @@
     <span class="n">priority</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"default"</span>
     <span class="n">tags</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">()</span>
     <span class="n">checks</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">silenced</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">evidence</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">delivery</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
@@ -405,12 +443,15 @@
 <span class="sd">      evaluations before it counts as resolved (hysteresis against flapping).</span>
 <span class="sd">    - ``retry_minutes``: a notice whose delivery failed is retried at most this often</span>
 <span class="sd">      while it stays the same.</span>
+<span class="sd">    - ``group_minutes``: news with no crit in it waits until the last push is at least</span>
+<span class="sd">      this old, so warnings arriving one by one go out together (0: no grouping).</span>
 <span class="sd">    """</span>
 
     <span class="n">renotify_hours</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">6</span>
     <span class="n">renotify_max_hours</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">24</span>
     <span class="n">recover_ticks</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">3</span>
     <span class="n">retry_minutes</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">30</span>
+    <span class="n">group_minutes</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">60</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="c1"># Settings data arrives as text from forms and files: coerce, then refuse what</span>
@@ -420,6 +461,7 @@
             <span class="p">(</span><span class="s2">"renotify_max_hours"</span><span class="p">,</span> <span class="nb">float</span><span class="p">),</span>
             <span class="p">(</span><span class="s2">"recover_ticks"</span><span class="p">,</span> <span class="nb">int</span><span class="p">),</span>
             <span class="p">(</span><span class="s2">"retry_minutes"</span><span class="p">,</span> <span class="nb">float</span><span class="p">),</span>
+            <span class="p">(</span><span class="s2">"group_minutes"</span><span class="p">,</span> <span class="nb">float</span><span class="p">),</span>
         <span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="nb">object</span><span class="o">.</span><span class="fm">__setattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">typ</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">)))</span>
@@ -432,6 +474,10 @@
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"Policy.</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be &gt; 0, not </span><span class="si">{</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span>
                 <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">group_minutes</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Policy.group_minutes must be &gt;= 0, not </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">group_minutes</span><span class="si">!r}</span><span class="s2">"</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">recover_ticks</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"Policy.recover_ticks must be &gt;= 1, not </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">recover_ticks</span><span class="si">!r}</span><span class="s2">"</span>
@@ -449,12 +495,16 @@
 
 <div class="viewcode-block" id="resolve_policy">
 <a class="viewcode-back" href="../../_autosummary/beaconry.model.html#beaconry.resolve_policy">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">resolve_policy</span><span class="p">(</span><span class="n">policy</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Policy</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">resolve_policy</span><span class="p">(</span>
+    <span class="n">policy</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">base</span><span class="p">:</span> <span class="n">Policy</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Policy</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The :class:`Policy` for ``source``, from a policy, settings data, or nothing.</span>
 
-<span class="sd">    ``policy`` may be ``None`` (the defaults), a :class:`Policy`, or settings data: a</span>
-<span class="sd">    mapping of policy fields, optionally with per-source overrides under</span>
-<span class="sd">    ``"sources"``.</span>
+<span class="sd">    ``policy`` may be ``None`` (``base``), a :class:`Policy` (used as is), or settings</span>
+<span class="sd">    data: a mapping of policy fields, optionally with per-source overrides under</span>
+<span class="sd">    ``"sources"``, applied over ``base``. ``base`` defaults to ``Policy()``;</span>
+<span class="sd">    :func:`~beaconry.monitor.tick` passes the source's stored settings, so the order is</span>
+<span class="sd">    code defaults &lt; stored settings &lt; the ``policy`` argument.</span>
 
 <span class="sd">    &gt;&gt;&gt; resolve_policy().renotify_hours</span>
 <span class="sd">    6.0</span>
@@ -464,20 +514,23 @@
 <span class="sd">    (2.0, 1)</span>
 <span class="sd">    &gt;&gt;&gt; resolve_policy(settings, "mac").recover_ticks</span>
 <span class="sd">    3</span>
+<span class="sd">    &gt;&gt;&gt; resolve_policy({"recover_ticks": 2}, base=Policy(renotify_hours=1)).renotify_hours</span>
+<span class="sd">    1.0</span>
 <span class="sd">    &gt;&gt;&gt; Policy(renotify_hours=0)</span>
 <span class="sd">    Traceback (most recent call last):</span>
 <span class="sd">      ...</span>
 <span class="sd">    ValueError: Policy.renotify_hours must be &gt; 0, not 0.0</span>
 <span class="sd">    """</span>
+    <span class="n">base</span> <span class="o">=</span> <span class="n">base</span> <span class="ow">or</span> <span class="n">Policy</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">policy</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">Policy</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">base</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">Policy</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">policy</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"policy must be a Policy or a mapping, not </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">policy</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
-    <span class="n">p</span> <span class="o">=</span> <span class="n">Policy</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">policy</span><span class="p">)</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">Policy</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">base</span><span class="o">=</span><span class="n">base</span><span class="p">)</span>
     <span class="n">per_source</span> <span class="o">=</span> <span class="n">policy</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sources"</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">per_source</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">per_source</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">source</span><span class="p">),</span> <span class="n">Mapping</span><span class="p">):</span>
         <span class="n">p</span> <span class="o">=</span> <span class="n">Policy</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">per_source</span><span class="p">[</span><span class="n">source</span><span class="p">],</span> <span class="n">base</span><span class="o">=</span><span class="n">p</span><span class="p">)</span>
@@ -511,7 +564,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=5c79bd3c"></script>
+</div><script src="../../_static/documentation_options.js?v=f539c95a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

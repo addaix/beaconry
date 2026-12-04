@@ -9,10 +9,12 @@
 - [beaconry.channels](beaconry.channels.html.md): Delivery channels: callables that take a &#96;Notice&#96; and send it.
 - [beaconry.evidence](beaconry.evidence.html.md): Evidence gathered when a notice is due: what an agent will want to read about it.
 - [beaconry.history](beaconry.history.html.md): The history of every notice: what was sent, when, why, with what evidence.
+- [beaconry.mcp](beaconry.mcp.html.md): MCP over stdio: the same tools as the CLI, for Claude Desktop and other MCP clients.
 - [beaconry.model](beaconry.model.html.md): The data beaconry speaks: a check result, a notice, and an alert policy.
 - [beaconry.monitor](beaconry.monitor.html.md): One monitoring step: evaluate, gather, scrub, send, record, persist.
+- [beaconry.settings](beaconry.settings.html.md): How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.
 - [beaconry.stores](beaconry.stores.html.md): Where beaconry keeps its data by default: JSON files under one data root.
-- [beaconry.tools](beaconry.tools.html.md): The agent-facing read tools: plain functions returning JSON-ready data.
+- [beaconry.tools](beaconry.tools.html.md): The agent-facing tools: plain functions taking and returning JSON-ready data.
 
 ## Optional
 

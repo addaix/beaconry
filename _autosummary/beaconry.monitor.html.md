@@ -5,13 +5,14 @@ One monitoring step: evaluate, gather, scrub, send, record, persist.
 [`tick()`](#beaconry.monitor.tick) is the one call a monitor makes after running its checks. Every step is a
 keyword argument with a working default:
 
-| `history=`     | where notices are recorded (default: JSON files on disk)                                                                                |
-|----------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| `state_store=` | where the alert state lives, keyed by source (default: JSON files)                                                                      |
-| `send=`        | how a notice is delivered (default: [`ntfy_sender()`](beaconry.channels.html.md#beaconry.channels.ntfy_sender))       |
-| `gather=`      | what evidence is gathered (default: [`gather_default()`](beaconry.evidence.html.md#beaconry.evidence.gather_default)) |
-| `scrub=`       | how secrets are removed (default: `scrub()`)                                                                                            |
-| `policy=`      | alert policy or settings data (default: [`Policy`](beaconry.model.html.md#beaconry.model.Policy))                  |
+| `history=`        | where notices are recorded (default: JSON files on disk)                                                                                                                      |
+|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `state_store=`    | where the alert state lives, keyed by source (default: JSON files)                                                                                                            |
+| `send=`           | how a notice is delivered (default: [`ntfy_sender()`](beaconry.channels.html.md#beaconry.channels.ntfy_sender))                                             |
+| `gather=`         | what evidence is gathered (default: [`gather_default()`](beaconry.evidence.html.md#beaconry.evidence.gather_default))                                       |
+| `scrub=`          | how secrets are removed (default: `scrub()`)                                                                                                                                  |
+| `policy=`         | alert policy or settings data, over the source’s stored settings                                                                                                              |
+| `settings_store=` | the stored settings: policy overrides and silences (default: JSON<br/>files, see [`beaconry.settings`](beaconry.settings.html.md#module-beaconry.settings)) |
 
 [`notify()`](#beaconry.monitor.notify) (scrub, send, record) is the same last half on its own, for an alerter
 that decides for itself when to speak; [`adopt_state()`](#beaconry.monitor.adopt_state) imports the state a monitor
@@ -60,13 +61,21 @@ Send and record a “monitoring is live” test notice for `source`.
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
 
-### beaconry.monitor.tick(checks, , source, history=None, state_store=None, send=None, gather=None, scrub=None, policy=None, now=None, secrets=(), label=None)
+### beaconry.monitor.tick(checks, , source, history=None, state_store=None, send=None, gather=None, scrub=None, policy=None, settings_store=None, now=None, secrets=(), label=None, level=None)
 
 Evaluate `checks` for `source`; send, record and return the notice due, if any.
 
 `checks` are [`Check`](beaconry.model.html.md#beaconry.model.Check) objects or check dicts. `secrets`
 are literal values to scrub from the notice (the sender’s own, such as the ntfy
 topic, are added). `label` names the source in titles (default: `source`).
+`level` maps a failing check to info, needs-action or critical (default:
+[`default_level()`](beaconry.model.html.md#beaconry.model.default_level): crit is critical, warn needs-action, unless
+the check sets its own `level`).
+
+The policy is the code defaults, then the source’s stored settings
+([`beaconry.settings`](beaconry.settings.html.md#module-beaconry.settings)), then `policy` (a [`Policy`](beaconry.model.html.md#beaconry.model.Policy)
+replaces both; settings data overrides only the fields it names). The source’s
+active silences keep matching failing checks out of what is sent.
 
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)

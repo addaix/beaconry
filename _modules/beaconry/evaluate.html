@@ -205,8 +205,10 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.channels.html">beaconry.channels</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.evidence.html">beaconry.evidence</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.history.html">beaconry.history</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.model.html">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.tools.html">beaconry.tools</a></li>
 </ul>
@@ -254,25 +256,37 @@
 <span class="sd">if its delivery failed. The caller (normally :func:`beaconry.monitor.tick`) delivers and</span>
 <span class="sd">picks one.</span>
 
-<span class="sd">The rules:</span>
+<span class="sd">The rules (one standing policy, by level: see :data:`~beaconry.model.LEVELS`):</span>
 
-<span class="sd">- **Alert on change.** A failing check is identified by :func:`alert_part` (its</span>
-<span class="sd">  ``cause``, or its status for a volatile measurement, or its rendered value with</span>
-<span class="sd">  elapsed times masked). The *signature* of a run is a hash of the sorted parts, so it</span>
-<span class="sd">  names the set of problems, not their order. An unchanged signature is not news.</span>
-<span class="sd">- **Reminders with backoff.** An unchanged alert is re-sent as a reminder after</span>
-<span class="sd">  ``renotify_hours``, then after twice that, and so on, capped at ``renotify_max_hours``.</span>
-<span class="sd">- **Resolved.** When some alerted checks clear and nothing new broke, a quiet</span>
-<span class="sd">  "N resolved, M still open" notice; when all clear, "&lt;label&gt; recovered".</span>
-<span class="sd">- **Hysteresis.** An alerted check that is ok again is *held* until it has stayed ok for</span>
-<span class="sd">  ``recover_ticks`` runs; a held check keeps its place in the signature, so a check</span>
-<span class="sd">  flapping around its threshold neither re-alerts nor sends "recovered" each time.</span>
-<span class="sd">- **Retry backoff.** A notice whose delivery failed is retried at most every</span>
-<span class="sd">  ``retry_minutes`` while its signature stays the same; a different signature is tried</span>
-<span class="sd">  at once, so a new problem is never held back by an old one's backoff.</span>
-<span class="sd">- **Legacy state.** A one-line ``"&lt;sig&gt; &lt;ts&gt;"`` state (whose signature was the unsorted</span>
-<span class="sd">  join) describing the same alert is adopted, so upgrading neither re-sends nor forgoes</span>
-<span class="sd">  hysteresis.</span>
+<span class="sd">- **Levels.** Every failing check has a level: ``info``, ``needs-action`` or</span>
+<span class="sd">  ``critical``. By default crit is critical and warn is needs-action; a check's own</span>
+<span class="sd">  ``level`` field, or a ``level=`` callable, says otherwise. Info is never pushed.</span>
+<span class="sd">- **News is a new check or an escalation.** A check not in the alert already told,</span>
+<span class="sd">  or one that became critical, is news. A moving value, count or cause inside a check,</span>
+<span class="sd">  or a de-escalation, updates the record silently.</span>
+<span class="sd">- **Grouping.** News is pushed once the last push (of any kind) is ``group_minutes``</span>
+<span class="sd">  old; news with a crit status goes out at once.</span>
+<span class="sd">- **Critical repeats** on every run until it clears or is acknowledged</span>
+<span class="sd">  (:func:`beaconry.settings.ack`); acknowledged, it falls back to reminders.</span>
+<span class="sd">- **Resolved.** A told check that clears (after hysteresis) is announced in a quiet</span>
+<span class="sd">  "resolved" notice, grouped like news unless it was critical; when nothing is left,</span>
+<span class="sd">  "&lt;label&gt; recovered".</span>
+<span class="sd">- **Hysteresis and flap guard.** A check counts as cleared only after</span>
+<span class="sd">  ``recover_ticks`` good runs; one that cleared within ``renotify_hours`` and comes</span>
+<span class="sd">  back below critical rejoins the alert silently.</span>
+<span class="sd">- **Reminders with backoff.** An open alert is re-sent after ``renotify_hours``, then</span>
+<span class="sd">  twice that, capped at ``renotify_max_hours``, with the current values.</span>
+<span class="sd">- **Retry backoff.** A failed push of the same message is retried at most every</span>
+<span class="sd">  ``retry_minutes``; a different message is tried at once.</span>
+<span class="sd">- **Silences.** A check covered by an active silence is treated like info, and leaves</span>
+<span class="sd">  the record of what was told without a "resolved", so adding a silence sends nothing</span>
+<span class="sd">  and its end while the check still fails is news. Notices list it under ``silenced``.</span>
+<span class="sd">- **Older states.** A record of what was told in an older format (``"Label: value"``,</span>
+<span class="sd">  ``"key:status"``) is read as levels without a push, and a one-line ``"&lt;sig&gt; &lt;ts&gt;"``</span>
+<span class="sd">  state adopts the non-critical checks failing now as already told.</span>
+
+<span class="sd">:func:`alert_part` (the dedupe identity of earlier versions) is kept for callers that</span>
+<span class="sd">use it.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -280,11 +294,24 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">CRIT</span><span class="p">,</span> <span class="n">OK</span><span class="p">,</span> <span class="n">Check</span><span class="p">,</span> <span class="n">Notice</span><span class="p">,</span> <span class="n">resolve_policy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">CRIT</span><span class="p">,</span>
+    <span class="n">CRITICAL</span><span class="p">,</span>
+    <span class="n">INFO</span><span class="p">,</span>
+    <span class="n">LEVELS</span><span class="p">,</span>
+    <span class="n">NEEDS_ACTION</span><span class="p">,</span>
+    <span class="n">OK</span><span class="p">,</span>
+    <span class="n">WARN</span><span class="p">,</span>
+    <span class="n">Check</span><span class="p">,</span>
+    <span class="n">Notice</span><span class="p">,</span>
+    <span class="n">default_level</span><span class="p">,</span>
+    <span class="n">resolve_policy</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.settings</span><span class="w"> </span><span class="kn">import</span> <span class="n">ack_epoch</span><span class="p">,</span> <span class="n">silenced_by</span>
 
 <span class="c1">#: An elapsed time or countdown inside a rendered value ("10h59m", "3 min ago",</span>
 <span class="c1">#: "12 days left"). Such a value changes every run while the problem stays the same, so</span>
@@ -418,6 +445,9 @@
     <span class="n">policy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="n">source</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
     <span class="n">label</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">silences</span><span class="p">:</span> <span class="n">Iterable</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">acks</span><span class="p">:</span> <span class="n">Iterable</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">level</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Decide what to notify about ``checks``, given the last ``state``, at time ``now``.</span>
 
@@ -425,15 +455,22 @@
 <span class="sd">    what the previous decision said to persist (or ``None``, or a legacy one-line</span>
 <span class="sd">    state); ``policy`` a :class:`~beaconry.model.Policy` or settings data (see</span>
 <span class="sd">    :func:`~beaconry.model.resolve_policy`); ``label`` names the source in titles</span>
-<span class="sd">    (default: ``source``).</span>
+<span class="sd">    (default: ``source``). ``silences`` and ``acks`` are the source's silence and</span>
+<span class="sd">    acknowledgement records (:func:`beaconry.settings.silence`,</span>
+<span class="sd">    :func:`beaconry.settings.ack`). ``level`` maps a failing check to ``info``,</span>
+<span class="sd">    ``needs-action`` or ``critical`` (default: :func:`~beaconry.model.default_level`).</span>
 
-<span class="sd">    &gt;&gt;&gt; d = evaluate([Check("disk", "Disk /", "crit", "95% used")], None, now=0, source="box")</span>
+<span class="sd">    &gt;&gt;&gt; T = 1_800_000_000</span>
+<span class="sd">    &gt;&gt;&gt; d = evaluate([Check("disk", "Disk /", "warn", "85% used")], None, now=T, source="box")</span>
 <span class="sd">    &gt;&gt;&gt; d.notice.title, d.notice.kind, d.on_sent["alerted"]</span>
-<span class="sd">    ('box: 1 issue(s)', 'alert', {'disk': 'Disk /: 95% used'})</span>
-<span class="sd">    &gt;&gt;&gt; evaluate([Check("disk", "Disk /", "crit", "95% used")], d.on_sent, now=60).notice is None</span>
-<span class="sd">    True</span>
+<span class="sd">    ('box: 1 issue(s)', 'alert', {'disk': 'needs-action'})</span>
+<span class="sd">    &gt;&gt;&gt; evaluate([Check("disk", "Disk /", "warn", "86% used")], d.on_sent, now=T + 600).notice</span>
+<span class="sd">    &gt;&gt;&gt; d = evaluate([Check("svc", "caddy", "crit", "inactive")], None, now=T, source="box")</span>
+<span class="sd">    &gt;&gt;&gt; d.notice.title, d.notice.priority</span>
+<span class="sd">    ('box CRITICAL: caddy', 'urgent')</span>
 <span class="sd">    """</span>
     <span class="n">policy</span> <span class="o">=</span> <span class="n">resolve_policy</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span>
+    <span class="n">level</span> <span class="o">=</span> <span class="n">level</span> <span class="ow">or</span> <span class="n">default_level</span>
     <span class="n">label</span> <span class="o">=</span> <span class="n">label</span> <span class="ow">or</span> <span class="n">source</span> <span class="ow">or</span> <span class="s2">"beaconry"</span>
     <span class="n">checks</span> <span class="o">=</span> <span class="p">[</span><span class="n">Check</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span><span class="p">]</span>
     <span class="n">state</span> <span class="o">=</span> <span class="n">parse_state</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
@@ -442,41 +479,128 @@
     <span class="n">renotify_max</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">renotify</span><span class="p">,</span> <span class="n">policy</span><span class="o">.</span><span class="n">renotify_max_hours</span> <span class="o">*</span> <span class="mi">3600</span><span class="p">)</span>
     <span class="n">recover_ticks</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">policy</span><span class="o">.</span><span class="n">recover_ticks</span><span class="p">))</span>
     <span class="n">retry_wait</span> <span class="o">=</span> <span class="n">policy</span><span class="o">.</span><span class="n">retry_minutes</span> <span class="o">*</span> <span class="mi">60</span>
+    <span class="n">group_gap</span> <span class="o">=</span> <span class="n">policy</span><span class="o">.</span><span class="n">group_minutes</span> <span class="o">*</span> <span class="mi">60</span>
 
-    <span class="n">prev_sig</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sig"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
-    <span class="n">prev_ts</span> <span class="o">=</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">))</span>
+    <span class="n">last_push</span> <span class="o">=</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">))</span>
+    <span class="n">remind_ts</span> <span class="o">=</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"remind_ts"</span><span class="p">))</span> <span class="ow">or</span> <span class="n">last_push</span>
     <span class="n">reminders</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reminders"</span><span class="p">)))</span>
-    <span class="n">alerted</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
-    <span class="n">streaks</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ok_streak"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ok_streak"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+    <span class="n">by_key</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="p">:</span> <span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span><span class="p">}</span>
+    <span class="n">silences</span> <span class="o">=</span> <span class="p">[</span><span class="n">s</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">silences</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)]</span>
+    <span class="n">silenced</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="p">:</span> <span class="n">sid</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span>
+        <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OK</span> <span class="ow">and</span> <span class="p">(</span><span class="n">sid</span> <span class="o">:=</span> <span class="n">silenced_by</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">silences</span><span class="p">,</span> <span class="n">now</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="p">}</span>
+    <span class="n">levels</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="p">:</span> <span class="n">_level</span><span class="p">(</span><span class="n">level</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span>
+        <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OK</span> <span class="ow">and</span> <span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">silenced</span>
+    <span class="p">}</span>
+    <span class="n">actionable</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">levels</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="o">!=</span> <span class="n">INFO</span><span class="p">}</span>
+    <span class="n">alerted</span> <span class="o">=</span> <span class="n">_migrate_alerted</span><span class="p">(</span><span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)),</span> <span class="n">levels</span><span class="p">,</span> <span class="n">by_key</span><span class="p">,</span> <span class="n">level</span><span class="p">)</span>
+    <span class="n">told_critical</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">alerted</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="o">==</span> <span class="n">CRITICAL</span><span class="p">]</span>
+    <span class="n">last_run</span> <span class="o">=</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"checked"</span><span class="p">))</span> <span class="ow">or</span> <span class="n">last_push</span>
+    <span class="k">if</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"legacy"</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">alerted</span><span class="p">:</span>
+        <span class="c1"># The one-line state kept no per-check record: adopt what fails now as already</span>
+        <span class="c1"># told, so the upgrade does not re-push it (a critical one still repeats).</span>
+        <span class="n">alerted</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">actionable</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="o">!=</span> <span class="n">CRITICAL</span><span class="p">}</span>
+    <span class="c1"># A silenced check leaves the record of what was told, with no "resolved": adding a</span>
+    <span class="c1"># silence sends nothing, and if it still fails when the silence ends, it is news.</span>
+    <span class="n">alerted</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">alerted</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">silenced</span><span class="p">}</span>
+    <span class="n">streaks</span> <span class="o">=</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ok_streak"</span><span class="p">))</span>
+    <span class="n">resolved_at</span> <span class="o">=</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resolved_at"</span><span class="p">))</span>
+    <span class="n">pending</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"pending_resolved"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)]</span>
 
-    <span class="n">bad</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OK</span><span class="p">]</span>
-    <span class="n">parts</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="p">:</span> <span class="n">alert_part</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">bad</span><span class="p">}</span>
-    <span class="n">ok_keys</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">OK</span><span class="p">}</span>
-    <span class="n">labels</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">label</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span><span class="p">}</span>
-    <span class="c1"># Held: alerted, ok now, and not yet ok for long enough. A check that is bad again</span>
-    <span class="c1"># loses its streak; one that vanished from the run entirely is not held. Streaks are</span>
-    <span class="c1"># kept for every alerted check (not only held ones) until a delivered notice drops</span>
-    <span class="c1"># it, so a recovered check cannot fall back into "held" while that notice is retried.</span>
-    <span class="n">streaks</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">_int</span><span class="p">(</span><span class="n">streaks</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">))</span> <span class="o">+</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">alerted</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ok_keys</span><span class="p">}</span>
-    <span class="n">held</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">alerted</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">streaks</span><span class="o">.</span><span class="n">items</span><span class="p">())</span> <span class="k">if</span> <span class="n">n</span> <span class="o">&lt;</span> <span class="n">recover_ticks</span><span class="p">}</span>
-    <span class="n">sig_parts</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">parts</span><span class="o">.</span><span class="n">values</span><span class="p">())</span> <span class="o">+</span> <span class="p">[</span><span class="n">held</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">held</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">]</span>
-    <span class="n">sig</span> <span class="o">=</span> <span class="n">signature</span><span class="p">(</span><span class="n">sig_parts</span><span class="p">)</span> <span class="k">if</span> <span class="n">sig_parts</span> <span class="k">else</span> <span class="s2">"OK"</span>
-    <span class="k">if</span> <span class="s2">"legacy"</span> <span class="ow">in</span> <span class="n">state</span> <span class="ow">and</span> <span class="n">parts</span><span class="p">:</span>
-        <span class="c1"># The one-line state's signature was the unsorted join and it kept no per-check</span>
-        <span class="c1"># record: if it describes this same alert, adopt it.</span>
-        <span class="k">if</span> <span class="n">prev_sig</span> <span class="o">==</span> <span class="n">_hash</span><span class="p">(</span><span class="n">parts</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
-            <span class="n">prev_sig</span><span class="p">,</span> <span class="n">alerted</span> <span class="o">=</span> <span class="n">sig</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span>
-            <span class="n">state</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">sig</span><span class="o">=</span><span class="n">sig</span><span class="p">,</span> <span class="n">alerted</span><span class="o">=</span><span class="n">alerted</span><span class="p">)</span>
-    <span class="n">state</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"legacy"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="n">state</span><span class="p">[</span><span class="s2">"ok_streak"</span><span class="p">]</span> <span class="o">=</span> <span class="n">streaks</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="n">k</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">by_key</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">label</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">by_key</span> <span class="k">else</span> <span class="n">k</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">unchanged</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">state</span><span class="p">),</span> <span class="nb">dict</span><span class="p">(</span><span class="n">state</span><span class="p">))</span>
+    <span class="c1"># Hysteresis: an alerted check that is no longer actionable counts good runs. One</span>
+    <span class="c1"># that vanished from the run entirely is not held: nothing will report it good again.</span>
+    <span class="n">streaks</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">k</span><span class="p">:</span> <span class="n">_int</span><span class="p">(</span><span class="n">streaks</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">))</span> <span class="o">+</span> <span class="mi">1</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">alerted</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">actionable</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">by_key</span>
+    <span class="p">}</span>
+    <span class="n">held</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">streaks</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">n</span> <span class="o">&lt;</span> <span class="n">recover_ticks</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">alerted</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">actionable</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">held</span><span class="p">]:</span>
+        <span class="n">pending</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"key"</span><span class="p">:</span> <span class="n">k</span><span class="p">,</span> <span class="s2">"label"</span><span class="p">:</span> <span class="n">name</span><span class="p">(</span><span class="n">k</span><span class="p">),</span> <span class="s2">"level"</span><span class="p">:</span> <span class="n">alerted</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">k</span><span class="p">)})</span>
+        <span class="n">resolved_at</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">now</span>
+        <span class="n">streaks</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">resolved_at</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">resolved_at</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="o">-</span> <span class="n">_int</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">renotify</span><span class="p">}</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">due</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">priority</span><span class="p">,</span> <span class="n">tags</span><span class="p">,</span> <span class="n">delivered</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">about</span><span class="o">=</span><span class="p">())</span> <span class="o">-&gt;</span> <span class="n">Decision</span><span class="p">:</span>
-        <span class="n">attempt</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attempt"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attempt"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+    <span class="c1"># Acknowledged: an ack made since the last run covers the checks the record then</span>
+    <span class="c1"># held as critical; it lasts while they stay critical.</span>
+    <span class="n">acked</span> <span class="o">=</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"acked"</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">acks</span><span class="p">:</span>
+        <span class="n">t</span> <span class="o">=</span> <span class="n">ack_epoch</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="n">last_run</span><span class="p">:</span>
+            <span class="n">keys</span> <span class="o">=</span> <span class="n">a</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"keys"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()</span>
+            <span class="n">acked</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">told_critical</span> <span class="k">if</span> <span class="s2">"all"</span> <span class="ow">in</span> <span class="n">keys</span> <span class="ow">or</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">})</span>
+    <span class="n">acked</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">acked</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">actionable</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="o">==</span> <span class="n">CRITICAL</span><span class="p">}</span>
+
+    <span class="c1"># News: a check not told about, or one that became critical. One that resolved</span>
+    <span class="c1"># recently and is back below critical rejoins silently (a flap).</span>
+    <span class="n">new</span><span class="p">,</span> <span class="n">rejoined</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">lvl</span> <span class="ow">in</span> <span class="n">actionable</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">alerted</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">lvl</span> <span class="o">==</span> <span class="n">CRITICAL</span> <span class="ow">and</span> <span class="n">alerted</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">!=</span> <span class="n">CRITICAL</span><span class="p">:</span>
+                <span class="n">new</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">alerted</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">lvl</span>  <span class="c1"># de-escalation or a moving value: no news</span>
+        <span class="k">elif</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">resolved_at</span> <span class="ow">and</span> <span class="n">lvl</span> <span class="o">!=</span> <span class="n">CRITICAL</span><span class="p">:</span>
+            <span class="n">rejoined</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">new</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">rejoined</span><span class="p">:</span>
+        <span class="n">alerted</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">actionable</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pending</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">k</span><span class="p">]</span>
+    <span class="n">loud</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">lvl</span> <span class="ow">in</span> <span class="n">actionable</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">lvl</span> <span class="o">==</span> <span class="n">CRITICAL</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">acked</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">body_lines</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">resolved_line</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">actionable</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">k</span><span class="p">:</span> <span class="p">(</span><span class="n">actionable</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">!=</span> <span class="n">CRITICAL</span><span class="p">,</span> <span class="n">name</span><span class="p">(</span><span class="n">k</span><span class="p">)))</span>
+        <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">(</span><span class="s2">"‼ "</span> <span class="k">if</span> <span class="n">actionable</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">==</span> <span class="n">CRITICAL</span> <span class="k">else</span> <span class="s2">"• "</span><span class="p">)</span>
+            <span class="o">+</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">by_key</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">order</span>
+        <span class="p">]</span>
+        <span class="k">if</span> <span class="n">held</span><span class="p">:</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"(recovering: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">name</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">held</span><span class="p">))</span> <span class="o">+</span> <span class="s2">")"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">pending</span> <span class="ow">and</span> <span class="n">resolved_line</span><span class="p">:</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"(resolved: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pending</span><span class="p">)</span> <span class="o">+</span> <span class="s2">")"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">loud</span><span class="p">:</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"Critical repeats on every run until fixed or acknowledged."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">persisted</span><span class="p">(</span><span class="n">alerted</span><span class="p">,</span> <span class="n">pending</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">pushed</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">reminder</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">pending</span> <span class="o">=</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">pushed</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">pending</span><span class="p">)</span>  <span class="c1"># a push tells what was resolved</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"legacy"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">alerted</span> <span class="ow">or</span> <span class="n">held</span> <span class="ow">or</span> <span class="n">pending</span> <span class="ow">or</span> <span class="s2">"sig"</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="s2">"sig"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="s2">"OK"</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">alerted</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">held</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">pending</span>
+                <span class="k">else</span> <span class="n">signature</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">v</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">alerted</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+            <span class="p">)</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+            <span class="n">ts</span><span class="o">=</span><span class="n">now</span> <span class="k">if</span> <span class="n">pushed</span> <span class="k">else</span> <span class="n">last_push</span><span class="p">,</span>
+            <span class="n">remind_ts</span><span class="o">=</span><span class="n">now</span> <span class="k">if</span> <span class="n">pushed</span> <span class="k">else</span> <span class="n">remind_ts</span><span class="p">,</span>
+            <span class="n">reminders</span><span class="o">=</span><span class="p">(</span><span class="n">reminders</span> <span class="o">+</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">reminder</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span> <span class="k">if</span> <span class="n">pushed</span> <span class="k">else</span> <span class="n">reminders</span><span class="p">,</span>
+            <span class="n">alerted</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">alerted</span><span class="p">),</span>
+            <span class="n">ok_streak</span><span class="o">=</span><span class="n">streaks</span><span class="p">,</span>
+            <span class="n">resolved_at</span><span class="o">=</span><span class="n">resolved_at</span><span class="p">,</span>
+            <span class="n">acked</span><span class="o">=</span><span class="n">acked</span><span class="p">,</span>
+            <span class="n">checked</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
+            <span class="n">pending_resolved</span><span class="o">=</span><span class="n">pending</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">out</span>
+
+    <span class="n">quiet</span> <span class="o">=</span> <span class="n">persisted</span><span class="p">(</span><span class="n">alerted</span><span class="p">,</span> <span class="n">pending</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">push</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">priority</span><span class="p">,</span> <span class="n">tags</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">told</span><span class="p">,</span> <span class="n">about</span><span class="o">=</span><span class="p">(),</span> <span class="n">reminder</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="n">sig</span> <span class="o">=</span> <span class="n">_hash</span><span class="p">([</span><span class="n">title</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">actionable</span><span class="p">))])</span>
+        <span class="n">attempt</span> <span class="o">=</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attempt"</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">attempt</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sig"</span><span class="p">)</span> <span class="o">==</span> <span class="n">sig</span> <span class="ow">and</span> <span class="n">now</span> <span class="o">-</span> <span class="n">_int</span><span class="p">(</span><span class="n">attempt</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">))</span> <span class="o">&lt;</span> <span class="n">retry_wait</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">unchanged</span><span class="p">()</span>  <span class="c1"># backing off after a failed delivery of this same notice</span>
+            <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">quiet</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">quiet</span><span class="p">))</span>  <span class="c1"># backing off: same message failed</span>
         <span class="n">notice</span> <span class="o">=</span> <span class="n">Notice</span><span class="p">(</span>
             <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">,</span>
             <span class="n">ts</span><span class="o">=</span><span class="n">iso_utc</span><span class="p">(</span><span class="n">now</span><span class="p">),</span>
@@ -485,76 +609,128 @@
             <span class="n">body</span><span class="o">=</span><span class="n">body</span><span class="p">,</span>
             <span class="n">priority</span><span class="o">=</span><span class="n">priority</span><span class="p">,</span>
             <span class="n">tags</span><span class="o">=</span><span class="n">tags</span><span class="p">,</span>
-            <span class="n">checks</span><span class="o">=</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OK</span> <span class="ow">or</span> <span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="ow">in</span> <span class="n">about</span><span class="p">],</span>
+            <span class="n">checks</span><span class="o">=</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="ow">in</span> <span class="n">actionable</span> <span class="ow">or</span> <span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="ow">in</span> <span class="n">about</span><span class="p">],</span>
+            <span class="n">silenced</span><span class="o">=</span><span class="p">[</span>
+                <span class="p">{</span><span class="o">**</span><span class="n">c</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="s2">"silence"</span><span class="p">:</span> <span class="n">silenced</span><span class="p">[</span><span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="p">]}</span>
+                <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span>
+                <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="ow">in</span> <span class="n">silenced</span>
+            <span class="p">],</span>
         <span class="p">)</span>
-        <span class="n">sent</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">state</span><span class="p">,</span> <span class="o">**</span><span class="n">delivered</span><span class="p">}</span>
+        <span class="n">sent</span> <span class="o">=</span> <span class="n">persisted</span><span class="p">(</span><span class="n">told</span><span class="p">,</span> <span class="n">pending</span><span class="p">,</span> <span class="n">pushed</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">reminder</span><span class="o">=</span><span class="n">reminder</span><span class="p">)</span>
         <span class="n">sent</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"attempt"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="c1"># Recorded as delivered only if delivery worked: a network blip must not</span>
         <span class="c1"># silence a real alert. Undelivered, a later run retries.</span>
-        <span class="n">failed</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">state</span><span class="p">,</span> <span class="s2">"attempt"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"sig"</span><span class="p">:</span> <span class="n">sig</span><span class="p">,</span> <span class="s2">"ts"</span><span class="p">:</span> <span class="n">now</span><span class="p">}}</span>
+        <span class="n">failed</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">quiet</span><span class="p">,</span> <span class="s2">"attempt"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"sig"</span><span class="p">:</span> <span class="n">sig</span><span class="p">,</span> <span class="s2">"ts"</span><span class="p">:</span> <span class="n">now</span><span class="p">}}</span>
         <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">sent</span><span class="p">,</span> <span class="n">failed</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="n">bad</span><span class="p">:</span>
-        <span class="n">body</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"• </span><span class="si">{</span><span class="n">c</span><span class="o">.</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">c</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">bad</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">held</span><span class="p">:</span>
-            <span class="n">body</span> <span class="o">+=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">(recovering: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">labels</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">held</span><span class="p">)</span> <span class="o">+</span> <span class="s2">")"</span>
-        <span class="n">prio</span> <span class="o">=</span> <span class="s2">"high"</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">CRIT</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">bad</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"default"</span>
-        <span class="k">if</span> <span class="n">sig</span> <span class="o">!=</span> <span class="n">prev_sig</span><span class="p">:</span>
-            <span class="c1"># Resolved: delivered before, gone now (past hysteresis). New: not in the</span>
-            <span class="c1"># delivered alert in this form. Only-resolved is good news, sent quietly.</span>
-            <span class="n">resolved</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">alerted</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">parts</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">held</span><span class="p">)</span>
-            <span class="n">new</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">parts</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">alerted</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="o">!=</span> <span class="n">p</span><span class="p">]</span>
-            <span class="n">gone</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">labels</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">resolved</span><span class="p">)</span>
-            <span class="n">delivered</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">sig</span><span class="o">=</span><span class="n">sig</span><span class="p">,</span> <span class="n">ts</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">alerted</span><span class="o">=</span><span class="p">{</span><span class="o">**</span><span class="n">held</span><span class="p">,</span> <span class="o">**</span><span class="n">parts</span><span class="p">},</span> <span class="n">reminders</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">resolved</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">new</span> <span class="ow">and</span> <span class="n">prev_sig</span> <span class="ow">and</span> <span class="n">prev_sig</span> <span class="o">!=</span> <span class="s2">"OK"</span><span class="p">:</span>
-                <span class="n">title</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">resolved</span><span class="p">)</span><span class="si">}</span><span class="s2"> resolved, </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">bad</span><span class="p">)</span><span class="si">}</span><span class="s2"> still open"</span>
-                <span class="k">return</span> <span class="n">due</span><span class="p">(</span>
-                    <span class="s2">"resolved"</span><span class="p">,</span>
-                    <span class="n">title</span><span class="p">,</span>
-                    <span class="sa">f</span><span class="s2">"Resolved: </span><span class="si">{</span><span class="n">gone</span><span class="si">}</span><span class="se">\n</span><span class="si">{</span><span class="n">body</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-                    <span class="s2">"low"</span><span class="p">,</span>
-                    <span class="p">(</span><span class="s2">"white_check_mark"</span><span class="p">,),</span>
-                    <span class="n">delivered</span><span class="p">,</span>
-                    <span class="n">about</span><span class="o">=</span><span class="n">resolved</span><span class="p">,</span>
-                <span class="p">)</span>
-            <span class="k">if</span> <span class="n">resolved</span><span class="p">:</span>
-                <span class="n">body</span> <span class="o">+=</span> <span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">(resolved: </span><span class="si">{</span><span class="n">gone</span><span class="si">}</span><span class="s2">)"</span>
-            <span class="k">return</span> <span class="n">due</span><span class="p">(</span>
-                <span class="s2">"alert"</span><span class="p">,</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">bad</span><span class="p">)</span><span class="si">}</span><span class="s2"> issue(s)"</span><span class="p">,</span>
-                <span class="n">body</span><span class="p">,</span>
-                <span class="n">prio</span><span class="p">,</span>
-                <span class="p">(</span><span class="s2">"warning"</span><span class="p">,),</span>
-                <span class="n">delivered</span><span class="p">,</span>
-                <span class="n">about</span><span class="o">=</span><span class="n">resolved</span><span class="p">,</span>
-            <span class="p">)</span>
-        <span class="k">if</span> <span class="p">(</span><span class="n">now</span> <span class="o">-</span> <span class="n">prev_ts</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="nb">min</span><span class="p">(</span><span class="n">renotify</span> <span class="o">*</span> <span class="mi">2</span><span class="o">**</span><span class="n">reminders</span><span class="p">,</span> <span class="n">renotify_max</span><span class="p">):</span>
-            <span class="n">title</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: still </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">bad</span><span class="p">)</span><span class="si">}</span><span class="s2"> issue(s) (reminder </span><span class="si">{</span><span class="n">reminders</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">)"</span>
-            <span class="k">return</span> <span class="n">due</span><span class="p">(</span>
-                <span class="s2">"reminder"</span><span class="p">,</span>
-                <span class="n">title</span><span class="p">,</span>
-                <span class="n">body</span><span class="p">,</span>
-                <span class="n">prio</span><span class="p">,</span>
-                <span class="p">(</span><span class="s2">"warning"</span><span class="p">,),</span>
-                <span class="nb">dict</span><span class="p">(</span><span class="n">ts</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">reminders</span><span class="o">=</span><span class="n">reminders</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span>
-            <span class="p">)</span>
-        <span class="k">return</span> <span class="n">unchanged</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">held</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">unchanged</span><span class="p">()</span>  <span class="c1"># recovering: no "recovered" until the held checks stay ok</span>
-    <span class="n">cleared</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">sig</span><span class="o">=</span><span class="s2">"OK"</span><span class="p">,</span> <span class="n">ts</span><span class="o">=</span><span class="n">now</span><span class="p">,</span> <span class="n">alerted</span><span class="o">=</span><span class="p">{},</span> <span class="n">reminders</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">prev_sig</span> <span class="ow">and</span> <span class="n">prev_sig</span> <span class="o">!=</span> <span class="s2">"OK"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">due</span><span class="p">(</span>
+    <span class="n">with_new</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">alerted</span><span class="p">,</span> <span class="o">**</span><span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">actionable</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">new</span><span class="p">}}</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">actionable</span><span class="p">)</span>
+    <span class="n">resolved_keys</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span><span class="p">[</span><span class="s2">"key"</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pending</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">loud</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">push</span><span class="p">(</span>
+            <span class="s2">"alert"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2"> CRITICAL: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">name</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">k</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">loud</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">body_lines</span><span class="p">(),</span>
+            <span class="s2">"urgent"</span><span class="p">,</span>
+            <span class="p">(</span><span class="s2">"rotating_light"</span><span class="p">,),</span>
+            <span class="n">told</span><span class="o">=</span><span class="n">with_new</span><span class="p">,</span>
+            <span class="n">about</span><span class="o">=</span><span class="n">resolved_keys</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">new</span> <span class="ow">and</span> <span class="p">(</span>
+        <span class="n">now</span> <span class="o">-</span> <span class="n">last_push</span> <span class="o">&gt;=</span> <span class="n">group_gap</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">by_key</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">CRIT</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">new</span><span class="p">)</span>
+    <span class="p">):</span>
+        <span class="n">prio</span> <span class="o">=</span> <span class="s2">"high"</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">by_key</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="n">CRIT</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">actionable</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"default"</span>
+        <span class="k">return</span> <span class="n">push</span><span class="p">(</span>
+            <span class="s2">"alert"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> issue(s)"</span><span class="p">,</span>
+            <span class="n">body_lines</span><span class="p">(),</span>
+            <span class="n">prio</span><span class="p">,</span>
+            <span class="p">(</span><span class="s2">"warning"</span><span class="p">,),</span>
+            <span class="n">told</span><span class="o">=</span><span class="n">with_new</span><span class="p">,</span>
+            <span class="n">about</span><span class="o">=</span><span class="n">resolved_keys</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">actionable</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">held</span> <span class="ow">and</span> <span class="p">(</span><span class="n">pending</span> <span class="ow">or</span> <span class="n">alerted</span><span class="p">):</span>
+        <span class="n">resolved_line</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s2">"</span><span class="se">\n</span><span class="s2">(resolved: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pending</span><span class="p">)</span> <span class="o">+</span> <span class="s2">")"</span>
+            <span class="k">if</span> <span class="n">pending</span>
+            <span class="k">else</span> <span class="s2">""</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">push</span><span class="p">(</span>
             <span class="s2">"recovered"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2"> recovered"</span><span class="p">,</span>
-            <span class="s2">"All monitored checks are passing again."</span><span class="p">,</span>
+            <span class="s2">"All monitored checks are passing again."</span> <span class="o">+</span> <span class="n">resolved_line</span><span class="p">,</span>
             <span class="s2">"low"</span><span class="p">,</span>
             <span class="p">(</span><span class="s2">"white_check_mark"</span><span class="p">,),</span>
-            <span class="n">cleared</span><span class="p">,</span>
-            <span class="n">about</span><span class="o">=</span><span class="nb">set</span><span class="p">(</span><span class="n">alerted</span><span class="p">),</span>
+            <span class="n">told</span><span class="o">=</span><span class="p">{},</span>
+            <span class="n">about</span><span class="o">=</span><span class="n">resolved_keys</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">alerted</span><span class="p">),</span>
         <span class="p">)</span>
-    <span class="n">state</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">cleared</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">unchanged</span><span class="p">()</span></div>
+    <span class="k">if</span> <span class="n">pending</span> <span class="ow">and</span> <span class="p">(</span>
+        <span class="n">now</span> <span class="o">-</span> <span class="n">last_push</span> <span class="o">&gt;=</span> <span class="n">group_gap</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"level"</span><span class="p">)</span> <span class="o">==</span> <span class="n">CRITICAL</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pending</span><span class="p">)</span>
+    <span class="p">):</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pending</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">push</span><span class="p">(</span>
+            <span class="s2">"resolved"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: resolved </span><span class="si">{</span><span class="n">names</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"Resolved: </span><span class="si">{</span><span class="n">names</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="n">body_lines</span><span class="p">(</span><span class="n">resolved_line</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+            <span class="s2">"low"</span><span class="p">,</span>
+            <span class="p">(</span><span class="s2">"white_check_mark"</span><span class="p">,),</span>
+            <span class="n">told</span><span class="o">=</span><span class="n">with_new</span><span class="p">,</span>
+            <span class="n">about</span><span class="o">=</span><span class="n">resolved_keys</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="p">(</span>
+        <span class="n">alerted</span>
+        <span class="ow">and</span> <span class="ow">not</span> <span class="n">new</span>
+        <span class="ow">and</span> <span class="n">now</span> <span class="o">-</span> <span class="n">remind_ts</span> <span class="o">&gt;=</span> <span class="nb">min</span><span class="p">(</span><span class="n">renotify</span> <span class="o">*</span> <span class="mi">2</span><span class="o">**</span><span class="n">reminders</span><span class="p">,</span> <span class="n">renotify_max</span><span class="p">)</span>
+    <span class="p">):</span>
+        <span class="k">return</span> <span class="n">push</span><span class="p">(</span>
+            <span class="s2">"reminder"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">: still </span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2"> issue(s) (reminder </span><span class="si">{</span><span class="n">reminders</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+            <span class="n">body_lines</span><span class="p">(),</span>
+            <span class="s2">"default"</span><span class="p">,</span>
+            <span class="p">(</span><span class="s2">"warning"</span><span class="p">,),</span>
+            <span class="n">told</span><span class="o">=</span><span class="n">with_new</span><span class="p">,</span>
+            <span class="n">reminder</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">Decision</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">quiet</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">quiet</span><span class="p">))</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_level</span><span class="p">(</span><span class="n">level</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">c</span><span class="p">:</span> <span class="n">Check</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">lvl</span> <span class="o">=</span> <span class="n">level</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">lvl</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">LEVELS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"level(</span><span class="si">{</span><span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="si">!r}</span><span class="s2">) must be one of </span><span class="si">{</span><span class="n">LEVELS</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">lvl</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">lvl</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_dict</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_migrate_alerted</span><span class="p">(</span><span class="n">alerted</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">levels</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">by_key</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">level</span><span class="p">:</span> <span class="n">Callable</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The record of what was told as ``{key: level}``, from any format a state held.</span>
+
+<span class="sd">    Older states held the check's alert part (``"key:status"``, ``"key:status:cause"``</span>
+<span class="sd">    or ``"Label: value"``): such an entry takes the check's current level when it still</span>
+<span class="sd">    fails, else needs-action. A key whose check is info now is dropped, so the upgrade</span>
+<span class="sd">    neither pushes nor resolves.</span>
+<span class="sd">    """</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">alerted</span><span class="o">.</span><span class="n">items</span><span class="p">()):</span>  <span class="c1"># a stable order, as a sorted JSON file reads</span>
+        <span class="k">if</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">LEVELS</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">v</span>
+        <span class="k">elif</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">levels</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">levels</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+        <span class="k">elif</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">by_key</span><span class="p">:</span>  <span class="c1"># passing now: would it be info if it failed?</span>
+            <span class="n">old</span> <span class="o">=</span> <span class="p">(</span>
+                <span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">)[</span><span class="nb">len</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span> <span class="p">:]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="s2">":"</span><span class="p">)</span>
+                <span class="k">else</span> <span class="s2">""</span>
+            <span class="p">)</span>
+            <span class="n">status</span> <span class="o">=</span> <span class="n">old</span> <span class="k">if</span> <span class="n">old</span> <span class="ow">in</span> <span class="p">(</span><span class="n">WARN</span><span class="p">,</span> <span class="n">CRIT</span><span class="p">)</span> <span class="k">else</span> <span class="n">WARN</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">_level</span><span class="p">(</span><span class="n">level</span><span class="p">,</span> <span class="n">replace</span><span class="p">(</span><span class="n">by_key</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">status</span><span class="o">=</span><span class="n">status</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">NEEDS_ACTION</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">out</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="o">!=</span> <span class="n">INFO</span><span class="p">}</span>
 </pre></div>
         </article>
       </div>
@@ -583,7 +759,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=5c79bd3c"></script>
+</div><script src="../../_static/documentation_options.js?v=f539c95a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

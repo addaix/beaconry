@@ -205,8 +205,10 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.channels.html">beaconry.channels</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.evidence.html">beaconry.evidence</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.history.html">beaconry.history</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.model.html">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.tools.html">beaconry.tools</a></li>
 </ul>
@@ -257,7 +259,9 @@
 <span class="sd">``send=``               how a notice is delivered (default: :func:`~beaconry.channels.ntfy_sender`)</span>
 <span class="sd">``gather=``             what evidence is gathered (default: :func:`~beaconry.evidence.gather_default`)</span>
 <span class="sd">``scrub=``              how secrets are removed (default: :func:`~beaconry.scrub.scrub`)</span>
-<span class="sd">``policy=``             alert policy or settings data (default: :class:`~beaconry.model.Policy`)</span>
+<span class="sd">``policy=``             alert policy or settings data, over the source's stored settings</span>
+<span class="sd">``settings_store=``     the stored settings: policy overrides and silences (default: JSON</span>
+<span class="sd">                        files, see :mod:`beaconry.settings`)</span>
 <span class="sd">======================  ==================================================================</span>
 
 <span class="sd">:func:`notify` (scrub, send, record) is the same last half on its own, for an alerter</span>
@@ -277,7 +281,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.evaluate</span><span class="w"> </span><span class="kn">import</span> <span class="n">evaluate</span><span class="p">,</span> <span class="n">iso_utc</span><span class="p">,</span> <span class="n">parse_state</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">History</span><span class="p">,</span> <span class="n">check_source</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">OK</span><span class="p">,</span> <span class="n">Check</span><span class="p">,</span> <span class="n">Notice</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">OK</span><span class="p">,</span> <span class="n">Check</span><span class="p">,</span> <span class="n">Notice</span><span class="p">,</span> <span class="n">Policy</span><span class="p">,</span> <span class="n">resolve_policy</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_history</span><span class="p">(</span><span class="n">history</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">History</span><span class="p">:</span>
@@ -383,6 +387,22 @@
     <span class="k">return</span> <span class="n">state_store</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_stored_settings</span><span class="p">(</span><span class="n">settings_store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Policy</span><span class="p">,</span> <span class="nb">list</span><span class="p">,</span> <span class="nb">list</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The source's stored policy, silences and acks; the defaults if unreadable."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">base</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">source_policy</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">)</span>
+        <span class="n">active</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">silences</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
+        <span class="n">acks</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">acks</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - broken settings must not stop the alert</span>
+        <span class="n">_warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"unreadable settings for </span><span class="si">{</span><span class="n">source</span><span class="si">!r}</span><span class="s2">, using the defaults: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">Policy</span><span class="p">(),</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">return</span> <span class="n">base</span><span class="p">,</span> <span class="n">active</span><span class="p">,</span> <span class="n">acks</span>
+
+
 <div class="viewcode-block" id="tick">
 <a class="viewcode-back" href="../../_autosummary/beaconry.monitor.html#beaconry.tick">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">tick</span><span class="p">(</span>
@@ -395,29 +415,43 @@
     <span class="n">gather</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">scrub</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">policy</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">settings_store</span><span class="p">:</span> <span class="n">MutableMapping</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">now</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">secrets</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">label</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">level</span><span class="p">:</span> <span class="n">Callable</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Notice</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Evaluate ``checks`` for ``source``; send, record and return the notice due, if any.</span>
 
 <span class="sd">    ``checks`` are :class:`~beaconry.model.Check` objects or check dicts. ``secrets``</span>
 <span class="sd">    are literal values to scrub from the notice (the sender's own, such as the ntfy</span>
 <span class="sd">    topic, are added). ``label`` names the source in titles (default: ``source``).</span>
+<span class="sd">    ``level`` maps a failing check to info, needs-action or critical (default:</span>
+<span class="sd">    :func:`~beaconry.model.default_level`: crit is critical, warn needs-action, unless</span>
+<span class="sd">    the check sets its own ``level``).</span>
+
+<span class="sd">    The policy is the code defaults, then the source's stored settings</span>
+<span class="sd">    (:mod:`beaconry.settings`), then ``policy`` (a :class:`~beaconry.model.Policy`</span>
+<span class="sd">    replaces both; settings data overrides only the fields it names). The source's</span>
+<span class="sd">    active silences keep matching failing checks out of what is sent.</span>
 <span class="sd">    """</span>
     <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
     <span class="n">send</span><span class="p">,</span> <span class="n">gather</span><span class="p">,</span> <span class="n">scrub</span> <span class="o">=</span> <span class="n">_defaults</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="n">gather</span><span class="p">,</span> <span class="n">scrub</span><span class="p">)</span>
     <span class="n">state_store</span> <span class="o">=</span> <span class="n">_state_store</span><span class="p">(</span><span class="n">state_store</span><span class="p">)</span>
     <span class="n">now</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">now</span>
     <span class="n">checks</span> <span class="o">=</span> <span class="p">[</span><span class="n">Check</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span><span class="p">]</span>
+    <span class="n">base</span><span class="p">,</span> <span class="n">active</span><span class="p">,</span> <span class="n">acks</span> <span class="o">=</span> <span class="n">_stored_settings</span><span class="p">(</span><span class="n">settings_store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
 
     <span class="n">decision</span> <span class="o">=</span> <span class="n">evaluate</span><span class="p">(</span>
         <span class="n">checks</span><span class="p">,</span>
         <span class="n">_read_state</span><span class="p">(</span><span class="n">state_store</span><span class="p">,</span> <span class="n">source</span><span class="p">),</span>
         <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">,</span>
-        <span class="n">policy</span><span class="o">=</span><span class="n">policy</span><span class="p">,</span>
+        <span class="n">policy</span><span class="o">=</span><span class="n">resolve_policy</span><span class="p">(</span><span class="n">policy</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">base</span><span class="o">=</span><span class="n">base</span><span class="p">),</span>
         <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">,</span>
         <span class="n">label</span><span class="o">=</span><span class="n">label</span><span class="p">,</span>
+        <span class="n">silences</span><span class="o">=</span><span class="n">active</span><span class="p">,</span>
+        <span class="n">acks</span><span class="o">=</span><span class="n">acks</span><span class="p">,</span>
+        <span class="n">level</span><span class="o">=</span><span class="n">level</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">notice</span> <span class="o">=</span> <span class="n">decision</span><span class="o">.</span><span class="n">notice</span>
     <span class="k">if</span> <span class="n">notice</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -425,7 +459,9 @@
         <span class="k">return</span> <span class="kc">None</span>
 
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">notice</span><span class="o">.</span><span class="n">evidence</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">gather</span><span class="p">([</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OK</span><span class="p">])</span> <span class="ow">or</span> <span class="p">{})</span>
+        <span class="n">about</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="p">[</span><span class="s2">"key"</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">notice</span><span class="o">.</span><span class="n">checks</span><span class="p">}</span>
+        <span class="n">failing</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">status</span> <span class="o">!=</span> <span class="n">OK</span> <span class="ow">and</span> <span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="ow">in</span> <span class="n">about</span><span class="p">]</span>
+        <span class="n">notice</span><span class="o">.</span><span class="n">evidence</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">gather</span><span class="p">(</span><span class="n">failing</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - missing evidence must not stop the alert</span>
         <span class="n">notice</span><span class="o">.</span><span class="n">evidence</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"gather_error"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">}</span>
     <span class="n">notice</span> <span class="o">=</span> <span class="n">notify</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">send</span><span class="o">=</span><span class="n">send</span><span class="p">,</span> <span class="n">history</span><span class="o">=</span><span class="n">history</span><span class="p">,</span> <span class="n">scrub</span><span class="o">=</span><span class="n">scrub</span><span class="p">,</span> <span class="n">secrets</span><span class="o">=</span><span class="n">secrets</span><span class="p">)</span>
@@ -512,7 +548,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=5c79bd3c"></script>
+</div><script src="../../_static/documentation_options.js?v=f539c95a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

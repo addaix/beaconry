@@ -4,10 +4,19 @@ beaconry.model
 .. automodule:: beaconry.model
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      INFO
+      NEEDS_ACTION
+      CRITICAL
+   
    .. rubric:: Functions
 
    .. autosummary::
    
+      default_level
       resolve_policy
    
    .. rubric:: Classes

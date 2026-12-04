@@ -208,8 +208,10 @@
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.channels.html">beaconry.channels</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.evidence.html">beaconry.evidence</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.history.html">beaconry.history</a></li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.model.html">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/beaconry.tools.html">beaconry.tools</a></li>
 </ul>
@@ -267,13 +269,13 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">Check</span><span class="p">,</span> <span class="n">tick</span>
 
 <span class="n">checks</span> <span class="o">=</span> <span class="p">[</span>
-    <span class="n">Check</span><span class="p">(</span><span class="s2">"disk"</span><span class="p">,</span> <span class="s2">"Disk /"</span><span class="p">,</span> <span class="s2">"crit"</span><span class="p">,</span> <span class="s2">"95</span><span class="si">% u</span><span class="s2">sed"</span><span class="p">,</span> <span class="n">remedy</span><span class="o">=</span><span class="s2">"Clear old logs."</span><span class="p">,</span> <span class="n">volatile</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">Check</span><span class="p">(</span><span class="s2">"disk"</span><span class="p">,</span> <span class="s2">"Disk /"</span><span class="p">,</span> <span class="s2">"warn"</span><span class="p">,</span> <span class="s2">"85</span><span class="si">% u</span><span class="s2">sed"</span><span class="p">,</span> <span class="n">remedy</span><span class="o">=</span><span class="s2">"Clear old logs."</span><span class="p">,</span> <span class="n">volatile</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
     <span class="n">Check</span><span class="p">(</span><span class="s2">"web"</span><span class="p">,</span> <span class="s2">"Web app"</span><span class="p">,</span> <span class="s2">"ok"</span><span class="p">,</span> <span class="s2">"200 in 80 ms"</span><span class="p">),</span>
 <span class="p">]</span>
 <span class="n">tick</span><span class="p">(</span><span class="n">checks</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="s2">"myserver"</span><span class="p">)</span>  <span class="c1"># run this every few minutes, e.g. from cron</span>
 </pre></div>
 </div>
-<p>The first run sends “myserver: 1 issue(s)” to your ntfy topic (<code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code>) and records it under <code class="docutils literal notranslate"><span class="pre">~/.local/share/beaconry/</span></code>. The same run again sends nothing: the alert has not changed.</p>
+<p>The first run sends “myserver: 1 issue(s)” to your ntfy topic (<code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code>) and records it under <code class="docutils literal notranslate"><span class="pre">~/.local/share/beaconry/</span></code>. The same run again sends nothing: the alert has not changed. Had the disk been <code class="docutils literal notranslate"><span class="pre">crit</span></code>, it would be pushed on every run until it clears or someone acknowledges it (<code class="docutils literal notranslate"><span class="pre">beaconry</span> <span class="pre">ack</span> <span class="pre">myserver</span> <span class="pre">disk</span> <span class="pre">--by</span> <span class="pre">me</span></code>).</p>
 </section>
 <section id="reading-the-history-cli">
 <h2>Reading the history (CLI)<a class="headerlink" href="#reading-the-history-cli" title="Link to this heading">¶</a></h2>
@@ -286,6 +288,44 @@ beaconry<span class="w"> </span>latest<span class="w"> </span>myserver<span clas
 </pre></div>
 </div>
 <p>Human output is short; <code class="docutils literal notranslate"><span class="pre">--json</span></code> is the agent format. <code class="docutils literal notranslate"><span class="pre">--on</span> <span class="pre">HOST</span></code> runs <code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">HOST</span> <span class="pre">beaconry</span> <span class="pre">...</span> <span class="pre">--json</span></code> (set <code class="docutils literal notranslate"><span class="pre">$BEACONRY_REMOTE_CMD</span></code> if <code class="docutils literal notranslate"><span class="pre">beaconry</span></code> is not on that host’s non-interactive <code class="docutils literal notranslate"><span class="pre">PATH</span></code>). The same functions are in <code class="docutils literal notranslate"><span class="pre">beaconry.tools</span></code>, for other surfaces.</p>
+</section>
+<section id="tune-it">
+<h2>Tune it<a class="headerlink" href="#tune-it" title="Link to this heading">¶</a></h2>
+<p>Adding a check is code; tuning how a source alerts is data, which an agent can read and change without touching the monitor. The monitor declares what may be tuned and reads the current values:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">declare</span><span class="p">,</span> <span class="n">knob</span>
+
+<span class="n">declare</span><span class="p">(</span>
+    <span class="s2">"myserver"</span><span class="p">,</span>
+    <span class="p">{</span>
+        <span class="s2">"disk_warn_pct"</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">"default"</span><span class="p">:</span> <span class="mi">85</span><span class="p">,</span>
+            <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"int"</span><span class="p">,</span>
+            <span class="s2">"min"</span><span class="p">:</span> <span class="mi">50</span><span class="p">,</span>
+            <span class="s2">"max"</span><span class="p">:</span> <span class="mi">99</span><span class="p">,</span>
+            <span class="s2">"help"</span><span class="p">:</span> <span class="s2">"warn above this disk use"</span><span class="p">,</span>
+            <span class="s2">"unit"</span><span class="p">:</span> <span class="s2">"%"</span><span class="p">,</span>
+        <span class="p">},</span>
+    <span class="p">},</span>
+<span class="p">)</span>
+<span class="n">warn_at</span> <span class="o">=</span> <span class="n">knob</span><span class="p">(</span><span class="s2">"myserver"</span><span class="p">,</span> <span class="s2">"disk_warn_pct"</span><span class="p">)</span>  <span class="c1"># the stored value, or the default</span>
+</pre></div>
+</div>
+<p>Then, from any shell (or for another machine, with <code class="docutils literal notranslate"><span class="pre">--on</span> <span class="pre">HOST</span></code>):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>beaconry<span class="w"> </span>settings<span class="w"> </span>myserver<span class="w">                     </span><span class="c1"># knobs (current, default, help), policy, silences</span>
+beaconry<span class="w"> </span><span class="nb">set</span><span class="w"> </span>myserver<span class="w"> </span>disk_warn_pct<span class="w"> </span><span class="m">90</span><span class="w"> </span>--by<span class="w"> </span>ops<span class="w"> </span>--reason<span class="w"> </span><span class="s2">"new disk"</span>
+beaconry<span class="w"> </span><span class="nb">set</span><span class="w"> </span>myserver<span class="w"> </span>renotify_hours<span class="w"> </span><span class="m">12</span><span class="w"> </span>--by<span class="w"> </span>ops<span class="w">      </span><span class="c1"># the policy fields are knobs too</span>
+beaconry<span class="w"> </span>silence<span class="w"> </span>myserver<span class="w"> </span><span class="s1">'svc:*'</span><span class="w"> </span>--for<span class="w"> </span>4h<span class="w"> </span>--reason<span class="w"> </span><span class="s2">"planned upgrade"</span><span class="w"> </span>--by<span class="w"> </span>ops
+beaconry<span class="w"> </span>unsilence<span class="w"> </span>myserver<span class="w"> </span>s-1a2b3c4d<span class="w"> </span>--by<span class="w"> </span>ops
+beaconry<span class="w"> </span>ack<span class="w"> </span>myserver<span class="w"> </span>all<span class="w"> </span>--by<span class="w"> </span>ops<span class="w">             </span><span class="c1"># critical checks stop repeating until they clear</span>
+beaconry<span class="w"> </span>audit<span class="w"> </span>myserver<span class="w">                        </span><span class="c1"># who changed what, from what, to what, why</span>
+</pre></div>
+</div>
+<p>Every value is checked against its declaration (type, range), and an undeclared name is refused; the policy fields (<code class="docutils literal notranslate"><span class="pre">renotify_hours</span></code>, <code class="docutils literal notranslate"><span class="pre">renotify_max_hours</span></code>, <code class="docutils literal notranslate"><span class="pre">recover_ticks</span></code>, <code class="docutils literal notranslate"><span class="pre">retry_minutes</span></code>, <code class="docutils literal notranslate"><span class="pre">group_minutes</span></code>) have built-in ranges. Every change is recorded in the audit and can be undone: set the old value back (setting a knob to its default removes the override), or <code class="docutils literal notranslate"><span class="pre">unsilence</span></code>. A silence covers a check key or a glob for at most 30 days. While it lasts, a matching failing check is not pushed (silencing an alert that is out sends nothing) and recorded notices list it under <code class="docutils literal notranslate"><span class="pre">silenced</span></code>; if it still fails when the silence ends, that is news. Nothing deletes a source or edits the history.</p>
+<p><code class="docutils literal notranslate"><span class="pre">tick</span></code> reads the stored policy: code defaults, then stored settings, then the <code class="docutils literal notranslate"><span class="pre">policy=</span></code> argument (a <code class="docutils literal notranslate"><span class="pre">Policy</span></code> replaces both; settings data overrides only the fields it names). In Python: <code class="docutils literal notranslate"><span class="pre">declare</span></code>, <code class="docutils literal notranslate"><span class="pre">knob</span></code>, <code class="docutils literal notranslate"><span class="pre">knobs</span></code>, <code class="docutils literal notranslate"><span class="pre">set_knob</span></code>, <code class="docutils literal notranslate"><span class="pre">silence</span></code>, <code class="docutils literal notranslate"><span class="pre">unsilence</span></code>, <code class="docutils literal notranslate"><span class="pre">silences</span></code>, <code class="docutils literal notranslate"><span class="pre">ack</span></code>, <code class="docutils literal notranslate"><span class="pre">audit</span></code>, <code class="docutils literal notranslate"><span class="pre">source_policy</span></code>.</p>
+<p>For an MCP client, install the <code class="docutils literal notranslate"><span class="pre">mcp</span></code> extra (<code class="docutils literal notranslate"><span class="pre">beaconry[mcp]</span></code>) and run <code class="docutils literal notranslate"><span class="pre">beaconry</span> <span class="pre">mcp</span></code> (stdio): the read tools plus <code class="docutils literal notranslate"><span class="pre">set_knob</span></code>, <code class="docutils literal notranslate"><span class="pre">silence</span></code>, <code class="docutils literal notranslate"><span class="pre">unsilence</span></code> and <code class="docutils literal notranslate"><span class="pre">ack</span></code> (<code class="docutils literal notranslate"><span class="pre">--read-only</span></code> leaves the writes out).</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"beaconry"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"beaconry"</span><span class="p">,</span><span class="w"> </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp"</span><span class="p">]}}}</span>
+</pre></div>
+</div>
 </section>
 <section id="the-seams">
 <h2>The seams<a class="headerlink" href="#the-seams" title="Link to this heading">¶</a></h2>
@@ -316,8 +356,16 @@ beaconry<span class="w"> </span>latest<span class="w"> </span>myserver<span clas
 <td><p>any <code class="docutils literal notranslate"><span class="pre">(obj,</span> <span class="pre">*,</span> <span class="pre">secrets)</span> <span class="pre">-&gt;</span> <span class="pre">obj</span></code> callable</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policy=</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">Policy(renotify_hours=6,</span> <span class="pre">renotify_max_hours=24,</span> <span class="pre">recover_ticks=3,</span> <span class="pre">retry_minutes=30)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Policy(renotify_hours=6,</span> <span class="pre">renotify_max_hours=24,</span> <span class="pre">recover_ticks=3,</span> <span class="pre">retry_minutes=30,</span> <span class="pre">group_minutes=60)</span></code>, under the source’s stored settings</p></td>
 <td><p>a <code class="docutils literal notranslate"><span class="pre">Policy</span></code>, or settings data with per-source overrides: <code class="docutils literal notranslate"><span class="pre">{&quot;renotify_hours&quot;:</span> <span class="pre">12,</span> <span class="pre">&quot;sources&quot;:</span> <span class="pre">{&quot;myserver&quot;:</span> <span class="pre">{&quot;recover_ticks&quot;:</span> <span class="pre">1}}}</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">settings_store=</span></code></p></td>
+<td><p>JSON files under <code class="docutils literal notranslate"><span class="pre">~/.local/share/beaconry/settings/</span></code>: declared knobs, overrides, silences, acknowledgements, the audit</p></td>
+<td><p>any <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">level=</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">default_level</span></code>: a check’s own <code class="docutils literal notranslate"><span class="pre">level</span></code>, else crit is critical, warn needs-action</p></td>
+<td><p>any <code class="docutils literal notranslate"><span class="pre">check</span> <span class="pre">-&gt;</span> <span class="pre">&quot;info&quot;</span> <span class="pre">|</span> <span class="pre">&quot;needs-action&quot;</span> <span class="pre">|</span> <span class="pre">&quot;critical&quot;</span></code> callable</p></td>
 </tr>
 </tbody>
 </table>
@@ -327,12 +375,16 @@ beaconry<span class="w"> </span>latest<span class="w"> </span>myserver<span clas
 </section>
 <section id="what-it-decides">
 <h2>What it decides<a class="headerlink" href="#what-it-decides" title="Link to this heading">¶</a></h2>
+<p>Every failing check has a level: <strong>info</strong> (never pushed: an agent handles it, or it calls for nothing), <strong>needs-action</strong> (pushed once, reminded slowly, announced when resolved) or <strong>critical</strong> (the system risks stopping: pushed on every run until it clears or is acknowledged). By default <code class="docutils literal notranslate"><span class="pre">crit</span></code> is critical and <code class="docutils literal notranslate"><span class="pre">warn</span></code> is needs-action; a check’s own <code class="docutils literal notranslate"><span class="pre">level</span></code> field, or a <code class="docutils literal notranslate"><span class="pre">level=</span></code> callable passed to <code class="docutils literal notranslate"><span class="pre">tick</span></code>, says otherwise.</p>
 <ul class="simple">
-<li><p><strong>Alert on change.</strong> A failing check is identified by its <code class="docutils literal notranslate"><span class="pre">cause</span></code>, or by its status for a <code class="docutils literal notranslate"><span class="pre">volatile</span></code> measurement (a growing disk), or by its rendered value with elapsed times masked (“unshipped for 10h59m” and “for 11h09m” are the same problem). The same set of problems is not news.</p></li>
-<li><p><strong>Reminders with backoff.</strong> An unchanged alert is re-sent after 6 h, then 12 h, then every 24 h.</p></li>
-<li><p><strong>Resolved and recovered.</strong> When some alerted checks clear, a quiet “N resolved, M still open”; when all clear, “myserver recovered”.</p></li>
-<li><p><strong>Hysteresis.</strong> A check must stay ok for 3 runs before it counts as resolved, so a value flapping around its threshold does not spam.</p></li>
-<li><p><strong>Retry backoff.</strong> A notice whose delivery failed is retried at most every 30 minutes while it stays the same, and recorded either way.</p></li>
+<li><p><strong>News is a new check or an escalation.</strong> A check not in the alert already told, or one that became critical, is news. A moving value, count, list or cause inside a check, or a de-escalation, updates the record silently.</p></li>
+<li><p><strong>Grouping.</strong> News waits until the last push is an hour old (<code class="docutils literal notranslate"><span class="pre">group_minutes</span></code>), so problems arriving one by one go out together; news with a <code class="docutils literal notranslate"><span class="pre">crit</span></code> status goes out at once.</p></li>
+<li><p><strong>Critical repeats</strong> on every run, at urgent priority, until the check clears or is acknowledged (<code class="docutils literal notranslate"><span class="pre">beaconry</span> <span class="pre">ack</span> <span class="pre">SOURCE</span> <span class="pre">KEY|all</span> <span class="pre">--by</span> <span class="pre">WHO</span></code>); acknowledged, it falls back to reminders, and repeats again if it turns critical again later.</p></li>
+<li><p><strong>Resolved and recovered.</strong> A told check that clears is announced in a quiet “resolved” notice (grouped like news, unless it was critical); when nothing is left, “myserver recovered”.</p></li>
+<li><p><strong>Hysteresis and flap guard.</strong> A check must stay ok for 3 runs before it counts as cleared; one that cleared in the last 6 hours (<code class="docutils literal notranslate"><span class="pre">renotify_hours</span></code>) and comes back below critical rejoins the alert silently.</p></li>
+<li><p><strong>Reminders with backoff.</strong> An open alert is re-sent after 6 h, then 12 h, then every 24 h, with the current values.</p></li>
+<li><p><strong>Retry backoff.</strong> A failed push of the same message is retried at most every 30 minutes, and recorded either way; a different message is tried at once.</p></li>
+<li><p><strong>Silences.</strong> A silenced check is treated like info and leaves the alert without a “resolved”; see “Tune it” above.</p></li>
 </ul>
 <p class="epythet-aggregates">This documentation as a single file: <a href="beaconry.md">beaconry.md</a> (Markdown, for agents).</p>
 <div class="toctree-wrapper compound">
@@ -340,7 +392,7 @@ beaconry<span class="w"> </span>latest<span class="w"> </span>myserver<span clas
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-04 08:53 UTC from <a href="https://github.com/addaix/beaconry/commit/c643485be1ef42bbea8ed2bd7eef29ee3a436911">c643485</a> (main) · beaconry 0.0.0 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-04 10:07 UTC from <a href="https://github.com/addaix/beaconry/commit/4aab7890c765be078406f52f9628a78d4b5afc30">4aab789</a> (main) · beaconry 0.0.1 · <a href="about-this-build.html">about this build</a></p>
         </article>
       </div>
       <footer>
@@ -385,6 +437,7 @@ beaconry<span class="w"> </span>latest<span class="w"> </span>myserver<span clas
 <li><a class="reference internal" href="#">beaconry</a><ul>
 <li><a class="reference internal" href="#example">Example</a></li>
 <li><a class="reference internal" href="#reading-the-history-cli">Reading the history (CLI)</a></li>
+<li><a class="reference internal" href="#tune-it">Tune it</a></li>
 <li><a class="reference internal" href="#the-seams">The seams</a></li>
 <li><a class="reference internal" href="#what-it-decides">What it decides</a></li>
 </ul>
@@ -398,7 +451,7 @@ beaconry<span class="w"> </span>latest<span class="w"> </span>myserver<span clas
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=5c79bd3c"></script>
+</div><script src="_static/documentation_options.js?v=f539c95a"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

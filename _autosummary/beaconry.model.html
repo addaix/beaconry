@@ -7,7 +7,7 @@
 <link rel="alternate" type="text/markdown" href="beaconry.model.html.md">
 <link rel="describedby" href="../llms.txt" type="text/markdown">
 <link rel="alternate" type="text/markdown" href="beaconry.model.html.md">
-<link rel="describedby" href="llms.txt"><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="beaconry.monitor" href="beaconry.monitor.html"><link rel="prev" title="beaconry.history" href="beaconry.history.html">
+<link rel="describedby" href="llms.txt"><link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="beaconry.monitor" href="beaconry.monitor.html"><link rel="prev" title="beaconry.mcp" href="beaconry.mcp.html">
 
     <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
         <title>beaconry.model - beaconry</title>
@@ -208,8 +208,10 @@
 <li class="toctree-l3"><a class="reference internal" href="beaconry.channels.html">beaconry.channels</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.evidence.html">beaconry.evidence</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.history.html">beaconry.history</a></li>
+<li class="toctree-l3"><a class="reference internal" href="beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.tools.html">beaconry.tools</a></li>
 </ul>
@@ -270,11 +272,30 @@ stored as JSON and passed over any surface.</p>
 <span class="go">1</span>
 </pre></div>
 </div>
+<p class="rubric">Module Attributes</p>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.model.INFO" title="beaconry.model.INFO"><code class="xref py py-obj docutils literal notranslate"><span class="pre">INFO</span></code></a></p></td>
+<td><p>never pushed (an agent handles it, or it calls for nothing).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.model.NEEDS_ACTION" title="beaconry.model.NEEDS_ACTION"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NEEDS_ACTION</span></code></a></p></td>
+<td><p>never pushed (an agent handles it, or it calls for nothing).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.model.CRITICAL" title="beaconry.model.CRITICAL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CRITICAL</span></code></a></p></td>
+<td><p>never pushed (an agent handles it, or it calls for nothing).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p class="rubric">Functions</p>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.model.resolve_policy" title="beaconry.model.resolve_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_policy</span></code></a>([policy, source])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.model.default_level" title="beaconry.model.default_level"><code class="xref py py-obj docutils literal notranslate"><span class="pre">default_level</span></code></a>(c)</p></td>
+<td><p>The level of a check: its own <code class="docutils literal notranslate"><span class="pre">level</span></code> if set, else crit is critical, warn is needs-action (and ok is info).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.model.resolve_policy" title="beaconry.model.resolve_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_policy</span></code></a>([policy, source, base])</p></td>
 <td><p>The <a class="reference internal" href="#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> for <code class="docutils literal notranslate"><span class="pre">source</span></code>, from a policy, settings data, or nothing.</p></td>
 </tr>
 </tbody>
@@ -296,9 +317,23 @@ stored as JSON and passed over any surface.</p>
 </tbody>
 </table>
 </div>
+<dl class="py data">
+<dt class="sig sig-object py" id="beaconry.model.CRITICAL">
+<span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">CRITICAL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'critical'</span></span><a class="headerlink" href="#beaconry.model.CRITICAL" title="Link to this definition">¶</a></dt>
+<dd><p>never pushed (an
+agent handles it, or it calls for nothing). <code class="docutils literal notranslate"><span class="pre">needs-action</span></code>: pushed once when it
+starts, reminded slowly, announced when resolved. <code class="docutils literal notranslate"><span class="pre">critical</span></code>: the system risks
+stopping; pushed on every run until it clears or is acknowledged.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>How much a failing check matters to the person alerted. <code class="docutils literal notranslate"><span class="pre">info</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="beaconry.model.Check">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">Check</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ok'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">detail</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remedy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cause</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">volatile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">evidence_units</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#Check"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.Check" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">Check</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ok'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">detail</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">remedy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cause</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">volatile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">evidence_units</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#Check"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.Check" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>One measurement of one thing, and whether it is ok, a warning, or critical.</p>
 <p><code class="docutils literal notranslate"><span class="pre">value</span></code> is the short current reading, <code class="docutils literal notranslate"><span class="pre">detail</span></code> a one-line explanation, and
@@ -306,7 +341,9 @@ stored as JSON and passed over any surface.</p>
 <p>Two fields steer deduplication (see <code class="xref py py-func docutils literal notranslate"><span class="pre">beaconry.evaluate.alert_part()</span></code>):
 <code class="docutils literal notranslate"><span class="pre">cause</span></code> names what is wrong with no measurement in it, and <code class="docutils literal notranslate"><span class="pre">volatile</span></code> marks a
 measurement that drifts while the problem stays the same. <code class="docutils literal notranslate"><span class="pre">evidence_units</span></code> names
-the system units whose recent journal is worth gathering when this check alerts.</p>
+the system units whose recent journal is worth gathering when this check alerts.
+<code class="docutils literal notranslate"><span class="pre">level</span></code> (one of <code class="xref py py-data docutils literal notranslate"><span class="pre">LEVELS</span></code>, or empty for the default) overrides how much the
+check matters when it fails; see <a class="reference internal" href="#beaconry.model.default_level" title="beaconry.model.default_level"><code class="xref py py-func docutils literal notranslate"><span class="pre">default_level()</span></code></a>.</p>
 <dl class="field-list simple">
 </dl>
 <dl class="py method">
@@ -334,14 +371,44 @@ the system units whose recent journal is worth gathering when this check alerts.
 
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="beaconry.model.INFO">
+<span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">INFO</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'info'</span></span><a class="headerlink" href="#beaconry.model.INFO" title="Link to this definition">¶</a></dt>
+<dd><p>never pushed (an
+agent handles it, or it calls for nothing). <code class="docutils literal notranslate"><span class="pre">needs-action</span></code>: pushed once when it
+starts, reminded slowly, announced when resolved. <code class="docutils literal notranslate"><span class="pre">critical</span></code>: the system risks
+stopping; pushed on every run until it clears or is acknowledged.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>How much a failing check matters to the person alerted. <code class="docutils literal notranslate"><span class="pre">info</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="beaconry.model.NEEDS_ACTION">
+<span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">NEEDS_ACTION</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'needs-action'</span></span><a class="headerlink" href="#beaconry.model.NEEDS_ACTION" title="Link to this definition">¶</a></dt>
+<dd><p>never pushed (an
+agent handles it, or it calls for nothing). <code class="docutils literal notranslate"><span class="pre">needs-action</span></code>: pushed once when it
+starts, reminded slowly, announced when resolved. <code class="docutils literal notranslate"><span class="pre">critical</span></code>: the system risks
+stopping; pushed on every run until it clears or is acknowledged.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>How much a failing check matters to the person alerted. <code class="docutils literal notranslate"><span class="pre">info</span></code></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="beaconry.model.Notice">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">Notice</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'alert'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">priority</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'default'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tags</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">list()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">evidence</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">delivery</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#Notice"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.Notice" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">Notice</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'alert'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">body</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">priority</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'default'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tags</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">checks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">list()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">silenced</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">list()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">evidence</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">delivery</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">id</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#Notice"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.Notice" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>One notification: what was said, why, with what evidence, and whether it arrived.</p>
 <p><code class="docutils literal notranslate"><span class="pre">kind</span></code> is one of <code class="xref py py-data docutils literal notranslate"><span class="pre">NOTICE_KINDS</span></code>. <code class="docutils literal notranslate"><span class="pre">checks</span></code> are the check dicts the notice is
-about, <code class="docutils literal notranslate"><span class="pre">evidence</span></code> what was gathered when it was sent (already scrubbed of secrets),
-and <code class="docutils literal notranslate"><span class="pre">delivery</span></code> the outcome: <code class="docutils literal notranslate"><span class="pre">{&quot;ok&quot;:</span> <span class="pre">bool,</span> <span class="pre">&quot;channel&quot;:</span> <span class="pre">str,</span> <span class="pre">&quot;error&quot;:</span> <span class="pre">str}</span></code>.
+about, <code class="docutils literal notranslate"><span class="pre">silenced</span></code> the failing checks a silence kept out of it (each with the
+<code class="docutils literal notranslate"><span class="pre">silence</span></code> id that matched), <code class="docutils literal notranslate"><span class="pre">evidence</span></code> what was gathered when it was sent
+(already scrubbed of secrets), and <code class="docutils literal notranslate"><span class="pre">delivery</span></code> the outcome:
+<code class="docutils literal notranslate"><span class="pre">{&quot;ok&quot;:</span> <span class="pre">bool,</span> <span class="pre">&quot;channel&quot;:</span> <span class="pre">str,</span> <span class="pre">&quot;error&quot;:</span> <span class="pre">str}</span></code>.
 <code class="docutils literal notranslate"><span class="pre">id</span></code> is assigned when the notice is recorded in a <a class="reference internal" href="beaconry.history.html#beaconry.history.History" title="beaconry.history.History"><code class="xref py py-class docutils literal notranslate"><span class="pre">History</span></code></a>.</p>
 <dl class="field-list simple">
 </dl>
@@ -371,7 +438,7 @@ and <code class="docutils literal notranslate"><span class="pre">delivery</span>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="beaconry.model.Policy">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">Policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">renotify_hours</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">renotify_max_hours</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">24</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">recover_ticks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retry_minutes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#Policy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.Policy" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">Policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">renotify_hours</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">renotify_max_hours</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">24</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">recover_ticks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retry_minutes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">group_minutes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">60</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#Policy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.Policy" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>How alerts are repeated, held and retried.</p>
 <ul class="simple">
@@ -381,6 +448,8 @@ then after twice that, and so on, capped at <code class="docutils literal notran
 evaluations before it counts as resolved (hysteresis against flapping).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">retry_minutes</span></code>: a notice whose delivery failed is retried at most this often
 while it stays the same.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">group_minutes</span></code>: news with no crit in it waits until the last push is at least
+this old, so warnings arriving one by one go out together (0: no grouping).</p></li>
 </ul>
 <dl class="field-list simple">
 </dl>
@@ -398,12 +467,34 @@ while it stays the same.</p></li>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="beaconry.model.default_level">
+<span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">default_level</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">c</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#default_level"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.default_level" title="Link to this definition">¶</a></dt>
+<dd><p>The level of a check: its own <code class="docutils literal notranslate"><span class="pre">level</span></code> if set, else crit is critical, warn is
+needs-action (and ok is info).</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">default_level</span><span class="p">(</span><span class="n">Check</span><span class="p">(</span><span class="s2">"svc"</span><span class="p">,</span> <span class="s2">"caddy"</span><span class="p">,</span> <span class="s2">"crit"</span><span class="p">,</span> <span class="s2">"inactive"</span><span class="p">))</span>
+<span class="go">'critical'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">default_level</span><span class="p">(</span><span class="n">Check</span><span class="p">(</span><span class="s2">"disk"</span><span class="p">,</span> <span class="s2">"Disk /"</span><span class="p">,</span> <span class="s2">"warn"</span><span class="p">,</span> <span class="s2">"81</span><span class="si">% u</span><span class="s2">sed"</span><span class="p">))</span>
+<span class="go">'needs-action'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">default_level</span><span class="p">(</span><span class="n">Check</span><span class="p">(</span><span class="s2">"procs"</span><span class="p">,</span> <span class="s2">"procs"</span><span class="p">,</span> <span class="s2">"warn"</span><span class="p">,</span> <span class="s2">"2 GB"</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="s2">"info"</span><span class="p">))</span>
+<span class="go">'info'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="beaconry.model.resolve_policy">
-<span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">resolve_policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#resolve_policy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.resolve_policy" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">resolve_policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#resolve_policy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.resolve_policy" title="Link to this definition">¶</a></dt>
 <dd><p>The <a class="reference internal" href="#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> for <code class="docutils literal notranslate"><span class="pre">source</span></code>, from a policy, settings data, or nothing.</p>
-<p><code class="docutils literal notranslate"><span class="pre">policy</span></code> may be <code class="docutils literal notranslate"><span class="pre">None</span></code> (the defaults), a <a class="reference internal" href="#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a>, or settings data: a
-mapping of policy fields, optionally with per-source overrides under
-<code class="docutils literal notranslate"><span class="pre">&quot;sources&quot;</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">policy</span></code> may be <code class="docutils literal notranslate"><span class="pre">None</span></code> (<code class="docutils literal notranslate"><span class="pre">base</span></code>), a <a class="reference internal" href="#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> (used as is), or settings
+data: a mapping of policy fields, optionally with per-source overrides under
+<code class="docutils literal notranslate"><span class="pre">&quot;sources&quot;</span></code>, applied over <code class="docutils literal notranslate"><span class="pre">base</span></code>. <code class="docutils literal notranslate"><span class="pre">base</span></code> defaults to <code class="docutils literal notranslate"><span class="pre">Policy()</span></code>;
+<a class="reference internal" href="beaconry.monitor.html#beaconry.monitor.tick" title="beaconry.monitor.tick"><code class="xref py py-func docutils literal notranslate"><span class="pre">tick()</span></code></a> passes the source’s stored settings, so the order is
+code defaults &lt; stored settings &lt; the <code class="docutils literal notranslate"><span class="pre">policy</span></code> argument.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">resolve_policy</span><span class="p">()</span><span class="o">.</span><span class="n">renotify_hours</span>
 <span class="go">6.0</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">settings</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"renotify_hours"</span><span class="p">:</span> <span class="s2">"2"</span><span class="p">,</span> <span class="s2">"sources"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"tw"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"recover_ticks"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}}}</span>
@@ -412,6 +503,8 @@ mapping of policy fields, optionally with per-source overrides under
 <span class="go">(2.0, 1)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">resolve_policy</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="s2">"mac"</span><span class="p">)</span><span class="o">.</span><span class="n">recover_ticks</span>
 <span class="go">3</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">resolve_policy</span><span class="p">({</span><span class="s2">"recover_ticks"</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span> <span class="n">base</span><span class="o">=</span><span class="n">Policy</span><span class="p">(</span><span class="n">renotify_hours</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">renotify_hours</span>
+<span class="go">1.0</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">Policy</span><span class="p">(</span><span class="n">renotify_hours</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 <span class="gt">Traceback (most recent call last):</span>
 <span class="w">  </span><span class="c">...</span>
@@ -441,14 +534,14 @@ mapping of policy fields, optionally with per-source overrides under
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="beaconry.history.html">
+          <a class="prev-page" href="beaconry.mcp.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">beaconry.history</div>
+                <div class="title">beaconry.mcp</div>
                 
               </div>
             </a>
@@ -479,11 +572,14 @@ mapping of policy fields, optionally with per-source overrides under
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">beaconry.model</a><ul>
+<li><a class="reference internal" href="#beaconry.model.CRITICAL"><code class="docutils literal notranslate"><span class="pre">CRITICAL</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.model.Check"><code class="docutils literal notranslate"><span class="pre">Check</span></code></a><ul>
 <li><a class="reference internal" href="#beaconry.model.Check.from_mapping"><code class="docutils literal notranslate"><span class="pre">Check.from_mapping()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.model.Check.to_dict"><code class="docutils literal notranslate"><span class="pre">Check.to_dict()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#beaconry.model.INFO"><code class="docutils literal notranslate"><span class="pre">INFO</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.model.NEEDS_ACTION"><code class="docutils literal notranslate"><span class="pre">NEEDS_ACTION</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.model.Notice"><code class="docutils literal notranslate"><span class="pre">Notice</span></code></a><ul>
 <li><a class="reference internal" href="#beaconry.model.Notice.from_mapping"><code class="docutils literal notranslate"><span class="pre">Notice.from_mapping()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.model.Notice.to_dict"><code class="docutils literal notranslate"><span class="pre">Notice.to_dict()</span></code></a></li>
@@ -493,6 +589,7 @@ mapping of policy fields, optionally with per-source overrides under
 <li><a class="reference internal" href="#beaconry.model.Policy.from_mapping"><code class="docutils literal notranslate"><span class="pre">Policy.from_mapping()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#beaconry.model.default_level"><code class="docutils literal notranslate"><span class="pre">default_level()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.model.resolve_policy"><code class="docutils literal notranslate"><span class="pre">resolve_policy()</span></code></a></li>
 </ul>
 </li>
@@ -505,7 +602,7 @@ mapping of policy fields, optionally with per-source overrides under
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=5c79bd3c"></script>
+</div><script src="../_static/documentation_options.js?v=f539c95a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

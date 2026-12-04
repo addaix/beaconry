@@ -1,0 +1,15 @@
+beaconry.mcp
+============
+
+.. automodule:: beaconry.mcp
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      annotations
+      main
+      mk_server
+      refs
+   
