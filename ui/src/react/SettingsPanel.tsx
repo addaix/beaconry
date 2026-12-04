@@ -69,7 +69,7 @@ function Silences({ view }: { view: SourceSettings }) {
       context: { reversal: 'compensating', cost: 'low', takesAway: true },
       undo: () =>
         remaining
-          ? silence({ source: view.source, match: s.match, until: s.until, reason: `${s.reason} (restored)` }).then(Boolean)
+          ? silence({ source: view.source, match: s.match, until: s.until, reason: s.reason }).then(Boolean)
           : false,
     });
   };

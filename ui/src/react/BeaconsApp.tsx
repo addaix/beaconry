@@ -72,7 +72,10 @@ function SourcePicker({
 }) {
   if (sources.length < 2) return null;
   return (
-    <div className="bcn-chips" role="group" aria-label="Source">
+    <div className="bcn-chips bcn-chips--labelled" role="group" aria-labelledby="bcn-source-label">
+      <span id="bcn-source-label" className="bcn-chips__label">
+        Source
+      </span>
       {withAll ? (
         <button
           type="button"

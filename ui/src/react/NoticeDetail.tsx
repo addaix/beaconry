@@ -6,7 +6,7 @@
  * Each failing check can be silenced from here, and a critical one acknowledged (after a
  * confirmation: an acknowledgement cannot be taken back, it ends when the check clears).
  */
-import { BellOff, CheckCheck, RotateCw } from 'lucide-react';
+import { BellOff, CheckCheck, ChevronRight, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { KIND_WORDS, shortTime, relativeTime } from '../format';
 import { defaultLevel, noticeLevel } from '../levels';
@@ -92,6 +92,7 @@ function Evidence({ evidence }: { evidence: Notice['evidence'] }) {
         return (
           <details key={unit} className="bcn-journal">
             <summary>
+              <ChevronRight size={16} aria-hidden className="bcn-journal__chev" />
               <span className="bcn-journal__unit">{unit}</span>
               <span className="bcn-muted">{text == null ? 'no journal' : `${lines.length} journal line${lines.length === 1 ? '' : 's'}`}</span>
             </summary>
@@ -102,6 +103,7 @@ function Evidence({ evidence }: { evidence: Notice['evidence'] }) {
       {other.map(([k, v]) => (
         <details key={k} className="bcn-journal">
           <summary>
+            <ChevronRight size={16} aria-hidden className="bcn-journal__chev" />
             <span className="bcn-journal__unit">{k}</span>
           </summary>
           <pre>{JSON.stringify(v, null, 2)}</pre>
@@ -168,7 +170,18 @@ export function NoticeDetail({ id, actions = true }: NoticeDetailProps) {
           {d.ok ? `Delivered${d.channel ? ` by ${d.channel}` : ''}` : `Not delivered${d.error ? `: ${d.error}` : ''}`}
         </p>
       </header>
-      {notice.body ? <pre className="bcn-detail__body">{notice.body}</pre> : null}
+      {/* With checks below, the pushed text only repeats them: keep it one tap away. */}
+      {notice.body && checks.length ? (
+        <details className="bcn-journal bcn-detail__pushed">
+          <summary>
+            <ChevronRight size={16} aria-hidden className="bcn-journal__chev" />
+            <span className="bcn-journal__unit">Message as pushed</span>
+          </summary>
+          <pre>{notice.body}</pre>
+        </details>
+      ) : notice.body ? (
+        <pre className="bcn-detail__body">{notice.body}</pre>
+      ) : null}
       {checks.length ? (
         <section className="bcn-section" aria-labelledby="bcn-checks">
           <h3 id="bcn-checks">Checks</h3>

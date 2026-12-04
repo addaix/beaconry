@@ -79,7 +79,9 @@ export function withUnit(value: unknown, unit?: string): string {
 
 /** A knob name in words: `renotify_hours` -> `Renotify hours`. */
 export function humanize(name: string): string {
-  const s = name.replace(/_/g, ' ').trim();
+  let s = name.replace(/_/g, ' ').trim();
+  // An environment-style name (DISK_WARN_PCT) reads as a sentence, not a shout.
+  if (s === s.toUpperCase()) s = s.toLowerCase();
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

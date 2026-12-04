@@ -138,3 +138,11 @@ describe('levels (as beaconry.model computes them)', () => {
     expect(noticeLevel({ checks: [] })).toBe('info');
   });
 });
+
+describe('format', () => {
+  it('reads an environment-style knob name as words', async () => {
+    const { humanize } = await import('../src/format');
+    expect(humanize('DISK_WARN_PCT')).toBe('Disk warn pct');
+    expect(humanize('renotify_hours')).toBe('Renotify hours');
+  });
+});
