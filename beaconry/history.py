@@ -24,7 +24,8 @@ from datetime import datetime, timezone
 
 from beaconry.model import Notice
 
-_SOURCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+_SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/\d{8}T\d{6}Z-[0-9a-f]{6}")
 _DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([smhdw])\s*$", re.IGNORECASE)
 _SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 7 * 86400}
 
@@ -39,7 +40,7 @@ def check_source(source: str) -> str:
       ...
     ValueError: invalid source name 'a/b': use letters, digits, '_', '.', '-'
     """
-    if not isinstance(source, str) or not _SOURCE.match(source):
+    if not isinstance(source, str) or not _SOURCE.fullmatch(source):
         raise ValueError(
             f"invalid source name {source!r}: use letters, digits, '_', '.', '-'"
         )
@@ -105,7 +106,9 @@ class History:
         return nid
 
     def get(self, id: str) -> Notice:
-        """The notice with this ``id``; ``KeyError`` if there is none."""
+        """The notice with this ``id``; ``KeyError`` if there is none (or it is malformed)."""
+        if not isinstance(id, str) or not _ID.fullmatch(id):
+            raise KeyError(id)
         return Notice.from_mapping(self.store[id])
 
     def _keys(self, source: str | None = None) -> list[str]:
@@ -122,7 +125,10 @@ class History:
         for k in self._keys(source):
             if floor and _stamp(k) < floor:
                 break
-            n = self.get(k)
+            try:
+                n = self.get(k)
+            except Exception:  # noqa: BLE001 - one unreadable record must not hide the rest
+                continue
             if kind is None or n.kind == kind:
                 yield n
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 
@@ -23,8 +24,29 @@ class RemoteError(RuntimeError):
     """Reading another host's history failed (ssh, the remote command, or its reply)."""
 
 
+#: A host as ssh takes it (``name``, ``user@name``, an alias): never an option.
+_HOST = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_.@-]*")
+_SSH_OPTIONS = ("-o", "BatchMode=yes", "-o", "ConnectTimeout=10")
+
+
+def check_host(host: str) -> str:
+    """``host`` if it is a plain ssh destination, else ``ValueError`` (no ``-option``).
+
+    >>> check_host("user@box.example")
+    'user@box.example'
+    >>> check_host("-oProxyCommand=x")
+    Traceback (most recent call last):
+      ...
+    ValueError: invalid host '-oProxyCommand=x'
+    """
+    if not isinstance(host, str) or not _HOST.fullmatch(host):
+        raise ValueError(f"invalid host {host!r}")
+    return host
+
+
 def _remote(host: str, command: str, *positional, timeout: float = 60, **options):
     """Run ``beaconry <command> ... --json`` on ``host`` over ssh; the parsed reply."""
+    check_host(host)
     argv = [command, *(str(p) for p in positional if p is not None)]
     for name, value in options.items():
         if value is not None:
@@ -33,7 +55,10 @@ def _remote(host: str, command: str, *positional, timeout: float = 60, **options
     line = " ".join([remote_cmd, *(shlex.quote(a) for a in argv), "--json"])
     try:
         r = subprocess.run(
-            ["ssh", host, line], capture_output=True, text=True, timeout=timeout
+            ["ssh", *_SSH_OPTIONS, "--", host, line],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise RemoteError(f"ssh {host} failed: {type(e).__name__}: {e}") from None

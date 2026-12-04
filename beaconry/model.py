@@ -144,6 +144,31 @@ class Policy:
     recover_ticks: int = 3
     retry_minutes: float = 30
 
+    def __post_init__(self):
+        # Settings data arrives as text from forms and files: coerce, then refuse what
+        # would make the monitor spam (a zero reminder interval) or never resolve.
+        for name, typ in (
+            ("renotify_hours", float),
+            ("renotify_max_hours", float),
+            ("recover_ticks", int),
+            ("retry_minutes", float),
+        ):
+            try:
+                object.__setattr__(self, name, typ(getattr(self, name)))
+            except (TypeError, ValueError):
+                raise ValueError(
+                    f"Policy.{name} must be a number, not {getattr(self, name)!r}"
+                ) from None
+        for name in ("renotify_hours", "renotify_max_hours", "retry_minutes"):
+            if getattr(self, name) <= 0:
+                raise ValueError(
+                    f"Policy.{name} must be > 0, not {getattr(self, name)!r}"
+                )
+        if self.recover_ticks < 1:
+            raise ValueError(
+                f"Policy.recover_ticks must be >= 1, not {self.recover_ticks!r}"
+            )
+
     @classmethod
     def from_mapping(cls, mapping: Mapping, *, base: Policy | None = None) -> Policy:
         """``base`` (default: the defaults) with the policy fields ``mapping`` names."""
@@ -154,17 +179,21 @@ def resolve_policy(policy: Any = None, source: str = "") -> Policy:
     """The :class:`Policy` for ``source``, from a policy, settings data, or nothing.
 
     ``policy`` may be ``None`` (the defaults), a :class:`Policy`, or settings data: a
-    mapping of policy fields, optionally with per-source overrides under the source's
-    name (and shared ones under ``"default"``).
+    mapping of policy fields, optionally with per-source overrides under
+    ``"sources"``.
 
     >>> resolve_policy().renotify_hours
-    6
-    >>> settings = {"default": {"renotify_hours": 2}, "tw": {"recover_ticks": 1}}
+    6.0
+    >>> settings = {"renotify_hours": "2", "sources": {"tw": {"recover_ticks": 1}}}
     >>> p = resolve_policy(settings, "tw")
     >>> (p.renotify_hours, p.recover_ticks)
-    (2, 1)
-    >>> resolve_policy({"retry_minutes": 5}, "mac").retry_minutes
-    5
+    (2.0, 1)
+    >>> resolve_policy(settings, "mac").recover_ticks
+    3
+    >>> Policy(renotify_hours=0)
+    Traceback (most recent call last):
+      ...
+    ValueError: Policy.renotify_hours must be > 0, not 0.0
     """
     if policy is None:
         return Policy()
@@ -175,7 +204,7 @@ def resolve_policy(policy: Any = None, source: str = "") -> Policy:
             f"policy must be a Policy or a mapping, not {type(policy).__name__}"
         )
     p = Policy.from_mapping(policy)
-    for section in ("default", source):
-        if isinstance(policy.get(section), Mapping):
-            p = Policy.from_mapping(policy[section], base=p)
+    per_source = policy.get("sources")
+    if isinstance(per_source, Mapping) and isinstance(per_source.get(source), Mapping):
+        p = Policy.from_mapping(per_source[source], base=p)
     return p

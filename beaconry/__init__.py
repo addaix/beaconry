@@ -31,7 +31,7 @@ from beaconry.model import (
     Policy,
     resolve_policy,
 )
-from beaconry.monitor import send_test, tick
+from beaconry.monitor import adopt_state, notify, send_test, tick
 from beaconry.scrub import scrub
 from beaconry.stores import beaconry_home, json_store
 
@@ -45,6 +45,7 @@ __all__ = [
     "OK",
     "Policy",
     "WARN",
+    "adopt_state",
     "alert_part",
     "beaconry_home",
     "correspond_sender",
@@ -52,6 +53,7 @@ __all__ = [
     "gather_default",
     "journal",
     "json_store",
+    "notify",
     "ntfy_sender",
     "parse_state",
     "resolve_policy",

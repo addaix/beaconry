@@ -55,15 +55,18 @@ def ntfy_sender(
     *,
     topic: str | None = None,
     topic_file=None,
-    base_url: str = "https://ntfy.sh",
+    base_url: str | None = None,
     timeout: float = 20,
 ) -> Sender:
     """A sender that POSTs a notice to an ntfy topic.
 
-    The topic is resolved at each send (see :func:`read_topic`), so a topic file edited
+    ``base_url`` defaults to ``$NTFY_URL``, else ``https://ntfy.sh``. The topic is
+    resolved at each send (see :func:`read_topic`), so a topic file edited
     later is picked up. The title, priority and tags travel as ASCII headers (ntfy
     renders emoji from tags); the body is sent as UTF-8.
     """
+
+    base_url = base_url or os.environ.get("NTFY_URL") or "https://ntfy.sh"
 
     def topic_now() -> str:
         return read_topic(topic=topic, topic_file=topic_file)

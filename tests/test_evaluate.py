@@ -327,6 +327,6 @@ def test_checks_may_be_dicts_and_policy_settings_data():
         None,
         now=T0,
         source="mac",
-        policy={"mac": {"recover_ticks": 1}},
+        policy={"sources": {"mac": {"recover_ticks": 1}}},
     )
     assert d.notice.title == "mac: 1 issue(s)" and d.notice.ts.endswith("Z")

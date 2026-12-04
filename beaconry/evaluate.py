@@ -196,7 +196,7 @@ def evaluate(
     # kept for every alerted check (not only held ones) until a delivered notice drops
     # it, so a recovered check cannot fall back into "held" while that notice is retried.
     streaks = {k: _int(streaks.get(k)) + 1 for k in alerted if k in ok_keys}
-    held = {k: alerted[k] for k, n in streaks.items() if n < recover_ticks}
+    held = {k: alerted[k] for k, n in sorted(streaks.items()) if n < recover_ticks}
     sig_parts = list(parts.values()) + [held[k] for k in held if k not in parts]
     sig = signature(sig_parts) if sig_parts else "OK"
     if "legacy" in state and parts:
@@ -240,7 +240,7 @@ def evaluate(
         if sig != prev_sig:
             # Resolved: delivered before, gone now (past hysteresis). New: not in the
             # delivered alert in this form. Only-resolved is good news, sent quietly.
-            resolved = [k for k in alerted if k not in parts and k not in held]
+            resolved = sorted(k for k in alerted if k not in parts and k not in held)
             new = [k for k, p in parts.items() if alerted.get(k) != p]
             gone = ", ".join(labels.get(k, k) for k in resolved)
             delivered = dict(sig=sig, ts=now, alerted={**held, **parts}, reminders=0)

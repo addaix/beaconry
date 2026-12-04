@@ -33,9 +33,9 @@ def test_pem_blocks_are_redacted_whole():
 
 
 def test_secret_names_redact_values_in_text_and_mappings():
-    text = "NTFY_TOPIC=abc-def SIGNING_KEY: zzz api_key='q1' user=bob"
+    text = "NTFY_TOPIC=abc-def SIGNING_KEY: zz9 api_key='q1' user=bob"
     out = scrub(text)
-    assert "abc-def" not in out and "zzz" not in out and "q1" not in out
+    assert "abc-def" not in out and "zz9" not in out and "q1" not in out
     assert "user=bob" in out
     assert scrub({"db_password": "pw", "nested": [{"token": "t"}], "count": 2}) == {
         "db_password": REDACTED,

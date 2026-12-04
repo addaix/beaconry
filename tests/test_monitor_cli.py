@@ -11,7 +11,16 @@ from contextlib import redirect_stdout
 
 import pytest
 
-from beaconry import Check, History, ntfy_sender, send_test, tick, tools
+from beaconry import (
+    Check,
+    History,
+    adopt_state,
+    notify,
+    ntfy_sender,
+    send_test,
+    tick,
+    tools,
+)
 from beaconry import __main__ as cli
 from beaconry.channels import correspond_sender, read_topic
 from beaconry.scrub import REDACTED
@@ -270,9 +279,22 @@ def test_on_host_runs_the_same_command_remotely(monkeypatch):
         "id": "box/x",
         "kind": "alert",
     }
-    assert seen["cmd"] == ["ssh", "somehost", "beaconry latest box --kind alert --json"]
+    assert seen["cmd"][0] == "ssh" and seen["cmd"][-3:] == [
+        "--",
+        "somehost",
+        "beaconry latest box --kind alert --json",
+    ]
+    assert "BatchMode=yes" in seen["cmd"]
     tools.list_notices(q="disk full", on="somehost")
-    assert seen["cmd"][2] == "beaconry list --q 'disk full' --limit 50 --json"
+    assert seen["cmd"][-1] == "beaconry list --q 'disk full' --limit 50 --json"
+
+
+def test_a_host_that_is_an_ssh_option_is_refused(monkeypatch, capsys):
+    monkeypatch.setattr(tools.subprocess, "run", lambda *a, **k: pytest.fail("ran ssh"))
+    with pytest.raises(ValueError):
+        tools.latest(on="-oProxyCommand=touch x")
+    code, _ = _cli("sources", "--on=-oProxyCommand=x")
+    assert code != 0 and "invalid host" in capsys.readouterr().err
 
 
 def test_a_failing_remote_is_a_one_line_cli_error(monkeypatch, capsys):
@@ -285,3 +307,128 @@ def test_a_failing_remote_is_a_one_line_cli_error(monkeypatch, capsys):
     )
     code, _ = _cli("sources", "--on", "somehost")
     assert code != 0 and "no route" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- #
+# Robustness (found in review)
+# --------------------------------------------------------------------------- #
+
+
+class _Corrupt(dict):
+    """A state store whose stored file is torn: reading raises, writing works."""
+
+    def __getitem__(self, k):
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+    def get(self, k, default=None):
+        return self[k]
+
+
+def test_an_unreadable_state_starts_afresh_instead_of_crashing(capsys):
+    state = _Corrupt()
+    n = tick(
+        _failing(),
+        source="box",
+        history={},
+        state_store=state,
+        send=lambda notice: True,
+        gather=lambda cs: {},
+        now=T0,
+    )
+    assert n.delivery["ok"] and dict.__getitem__(state, "box")["sig"] != "OK"
+    assert "unreadable state" in capsys.readouterr().err
+
+
+def test_a_failing_history_still_saves_the_state_so_nothing_repeats(capsys):
+    class Broken(dict):
+        def __setitem__(self, k, v):
+            raise OSError("No space left on device")
+
+    sent, state = [], {}
+    for i in range(3):
+        tick(
+            _failing(),
+            source="box",
+            history=Broken(),
+            state_store=state,
+            send=lambda notice: sent.append(1) or True,
+            gather=lambda cs: {},
+            now=T0 + i * 600,
+        )
+    assert len(sent) == 1 and "could not record" in capsys.readouterr().err
+
+
+def test_a_sender_returning_a_bare_bool_is_understood():
+    state = {}
+    n = tick(
+        _failing(),
+        source="box",
+        history={},
+        state_store=state,
+        send=lambda notice: True,
+        gather=lambda cs: {},
+        now=T0,
+    )
+    assert n.delivery == {"ok": True, "channel": "<lambda>", "error": ""}
+    assert "attempt" not in state["box"]
+
+
+def test_the_delivery_error_is_scrubbed_too():
+    n = notify(
+        {"source": "box", "ts": "2026-12-04T00:00:00Z", "title": "t"},
+        send=lambda notice: (False, "POST https://ntfy.example/s3cretTopic failed"),
+        history={},
+        secrets=["s3cretTopic"],
+    )
+    assert "s3cretTopic" not in n.delivery["error"]
+
+
+def test_a_journal_keyed_by_a_secret_sounding_unit_is_kept():
+    n = tick(
+        _failing(),
+        source="box",
+        history={},
+        state_store={},
+        now=T0,
+        send=lambda notice: True,
+        gather=lambda cs: {"journal": {"token-refresh.service": "refresh ok"}},
+    )
+    assert n.evidence["journal"]["token-refresh.service"] == "refresh ok"
+
+
+def test_adopting_a_legacy_state_does_not_resend_the_alert_already_out():
+    import hashlib
+
+    from beaconry.evaluate import alert_part
+
+    bad = [c for c in _failing() if c.status != "ok"]
+    legacy_sig = hashlib.sha256(alert_part(bad[0]).encode()).hexdigest()[:16]
+    state, sent = {}, []
+    adopt_state(f"{legacy_sig} {T0}", source="box", state_store=state)
+    tick(
+        _failing(),
+        source="box",
+        history={},
+        state_store=state,
+        now=T0 + 600,
+        send=lambda notice: sent.append(1) or True,
+        gather=lambda cs: {},
+    )
+    assert sent == [] and state["box"]["sig"] == legacy_sig
+    assert adopt_state("other 1", source="box", state_store=state)["sig"] == legacy_sig
+
+
+def test_settings_data_with_text_values_is_coerced():
+    from beaconry import resolve_policy
+
+    p = resolve_policy(
+        {"renotify_hours": "6", "sources": {"box": {"recover_ticks": "2"}}}, "box"
+    )
+    assert (p.renotify_hours, p.recover_ticks) == (6.0, 2)
+    with pytest.raises(ValueError):
+        resolve_policy({"recover_ticks": 0})
+
+
+def test_malformed_ids_are_refused_before_the_store_is_touched():
+    with pytest.raises(KeyError):
+        History({"../state/box": {}}).get("../state/box")

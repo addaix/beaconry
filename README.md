@@ -45,7 +45,9 @@ Each step of `tick` is a keyword argument with a working default:
 | `send=` | `ntfy_sender()`: a stdlib POST, topic from `$NTFY_TOPIC` or `ntfy_sender(topic_file=...)` | `correspond_sender("ntfy:")` (`pip install beaconry[correspond]`), or any `notice -> (ok, error)` callable |
 | `gather=` | the recent journal (`journalctl`) of the units a check names in `evidence_units`, skipped off Linux | any `checks -> dict` callable |
 | `scrub=` | regex scrubber (token shapes, PEM blocks, `name=value` secrets, long hex/base64) plus the literal `secrets=` you pass and the sender's topic | any `(obj, *, secrets) -> obj` callable |
-| `policy=` | `Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30)` | a `Policy`, or settings data with per-source overrides: `{"default": {...}, "myserver": {"recover_ticks": 1}}` |
+| `policy=` | `Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30)` | a `Policy`, or settings data with per-source overrides: `{"renotify_hours": 12, "sources": {"myserver": {"recover_ticks": 1}}}` |
+
+`notify(notice, send=..., history=...)` is the scrub-send-record half on its own, for an alerter that decides for itself when to speak. `adopt_state(old_state_text, source=...)` imports the state a monitor kept before moving onto beaconry (JSON, or a legacy `"<sig> <ts>"` line), so the move does not re-send the alert already out.
 
 The decision itself is a pure function, `evaluate(checks, state, now=..., policy=..., source=...)`, returning the notice due (or `None`) and the state to persist whether delivery works or fails, so it can be tested and reused without any I/O.
 

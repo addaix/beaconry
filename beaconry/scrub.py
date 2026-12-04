@@ -26,14 +26,49 @@ from collections.abc import Iterable, Mapping
 
 REDACTED = "[REDACTED]"
 
-#: Names that make a ``name=value`` value (or a mapping value) secret.
-_SECRET_NAME = (
-    r"(?:pass(?:word|wd|phrase)?|secret|token|api[_-]?key|apikey|private[_-]?key"
-    r"|access[_-]?key|credentials?|authorization|cookie|session[_-]?id|topic|signing[_-]?key)"
+#: Words that make a name secret, matched as a whole segment of the name (split on
+#: ``_``, ``-``, ``.``), so ``DB_PASSWORD`` and ``SHARED_PW_X`` are secret names and
+#: ``tokenizer`` or ``passed`` are not.
+_SECRET_WORD = (
+    r"(?:password|passwd|passphrase|pw|pwd|secrets?|token|api[_-]?key|apikey"
+    r"|private[_-]?key|access[_-]?key|credentials?|authorization|cookie|session[_-]?id"
+    r"|topic|signing[_-]?key)"
 )
-_SECRET_KEY = re.compile(rf"(?i)^[\w.-]*{_SECRET_NAME}[\w.-]*$")
+_NAME = rf"(?:[A-Za-z0-9]+[_.-])*{_SECRET_WORD}(?:[_.-][A-Za-z0-9]+)*"
+#: A mapping key that names a secret: identifier-shaped only (``API_KEY``, ``password``),
+#: so a key that is a unit or file name (``token-refresh.service``) is scrubbed as text.
+_SECRET_KEY = re.compile(rf"(?i)(?:[A-Za-z0-9]+_)*{_SECRET_WORD}(?:_[A-Za-z0-9]+)*")
+_KV = re.compile(
+    rf"(?i)(?<![\w.-])({_NAME})(?![\w.-])([\"']?\s*([=:])\s*)"
+    r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;)\]}]+)"
+)
+_PLAIN_WORD = re.compile(r"[A-Za-z]+")
 
-_PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
+
+def _kv_sub(m: re.Match) -> str:
+    """Redact the value of a secret-named pair, except a plain word after ``:`` (prose)."""
+    name, sep, op, value = m.group(1), m.group(2), m.group(3), m.group(4)
+    if op == ":" and _PLAIN_WORD.fullmatch(value):
+        return m.group(0)  # "Deploy token: expires in 3d", "(topic: storage)"
+    quote = value[0] if value[:1] in "\"'" and len(value) > 1 else ""
+    return f"{name}{sep}{quote}{REDACTED}{quote}"
+
+
+_HEX = re.compile(r"\b[0-9a-fA-F]{32,}\b")
+#: A 40-hex git commit id is kept where the text says it is one.
+_COMMIT_CONTEXT = re.compile(
+    r"(?i)(?:commit|sha|rev|revision|head|deploy(?:ed)?|@)\W{0,3}$"
+)
+
+
+def _hex_sub(m: re.Match) -> str:
+    before = m.string[max(0, m.start() - 12) : m.start()]
+    if len(m.group()) == 40 and _COMMIT_CONTEXT.search(before):
+        return m.group()
+    return REDACTED
+
+
+_PATTERNS: tuple[tuple[re.Pattern, object], ...] = (
     # PEM blocks (private keys, certificates)
     (
         re.compile(r"-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----", re.DOTALL),
@@ -52,6 +87,7 @@ _PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
     (re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), REDACTED),
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), REDACTED),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"), REDACTED),
+    (re.compile(r"\bhf_[A-Za-z0-9]{20,}"), REDACTED),
     (re.compile(r"\bpypi-[A-Za-z0-9_-]{16,}"), REDACTED),
     (re.compile(r"\bglpat-[A-Za-z0-9_-]{16,}"), REDACTED),
     (
@@ -59,14 +95,9 @@ _PATTERNS: tuple[tuple[re.Pattern, str], ...] = (
         REDACTED,
     ),
     # name=value / name: value where the name sounds secret
-    (
-        re.compile(
-            rf"(?i)\b([\w.-]*{_SECRET_NAME}[\w.-]*)([\"']?\s*[=:]\s*)([\"']?)([^\s\"',;]+)"
-        ),
-        rf"\1\2\3{REDACTED}",
-    ),
-    # long hex (hashes, keys)
-    (re.compile(r"\b[0-9a-fA-F]{32,}\b"), REDACTED),
+    (_KV, _kv_sub),
+    # long hex (hashes, keys), except a git commit id said to be one
+    (_HEX, _hex_sub),
 )
 
 #: A long run of base64-ish characters: redacted only when it mixes digits and both
@@ -94,6 +125,12 @@ def scrub_text(text: str, *, secrets: Iterable[str] = ()) -> str:
     'sha [REDACTED]'
     >>> scrub_text('{"password": "hunter2"}')
     '{"password": "[REDACTED]"}'
+    >>> scrub_text('password="my secret pass" next')
+    'password="[REDACTED]" next'
+    >>> scrub_text("tests passed: 12/12; tokenizer: broken; Deploy token: expires in 3d")
+    'tests passed: 12/12; tokenizer: broken; Deploy token: expires in 3d'
+    >>> scrub_text("deployed 0123456789abcdef0123456789abcdef01234567")
+    'deployed 0123456789abcdef0123456789abcdef01234567'
     >>> scrub_text("short sha 5d044a9 stays")
     'short sha 5d044a9 stays'
     >>> scrub_text("/usr/lib/python3.12/site-packages/some_long_module_name/x.py")
@@ -138,7 +175,7 @@ def scrub(obj, *, secrets: Iterable[str] = ()):
 def _is_secret_key(key, value) -> bool:
     return (
         isinstance(key, str)
-        and _SECRET_KEY.match(key) is not None
+        and _SECRET_KEY.fullmatch(key) is not None
         and not isinstance(value, (Mapping, list, tuple, bool))
         and value not in (None, "")
     )
