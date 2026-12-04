@@ -1,0 +1,100 @@
+{
+  "name": "beaconry",
+  "version": "0.1.0",
+  "description": "Read and tune beaconry monitoring notifications in the browser: Zod schemas mirroring the Python records, a typed HTTP client, and React components (notice list, notice detail with evidence, settings, audit).",
+  "license": "MIT",
+  "author": "Thor Whalen",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/addaix/beaconry.git",
+    "directory": "ui"
+  },
+  "homepage": "https://github.com/addaix/beaconry/tree/main/ui#readme",
+  "bugs": {
+    "url": "https://github.com/addaix/beaconry/issues"
+  },
+  "keywords": [
+    "monitoring",
+    "alerting",
+    "notifications",
+    "zod",
+    "react"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./schema.json": "./schema/beaconry.schema.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "README.md",
+    "DESIGN.md"
+  ],
+  "scripts": {
+    "build": "tsup && node scripts/copy-css.mjs",
+    "build:app": "node scripts/build-app.mjs",
+    "dev": "vite",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run build",
+    "ci-local": "npm run typecheck && npm test && npm run build"
+  },
+  "peerDependencies": {
+    "react": "^18 || ^19",
+    "react-dom": "^18 || ^19",
+    "zod": "^4.1.13"
+  },
+  "dependencies": {
+    "@tanstack/react-virtual": "^3.13.0",
+    "@zodal/dials-core": "^0.1.0",
+    "@zodal/dials-ui": "^0.1.0",
+    "immer": "^11.0.0",
+    "lucide-react": "^1.0.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "^5.2.0",
+    "@fontsource-variable/geist-mono": "^5.2.0",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^27.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.0",
+    "zod": "^4.1.13"
+  },
+  "wads": {
+    "ci": {
+      "nodeVersions": [
+        "22",
+        "24"
+      ],
+      "testCommand": "npm run typecheck && npm test",
+      "publish": {
+        "enabled": true
+      }
+    }
+  }
+}

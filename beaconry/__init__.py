@@ -46,6 +46,7 @@ from beaconry.model import (
     Notice,
     Policy,
     default_level,
+    notice_level,
     resolve_policy,
 )
 from beaconry.monitor import adopt_state, notify, send_test, tick
@@ -92,6 +93,7 @@ __all__ = [
     "json_store",
     "knob",
     "knobs",
+    "notice_level",
     "notify",
     "ntfy_sender",
     "parse_state",

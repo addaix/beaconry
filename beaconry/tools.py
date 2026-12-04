@@ -22,6 +22,7 @@ import subprocess
 
 from beaconry import settings as _settings
 from beaconry.history import History, check_source
+from beaconry.model import notice_level
 
 
 class RemoteError(RuntimeError):
@@ -83,6 +84,7 @@ def _summary(n) -> dict:
         "source": n.source,
         "ts": n.ts,
         "kind": n.kind,
+        "level": notice_level(n),
         "title": n.title,
         "priority": n.priority,
         "delivered": bool(n.delivery.get("ok")),
@@ -109,17 +111,35 @@ def list_notices(
     since: str | None = None,
     kind: str | None = None,
     q: str | None = None,
+    level: str | None = None,
+    before: str | None = None,
     limit: int = 50,
     on: str | None = None,
 ) -> list:
-    """Notices newest first, one summary each (id, source, ts, kind, title, delivered).
+    """Notices newest first, one summary each (id, source, ts, kind, level, title,
+    delivered).
 
     ``since`` is a duration (``2d``, ``6h``) or an ISO time; ``q`` is text to find in
-    titles, bodies and checks. Use :func:`show` with an id for the full record.
+    titles, bodies and checks; ``level`` is ``info``, ``needs-action`` or ``critical``
+    (the highest level among a notice's checks). ``before`` is a notice id: only older
+    notices, so the last id of a page fetches the next. Use :func:`show` with an id
+    for the full record.
     """
     if on:
-        return _remote(on, "list", source, since=since, kind=kind, q=q, limit=limit)
-    hits = History().search(source, since=since, kind=kind, q=q, limit=limit)
+        return _remote(
+            on,
+            "list",
+            source,
+            since=since,
+            kind=kind,
+            q=q,
+            level=level,
+            before=before,
+            limit=limit,
+        )
+    hits = History().search(
+        source, since=since, kind=kind, q=q, level=level, before=before, limit=limit
+    )
     return [_summary(n) for n in hits]
 
 

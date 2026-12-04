@@ -1,0 +1,26 @@
+# wads NPM CI for the browser package in ui/ (npm: beaconry) — calls the reusable
+# workflow hosted in i2mint/wads.
+#
+# All configuration lives in ui/package.json under the "wads" key (wads.ci.*). This
+# workflow runs when ui/ changes. Publishing to npm is opt-in: the commit subject must
+# contain "[publish-npm]". It uses npm trusted publishing (OIDC); there is no NPM_TOKEN
+# secret. The package must exist on npm first (first version published by hand), then:
+#   npm trust github beaconry --file npm-ci.yml --repo addaix/beaconry --allow-publish -y
+name: NPM CI
+on:
+  push:
+    paths:
+      - "ui/**"
+      - ".github/workflows/npm-ci.yml"
+  pull_request:
+    paths:
+      - "ui/**"
+      - ".github/workflows/npm-ci.yml"
+jobs:
+  npm-ci:
+    uses: i2mint/wads/.github/workflows/npm-ci.yml@master
+    permissions:
+      contents: read
+      id-token: write # npm provenance / OIDC trusted publishing
+    with:
+      package-dir: ui
