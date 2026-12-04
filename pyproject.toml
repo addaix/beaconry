@@ -48,6 +48,10 @@ beaconry = "beaconry.__main__:main"
 correspond = [
     "correspond",
 ]
+# `beaconry mcp`: the tools over MCP (stdio), built by py2mcp from `beaconry.tools` refs.
+mcp = [
+    "py2mcp",
+]
 dev = [
     "pytest>=7.0",
     "pytest-cov>=4.0",

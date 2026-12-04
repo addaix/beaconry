@@ -25,6 +25,13 @@ OK, WARN, CRIT = "ok", "warn", "crit"
 STATUS_RANK = {OK: 0, WARN: 1, CRIT: 2}
 NOTICE_KINDS = ("alert", "reminder", "resolved", "recovered", "test")
 
+#: How much a failing check matters to the person alerted. ``info``: never pushed (an
+#: agent handles it, or it calls for nothing). ``needs-action``: pushed once when it
+#: starts, reminded slowly, announced when resolved. ``critical``: the system risks
+#: stopping; pushed on every run until it clears or is acknowledged.
+INFO, NEEDS_ACTION, CRITICAL = "info", "needs-action", "critical"
+LEVELS = (INFO, NEEDS_ACTION, CRITICAL)
+
 
 def _known(cls, mapping: Mapping) -> dict:
     """The items of ``mapping`` that name a field of the dataclass ``cls``."""
@@ -50,6 +57,8 @@ class Check:
     ``cause`` names what is wrong with no measurement in it, and ``volatile`` marks a
     measurement that drifts while the problem stays the same. ``evidence_units`` names
     the system units whose recent journal is worth gathering when this check alerts.
+    ``level`` (one of :data:`LEVELS`, or empty for the default) overrides how much the
+    check matters when it fails; see :func:`default_level`.
     """
 
     key: str
@@ -61,12 +70,15 @@ class Check:
     cause: str = ""
     volatile: bool = False
     evidence_units: tuple = ()
+    level: str = ""
 
     def __post_init__(self):
         if self.status not in STATUS_RANK:
             raise ValueError(
                 f"status must be one of {tuple(STATUS_RANK)}, not {self.status!r}"
             )
+        if self.level and self.level not in LEVELS:
+            raise ValueError(f"level must be one of {LEVELS}, not {self.level!r}")
         self.evidence_units = tuple(self.evidence_units or ())
 
     @classmethod
@@ -86,13 +98,33 @@ class Check:
         return d
 
 
+def default_level(c: Check) -> str:
+    """The level of a check: its own ``level`` if set, else crit is critical, warn is
+    needs-action (and ok is info).
+
+    >>> default_level(Check("svc", "caddy", "crit", "inactive"))
+    'critical'
+    >>> default_level(Check("disk", "Disk /", "warn", "81% used"))
+    'needs-action'
+    >>> default_level(Check("procs", "procs", "warn", "2 GB", level="info"))
+    'info'
+    """
+    if c.status == OK:
+        return INFO
+    if c.level:
+        return c.level
+    return CRITICAL if c.status == CRIT else NEEDS_ACTION
+
+
 @dataclass
 class Notice:
     """One notification: what was said, why, with what evidence, and whether it arrived.
 
     ``kind`` is one of :data:`NOTICE_KINDS`. ``checks`` are the check dicts the notice is
-    about, ``evidence`` what was gathered when it was sent (already scrubbed of secrets),
-    and ``delivery`` the outcome: ``{"ok": bool, "channel": str, "error": str}``.
+    about, ``silenced`` the failing checks a silence kept out of it (each with the
+    ``silence`` id that matched), ``evidence`` what was gathered when it was sent
+    (already scrubbed of secrets), and ``delivery`` the outcome:
+    ``{"ok": bool, "channel": str, "error": str}``.
     ``id`` is assigned when the notice is recorded in a :class:`~beaconry.history.History`.
     """
 
@@ -104,6 +136,7 @@ class Notice:
     priority: str = "default"
     tags: tuple = ()
     checks: list = field(default_factory=list)
+    silenced: list = field(default_factory=list)
     evidence: dict = field(default_factory=dict)
     delivery: dict = field(default_factory=dict)
     id: str = ""
@@ -137,12 +170,15 @@ class Policy:
       evaluations before it counts as resolved (hysteresis against flapping).
     - ``retry_minutes``: a notice whose delivery failed is retried at most this often
       while it stays the same.
+    - ``group_minutes``: news with no crit in it waits until the last push is at least
+      this old, so warnings arriving one by one go out together (0: no grouping).
     """
 
     renotify_hours: float = 6
     renotify_max_hours: float = 24
     recover_ticks: int = 3
     retry_minutes: float = 30
+    group_minutes: float = 60
 
     def __post_init__(self):
         # Settings data arrives as text from forms and files: coerce, then refuse what
@@ -152,6 +188,7 @@ class Policy:
             ("renotify_max_hours", float),
             ("recover_ticks", int),
             ("retry_minutes", float),
+            ("group_minutes", float),
         ):
             try:
                 object.__setattr__(self, name, typ(getattr(self, name)))
@@ -164,6 +201,10 @@ class Policy:
                 raise ValueError(
                     f"Policy.{name} must be > 0, not {getattr(self, name)!r}"
                 )
+        if self.group_minutes < 0:
+            raise ValueError(
+                f"Policy.group_minutes must be >= 0, not {self.group_minutes!r}"
+            )
         if self.recover_ticks < 1:
             raise ValueError(
                 f"Policy.recover_ticks must be >= 1, not {self.recover_ticks!r}"
@@ -175,12 +216,16 @@ class Policy:
         return replace(base or cls(), **_known(cls, mapping or {}))
 
 
-def resolve_policy(policy: Any = None, source: str = "") -> Policy:
+def resolve_policy(
+    policy: Any = None, source: str = "", *, base: Policy | None = None
+) -> Policy:
     """The :class:`Policy` for ``source``, from a policy, settings data, or nothing.
 
-    ``policy`` may be ``None`` (the defaults), a :class:`Policy`, or settings data: a
-    mapping of policy fields, optionally with per-source overrides under
-    ``"sources"``.
+    ``policy`` may be ``None`` (``base``), a :class:`Policy` (used as is), or settings
+    data: a mapping of policy fields, optionally with per-source overrides under
+    ``"sources"``, applied over ``base``. ``base`` defaults to ``Policy()``;
+    :func:`~beaconry.monitor.tick` passes the source's stored settings, so the order is
+    code defaults < stored settings < the ``policy`` argument.
 
     >>> resolve_policy().renotify_hours
     6.0
@@ -190,20 +235,23 @@ def resolve_policy(policy: Any = None, source: str = "") -> Policy:
     (2.0, 1)
     >>> resolve_policy(settings, "mac").recover_ticks
     3
+    >>> resolve_policy({"recover_ticks": 2}, base=Policy(renotify_hours=1)).renotify_hours
+    1.0
     >>> Policy(renotify_hours=0)
     Traceback (most recent call last):
       ...
     ValueError: Policy.renotify_hours must be > 0, not 0.0
     """
+    base = base or Policy()
     if policy is None:
-        return Policy()
+        return base
     if isinstance(policy, Policy):
         return policy
     if not isinstance(policy, Mapping):
         raise TypeError(
             f"policy must be a Policy or a mapping, not {type(policy).__name__}"
         )
-    p = Policy.from_mapping(policy)
+    p = Policy.from_mapping(policy, base=base)
     per_source = policy.get("sources")
     if isinstance(per_source, Mapping) and isinstance(per_source.get(source), Mapping):
         p = Policy.from_mapping(per_source[source], base=p)

@@ -9,7 +9,9 @@ keyword argument with a working default:
 ``send=``               how a notice is delivered (default: :func:`~beaconry.channels.ntfy_sender`)
 ``gather=``             what evidence is gathered (default: :func:`~beaconry.evidence.gather_default`)
 ``scrub=``              how secrets are removed (default: :func:`~beaconry.scrub.scrub`)
-``policy=``             alert policy or settings data (default: :class:`~beaconry.model.Policy`)
+``policy=``             alert policy or settings data, over the source's stored settings
+``settings_store=``     the stored settings: policy overrides and silences (default: JSON
+                        files, see :mod:`beaconry.settings`)
 ======================  ==================================================================
 
 :func:`notify` (scrub, send, record) is the same last half on its own, for an alerter
@@ -29,7 +31,7 @@ from collections.abc import Callable, Iterable, MutableMapping
 
 from beaconry.evaluate import evaluate, iso_utc, parse_state
 from beaconry.history import History, check_source
-from beaconry.model import OK, Check, Notice
+from beaconry.model import OK, Check, Notice, Policy, resolve_policy
 
 
 def _history(history) -> History:
@@ -132,6 +134,22 @@ def _state_store(state_store):
     return state_store
 
 
+def _stored_settings(settings_store, source, now) -> tuple[Policy, list, list]:
+    """The source's stored policy, silences and acks; the defaults if unreadable."""
+    from beaconry import settings
+
+    try:
+        base = settings.source_policy(source, store=settings_store)
+        active = settings.silences(source, store=settings_store, now=now)
+        acks = settings.acks(source, store=settings_store)
+    except Exception as e:  # noqa: BLE001 - broken settings must not stop the alert
+        _warn(
+            f"unreadable settings for {source!r}, using the defaults: {type(e).__name__}: {e}"
+        )
+        return Policy(), [], []
+    return base, active, acks
+
+
 def tick(
     checks: Iterable,
     *,
@@ -142,29 +160,43 @@ def tick(
     gather: Callable | None = None,
     scrub: Callable | None = None,
     policy=None,
+    settings_store: MutableMapping | None = None,
     now: float | None = None,
     secrets: Iterable[str] = (),
     label: str | None = None,
+    level: Callable | None = None,
 ) -> Notice | None:
     """Evaluate ``checks`` for ``source``; send, record and return the notice due, if any.
 
     ``checks`` are :class:`~beaconry.model.Check` objects or check dicts. ``secrets``
     are literal values to scrub from the notice (the sender's own, such as the ntfy
     topic, are added). ``label`` names the source in titles (default: ``source``).
+    ``level`` maps a failing check to info, needs-action or critical (default:
+    :func:`~beaconry.model.default_level`: crit is critical, warn needs-action, unless
+    the check sets its own ``level``).
+
+    The policy is the code defaults, then the source's stored settings
+    (:mod:`beaconry.settings`), then ``policy`` (a :class:`~beaconry.model.Policy`
+    replaces both; settings data overrides only the fields it names). The source's
+    active silences keep matching failing checks out of what is sent.
     """
     check_source(source)
     send, gather, scrub = _defaults(send, gather, scrub)
     state_store = _state_store(state_store)
     now = time.time() if now is None else now
     checks = [Check.from_mapping(c) for c in checks]
+    base, active, acks = _stored_settings(settings_store, source, now)
 
     decision = evaluate(
         checks,
         _read_state(state_store, source),
         now=now,
-        policy=policy,
+        policy=resolve_policy(policy, source, base=base),
         source=source,
         label=label,
+        silences=active,
+        acks=acks,
+        level=level,
     )
     notice = decision.notice
     if notice is None:
@@ -172,7 +204,9 @@ def tick(
         return None
 
     try:
-        notice.evidence = dict(gather([c for c in checks if c.status != OK]) or {})
+        about = {c["key"] for c in notice.checks}
+        failing = [c for c in checks if c.status != OK and c.key in about]
+        notice.evidence = dict(gather(failing) or {})
     except Exception as e:  # noqa: BLE001 - missing evidence must not stop the alert
         notice.evidence = {"gather_error": f"{type(e).__name__}: {e}"}
     notice = notify(notice, send=send, history=history, scrub=scrub, secrets=secrets)

@@ -1,9 +1,12 @@
-"""The agent-facing read tools: plain functions returning JSON-ready data.
+"""The agent-facing tools: plain functions taking and returning JSON-ready data.
 
 This module is the single source of truth for every surface: the CLI
-(:mod:`beaconry.__main__`) and, next, the MCP server project these same functions.
+(:mod:`beaconry.__main__`) and the MCP server (:mod:`beaconry.mcp`) project these same
+functions. :data:`READ_TOOLS` read the notice history and the settings;
+:data:`WRITE_TOOLS` change how a source alerts (a knob, a silence, an acknowledgement),
+each change validated and audited. Nothing here deletes a source or edits the history.
 
-Every tool takes ``on=HOST`` to read another machine's history instead: it runs
+Every tool takes ``on=HOST`` to act on another machine instead: it runs
 ``ssh HOST beaconry <command> ... --json`` and returns the parsed reply. The remote
 command is ``$BEACONRY_REMOTE_CMD`` if set (for a host where ``beaconry`` is not on a
 non-interactive ``PATH``), else ``beaconry``.
@@ -17,7 +20,8 @@ import re
 import shlex
 import subprocess
 
-from beaconry.history import History
+from beaconry import settings as _settings
+from beaconry.history import History, check_source
 
 
 class RemoteError(RuntimeError):
@@ -50,7 +54,7 @@ def _remote(host: str, command: str, *positional, timeout: float = 60, **options
     argv = [command, *(str(p) for p in positional if p is not None)]
     for name, value in options.items():
         if value is not None:
-            argv += [f"--{name.replace('_', '-')}", str(value)]
+            argv += [f"--{name.rstrip('_').replace('_', '-')}", str(value)]
     remote_cmd = os.environ.get("BEACONRY_REMOTE_CMD", "beaconry")
     line = " ".join([remote_cmd, *(shlex.quote(a) for a in argv), "--json"])
     try:
@@ -136,4 +140,119 @@ def sources(*, on: str | None = None) -> list:
     return History().sources()
 
 
-_dispatch_funcs = [latest, list_notices, show, sources]
+def settings(source: str | None = None, *, on: str | None = None):
+    """How a source alerts: its declared knobs, its policy and its active silences.
+
+    For each knob and policy field: the current ``value``, the ``default``, whether it
+    is ``overridden``, and its declaration (type, min, max, help, unit). Without
+    ``source``, one such view per source that has notices or settings.
+    """
+    if on:
+        return _remote(on, "settings", source)
+    if source is not None:
+        return _settings.view(check_source(source))
+    names = set(_settings.configured_sources()) | set(History().sources())
+    return [_settings.view(s) for s in sorted(names)]
+
+
+def set_knob(
+    source: str,
+    name: str,
+    value: str | int | float | bool,
+    *,
+    by: str,
+    reason: str | None = None,
+    on: str | None = None,
+) -> dict:
+    """Set a declared knob or policy field of ``source``; returns the audit record.
+
+    ``name`` is a knob the source's monitor declared, or a policy field
+    (``renotify_hours``, ``renotify_max_hours``, ``recover_ticks``, ``retry_minutes``,
+    ``group_minutes``). ``value`` is checked against its type and range, and anything
+    else is refused. ``by`` names who is changing it, ``reason`` why. Undo by setting
+    the old value back (the record holds it).
+    """
+    if on:
+        return _remote(on, "set", source, name, value, by=by, reason=reason)
+    return _settings.set_knob(source, name, value, by=by, reason=reason)
+
+
+def silence(
+    source: str,
+    match: str,
+    *,
+    for_: str | None = None,
+    until: str | None = None,
+    reason: str,
+    by: str,
+    on: str | None = None,
+) -> dict:
+    """Silence the failing checks of ``source`` that ``match`` covers, for a while.
+
+    ``match`` is a check key or a glob (``svc:*``). Give exactly one of ``for_`` (a
+    duration: ``4h``, ``2d``; at most 30 days) or ``until`` (an ISO time). A silenced
+    check is not pushed, and is listed under ``silenced`` in the notices recorded
+    meanwhile; when the silence ends and it still fails, it is pushed again. Returns
+    the silence (its ``id`` is what :func:`unsilence` takes).
+    """
+    if on:
+        return _remote(
+            on, "silence", source, match, for_=for_, until=until, reason=reason, by=by
+        )
+    sid = _settings.silence(source, match, for_=for_, until=until, reason=reason, by=by)
+    return next(
+        s for s in _settings.silences(source, active_only=False) if s["id"] == sid
+    )
+
+
+def unsilence(
+    source: str,
+    id: str,
+    *,
+    by: str,
+    reason: str | None = None,
+    on: str | None = None,
+) -> dict:
+    """End the silence ``id`` of ``source`` now; returns it, marked ended."""
+    if on:
+        return _remote(on, "unsilence", source, id, by=by, reason=reason)
+    return _settings.unsilence(source, id, by=by, reason=reason)
+
+
+def ack(
+    source: str,
+    key: str,
+    *,
+    by: str,
+    reason: str | None = None,
+    on: str | None = None,
+) -> dict:
+    """Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops
+    repeating on every run and falls back to slow reminders until it clears. If it
+    turns critical again later, it repeats again. Returns the acknowledgement.
+    """
+    if on:
+        return _remote(on, "ack", source, key, by=by, reason=reason)
+    return _settings.ack(source, key, by=by, reason=reason)
+
+
+def audit(
+    source: str | None = None,
+    *,
+    since: str | None = None,
+    limit: int = 50,
+    on: str | None = None,
+) -> list:
+    """Settings changes newest first: ts, source, what, name, old, new, by, reason.
+
+    ``since`` is a duration (``2d``, ``6h``) or an ISO time.
+    """
+    if on:
+        return _remote(on, "audit", source, since=since, limit=limit)
+    return _settings.audit(source, since=since, limit=limit)
+
+
+#: The tools that only read, and those that change how a source alerts.
+READ_TOOLS = [latest, list_notices, show, sources, settings, audit]
+WRITE_TOOLS = [set_knob, silence, unsilence, ack]
+_dispatch_funcs = READ_TOOLS + WRITE_TOOLS

@@ -37,7 +37,7 @@ def _failing():
         Check(
             "svc",
             "Service app",
-            "crit",
+            "warn",
             "inactive",
             detail="app is down",
             remedy="restart the app",
@@ -414,8 +414,8 @@ def test_adopting_a_legacy_state_does_not_resend_the_alert_already_out():
         send=lambda notice: sent.append(1) or True,
         gather=lambda cs: {},
     )
-    assert sent == [] and state["box"]["sig"] == legacy_sig
-    assert adopt_state("other 1", source="box", state_store=state)["sig"] == legacy_sig
+    assert sent == [] and state["box"]["alerted"] == {"svc": "needs-action"}
+    assert adopt_state("other 1", source="box", state_store=state) == state["box"]
 
 
 def test_settings_data_with_text_values_is_coerced():
