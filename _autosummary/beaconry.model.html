@@ -211,6 +211,7 @@
 <li class="toctree-l3"><a class="reference internal" href="beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="beaconry.schema.html">beaconry.schema</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.tools.html">beaconry.tools</a></li>
@@ -295,7 +296,10 @@ stored as JSON and passed over any surface.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.model.default_level" title="beaconry.model.default_level"><code class="xref py py-obj docutils literal notranslate"><span class="pre">default_level</span></code></a>(c)</p></td>
 <td><p>The level of a check: its own <code class="docutils literal notranslate"><span class="pre">level</span></code> if set, else crit is critical, warn is needs-action (and ok is info).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.model.resolve_policy" title="beaconry.model.resolve_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_policy</span></code></a>([policy, source, base])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.model.notice_level" title="beaconry.model.notice_level"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notice_level</span></code></a>(notice)</p></td>
+<td><p>The level of a notice: the highest <a class="reference internal" href="#beaconry.model.default_level" title="beaconry.model.default_level"><code class="xref py py-func docutils literal notranslate"><span class="pre">default_level()</span></code></a> among its checks.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.model.resolve_policy" title="beaconry.model.resolve_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_policy</span></code></a>([policy, source, base])</p></td>
 <td><p>The <a class="reference internal" href="#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> for <code class="docutils literal notranslate"><span class="pre">source</span></code>, from a policy, settings data, or nothing.</p></td>
 </tr>
 </tbody>
@@ -487,6 +491,25 @@ needs-action (and ok is info).</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="beaconry.model.notice_level">
+<span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">notice_level</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">notice</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#notice_level"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.notice_level" title="Link to this definition">¶</a></dt>
+<dd><p>The level of a notice: the highest <a class="reference internal" href="#beaconry.model.default_level" title="beaconry.model.default_level"><code class="xref py py-func docutils literal notranslate"><span class="pre">default_level()</span></code></a> among its checks.</p>
+<p>A notice about cleared checks only (<code class="docutils literal notranslate"><span class="pre">resolved</span></code>, <code class="docutils literal notranslate"><span class="pre">recovered</span></code>) is <code class="docutils literal notranslate"><span class="pre">info</span></code>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">notice_level</span><span class="p">({</span><span class="s2">"checks"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"a"</span><span class="p">,</span> <span class="s2">"label"</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"warn"</span><span class="p">},</span>
+<span class="gp">... </span>                         <span class="p">{</span><span class="s2">"key"</span><span class="p">:</span> <span class="s2">"b"</span><span class="p">,</span> <span class="s2">"label"</span><span class="p">:</span> <span class="s2">"B"</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">:</span> <span class="s2">"crit"</span><span class="p">}]})</span>
+<span class="go">'critical'</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">notice_level</span><span class="p">({</span><span class="s2">"checks"</span><span class="p">:</span> <span class="p">[]})</span>
+<span class="go">'info'</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="beaconry.model.resolve_policy">
 <span class="sig-prename descclassname"><span class="pre">beaconry.model.</span></span><span class="sig-name descname"><span class="pre">resolve_policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">base</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/model.html#resolve_policy"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.model.resolve_policy" title="Link to this definition">¶</a></dt>
 <dd><p>The <a class="reference internal" href="#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> for <code class="docutils literal notranslate"><span class="pre">source</span></code>, from a policy, settings data, or nothing.</p>
@@ -590,6 +613,7 @@ code defaults &lt; stored settings &lt; the <code class="docutils literal notran
 </ul>
 </li>
 <li><a class="reference internal" href="#beaconry.model.default_level"><code class="docutils literal notranslate"><span class="pre">default_level()</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.model.notice_level"><code class="docutils literal notranslate"><span class="pre">notice_level()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.model.resolve_policy"><code class="docutils literal notranslate"><span class="pre">resolve_policy()</span></code></a></li>
 </ul>
 </li>
@@ -602,7 +626,7 @@ code defaults &lt; stored settings &lt; the <code class="docutils literal notran
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=f539c95a"></script>
+</div><script src="../_static/documentation_options.js?v=d58853b1"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

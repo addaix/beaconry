@@ -208,6 +208,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.mcp.html">beaconry.mcp</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.model.html">beaconry.model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.monitor.html">beaconry.monitor</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.schema.html">beaconry.schema</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.tools.html">beaconry.tools</a></li>
@@ -272,6 +273,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span> <span class="k">as</span> <span class="n">_settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">History</span><span class="p">,</span> <span class="n">check_source</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">notice_level</span>
 
 
 <div class="viewcode-block" id="RemoteError">
@@ -339,6 +341,7 @@
         <span class="s2">"source"</span><span class="p">:</span> <span class="n">n</span><span class="o">.</span><span class="n">source</span><span class="p">,</span>
         <span class="s2">"ts"</span><span class="p">:</span> <span class="n">n</span><span class="o">.</span><span class="n">ts</span><span class="p">,</span>
         <span class="s2">"kind"</span><span class="p">:</span> <span class="n">n</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span>
+        <span class="s2">"level"</span><span class="p">:</span> <span class="n">notice_level</span><span class="p">(</span><span class="n">n</span><span class="p">),</span>
         <span class="s2">"title"</span><span class="p">:</span> <span class="n">n</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
         <span class="s2">"priority"</span><span class="p">:</span> <span class="n">n</span><span class="o">.</span><span class="n">priority</span><span class="p">,</span>
         <span class="s2">"delivered"</span><span class="p">:</span> <span class="nb">bool</span><span class="p">(</span><span class="n">n</span><span class="o">.</span><span class="n">delivery</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ok"</span><span class="p">)),</span>
@@ -370,17 +373,35 @@
     <span class="n">since</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">kind</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">q</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">level</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">before</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">50</span><span class="p">,</span>
     <span class="n">on</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Notices newest first, one summary each (id, source, ts, kind, title, delivered).</span>
+<span class="w">    </span><span class="sd">"""Notices newest first, one summary each (id, source, ts, kind, level, title,</span>
+<span class="sd">    delivered).</span>
 
 <span class="sd">    ``since`` is a duration (``2d``, ``6h``) or an ISO time; ``q`` is text to find in</span>
-<span class="sd">    titles, bodies and checks. Use :func:`show` with an id for the full record.</span>
+<span class="sd">    titles, bodies and checks; ``level`` is ``info``, ``needs-action`` or ``critical``</span>
+<span class="sd">    (the highest level among a notice's checks). ``before`` is a notice id: only older</span>
+<span class="sd">    notices, so the last id of a page fetches the next. Use :func:`show` with an id</span>
+<span class="sd">    for the full record.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"list"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">q</span><span class="o">=</span><span class="n">q</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">)</span>
-    <span class="n">hits</span> <span class="o">=</span> <span class="n">History</span><span class="p">()</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">q</span><span class="o">=</span><span class="n">q</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span>
+            <span class="n">on</span><span class="p">,</span>
+            <span class="s2">"list"</span><span class="p">,</span>
+            <span class="n">source</span><span class="p">,</span>
+            <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span>
+            <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span>
+            <span class="n">q</span><span class="o">=</span><span class="n">q</span><span class="p">,</span>
+            <span class="n">level</span><span class="o">=</span><span class="n">level</span><span class="p">,</span>
+            <span class="n">before</span><span class="o">=</span><span class="n">before</span><span class="p">,</span>
+            <span class="n">limit</span><span class="o">=</span><span class="n">limit</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="n">hits</span> <span class="o">=</span> <span class="n">History</span><span class="p">()</span><span class="o">.</span><span class="n">search</span><span class="p">(</span>
+        <span class="n">source</span><span class="p">,</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">q</span><span class="o">=</span><span class="n">q</span><span class="p">,</span> <span class="n">level</span><span class="o">=</span><span class="n">level</span><span class="p">,</span> <span class="n">before</span><span class="o">=</span><span class="n">before</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">limit</span>
+    <span class="p">)</span>
     <span class="k">return</span> <span class="p">[</span><span class="n">_summary</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">hits</span><span class="p">]</span></div>
 
 
@@ -570,7 +591,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=f539c95a"></script>
+</div><script src="../../_static/documentation_options.js?v=d58853b1"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

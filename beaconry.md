@@ -1,4 +1,4 @@
-> built 2026-12-04 10:07 UTC from 4aab789 (main) · beaconry 0.0.1. Details: build_info.json
+> built 2026-12-04 11:04 UTC from 3393425 (main) · beaconry 0.0.2. Details: build_info.json
 
 # index.html.md
 
@@ -34,6 +34,7 @@ The first run sends “myserver: 1 issue(s)” to your ntfy topic (`$NTFY_TOPIC`
 beaconry latest myserver           # the newest notice: checks, remedies, evidence
 beaconry latest myserver --json    # the same, for an agent
 beaconry list --since 2d --kind alert --q disk
+beaconry list --level critical --limit 20 --before <id>   # page back from a notice id
 beaconry show myserver/20261204T101500Z-3fa2c1
 beaconry sources
 beaconry latest myserver --json --on otherhost   # read another machine's history over ssh
@@ -85,6 +86,10 @@ For an MCP client, install the `mcp` extra (`beaconry[mcp]`) and run `beaconry m
 ```json
 {"mcpServers": {"beaconry": {"command": "beaconry", "args": ["mcp"]}}}
 ```
+
+## In the browser
+
+The npm package `beaconry` (in `ui/`) has Zod schemas of these records, a typed client for an HTTP adapter over `beaconry.tools`, and React components: a notice list, a notice with its checks and evidence, the settings and the audit. `beaconry schema` prints the JSON Schema of every record, the one source the TypeScript side is tested against. See `ui/README.md`.
 
 ## The seams
 
@@ -268,13 +273,15 @@ The newest notice (of `source`, of `kind`), or `None`.
 * **Return type:**
   [`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### search(source=None, , since=None, kind=None, q=None, limit=50)
+#### search(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50)
 
-Notices newest first, filtered by source, start time, kind and text.
+Notices newest first, filtered by source, start time, kind, level and text.
 
 `since` is a duration (`"2d"`), an ISO time or a datetime; `q` matches
 (case-insensitively) the title, the body, and the checks’ labels, values and
-details.
+details; `level` is the notice’s level ([`notice_level()`](_autosummary/beaconry.model.html.md#beaconry.model.notice_level)).
+`before` is a notice id: only older notices are returned, so the last id of
+one page is the cursor of the next.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice)]
@@ -382,6 +389,7 @@ reads who changed what ([`audit()`](_autosummary/beaconry.html.md#beaconry.audit
 | [`json_store`](_autosummary/beaconry.html.md#beaconry.json_store)(rootdir)                                | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.                                                    |
 | [`knob`](_autosummary/beaconry.html.md#beaconry.knob)(source, name, \*[, store])                    | The current value of a declared knob (or policy field) of `source`.                                                             |
 | [`knobs`](_autosummary/beaconry.html.md#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default).                                                     |
+| [`notice_level`](_autosummary/beaconry.html.md#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](_autosummary/beaconry.html.md#beaconry.default_level) among its checks.           |
 | [`notify`](_autosummary/beaconry.html.md#beaconry.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.                                                      |
 | [`ntfy_sender`](_autosummary/beaconry.html.md#beaconry.ntfy_sender)(\*[, topic, topic_file, ...])          | A sender that POSTs a notice to an ntfy topic.                                                                                  |
 | [`parse_state`](_autosummary/beaconry.html.md#beaconry.parse_state)(raw)                                   | An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.                                                   |
@@ -473,13 +481,15 @@ The newest notice (of `source`, of `kind`), or `None`.
 * **Return type:**
   [`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### search(source=None, , since=None, kind=None, q=None, limit=50)
+#### search(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50)
 
-Notices newest first, filtered by source, start time, kind and text.
+Notices newest first, filtered by source, start time, kind, level and text.
 
 `since` is a duration (`"2d"`), an ISO time or a datetime; `q` matches
 (case-insensitively) the title, the body, and the checks’ labels, values and
-details.
+details; `level` is the notice’s level ([`notice_level()`](_autosummary/beaconry.model.html.md#beaconry.model.notice_level)).
+`before` is a notice id: only older notices are returned, so the last id of
+one page is the cursor of the next.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice)]
@@ -705,6 +715,23 @@ The current value of every declared knob of `source` (override or default).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
+### beaconry.notice_level(notice)
+
+The level of a notice: the highest [`default_level()`](_autosummary/beaconry.html.md#beaconry.default_level) among its checks.
+
+A notice about cleared checks only (`resolved`, `recovered`) is `info`.
+
+```pycon
+>>> notice_level({"checks": [{"key": "a", "label": "A", "status": "warn"},
+...                          {"key": "b", "label": "B", "status": "crit"}]})
+'critical'
+>>> notice_level({"checks": []})
+'info'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 ### beaconry.notify(notice, , send=None, history=None, scrub=None, secrets=())
 
 Scrub, send and record one notice; return it with its `id` and `delivery`.
@@ -885,6 +912,7 @@ End silence `id` of `source` now; returns it. It stays listed, as ended.
 | [`mcp`](_autosummary/beaconry.mcp.html.md#module-beaconry.mcp)             | MCP over stdio: the same tools as the CLI, for Claude Desktop and other MCP clients.                                                  |
 | [`model`](_autosummary/beaconry.model.html.md#module-beaconry.model)         | The data beaconry speaks: a check result, a notice, and an alert policy.                                                              |
 | [`monitor`](_autosummary/beaconry.monitor.html.md#module-beaconry.monitor)     | One monitoring step: evaluate, gather, scrub, send, record, persist.                                                                  |
+| [`schema`](_autosummary/beaconry.schema.html.md#module-beaconry.schema)       | JSON Schema for every record beaconry hands to another program.                                                                       |
 | [`settings`](_autosummary/beaconry.settings.html.md#module-beaconry.settings)   | How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.                                               |
 | [`stores`](_autosummary/beaconry.stores.html.md#module-beaconry.stores)       | Where beaconry keeps its data by default: JSON files under one data root.                                                             |
 | [`tools`](_autosummary/beaconry.tools.html.md#module-beaconry.tools)         | The agent-facing tools: plain functions taking and returning JSON-ready data.                                                         |
@@ -978,9 +1006,10 @@ stored as JSON and passed over any surface.
 
 ### Functions
 
-| [`default_level`](_autosummary/beaconry.model.html.md#beaconry.model.default_level)(c)                       | The level of a check: its own `level` if set, else crit is critical, warn is needs-action (and ok is info).         |
-|-----------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| [`resolve_policy`](_autosummary/beaconry.model.html.md#beaconry.model.resolve_policy)([policy, source, base]) | The [`Policy`](_autosummary/beaconry.model.html.md#beaconry.model.Policy) for `source`, from a policy, settings data, or nothing. |
+| [`default_level`](_autosummary/beaconry.model.html.md#beaconry.model.default_level)(c)                       | The level of a check: its own `level` if set, else crit is critical, warn is needs-action (and ok is info).           |
+|-----------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| [`notice_level`](_autosummary/beaconry.model.html.md#beaconry.model.notice_level)(notice)                   | The level of a notice: the highest [`default_level()`](_autosummary/beaconry.model.html.md#beaconry.model.default_level) among its checks. |
+| [`resolve_policy`](_autosummary/beaconry.model.html.md#beaconry.model.resolve_policy)([policy, source, base]) | The [`Policy`](_autosummary/beaconry.model.html.md#beaconry.model.Policy) for `source`, from a policy, settings data, or nothing.   |
 
 ### Classes
 
@@ -1117,6 +1146,23 @@ needs-action (and ok is info).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### beaconry.model.notice_level(notice)
+
+The level of a notice: the highest [`default_level()`](_autosummary/beaconry.model.html.md#beaconry.model.default_level) among its checks.
+
+A notice about cleared checks only (`resolved`, `recovered`) is `info`.
+
+```pycon
+>>> notice_level({"checks": [{"key": "a", "label": "A", "status": "warn"},
+...                          {"key": "b", "label": "B", "status": "crit"}]})
+'critical'
+>>> notice_level({"checks": []})
+'info'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 ### beaconry.model.resolve_policy(policy=None, source='', , base=None)
 
 The [`Policy`](_autosummary/beaconry.model.html.md#beaconry.model.Policy) for `source`, from a policy, settings data, or nothing.
@@ -1231,6 +1277,55 @@ active silences keep matching failing checks out of what is sent.
 
 * **Return type:**
   [`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+
+# _autosummary/beaconry.schema.html.md
+
+# beaconry.schema
+
+JSON Schema for every record beaconry hands to another program.
+
+beaconry’s records are Python dataclasses and dicts ([`beaconry.model`](_autosummary/beaconry.model.html.md#module-beaconry.model),
+[`beaconry.settings`](_autosummary/beaconry.settings.html.md#module-beaconry.settings), [`beaconry.tools`](_autosummary/beaconry.tools.html.md#module-beaconry.tools)). A program in another language (the
+TypeScript package in this repository’s `ui/` folder, say) needs the same shapes, and
+two hand-written copies drift. So this module states them once, as JSON Schema, derived
+from the dataclasses and the module constants wherever it can, and `beaconry schema`
+prints it. The other language checks its own types against that output in its tests.
+
+The `$defs`: `Check`, `SilencedCheck`, `Notice`, `NoticeSummary`, `Policy`,
+`KnobSpec`, `KnobEntry`, `Silence`, `Ack`, `SourceSettings`, `AuditRecord`,
+plus the enumerations `Status`, `Level`, `NoticeKind`, `KnobType`, `AuditWhat`.
+
+```pycon
+>>> s = json_schema()
+>>> sorted(s["$defs"]["Level"]["enum"])
+['critical', 'info', 'needs-action']
+>>> s["$defs"]["Check"]["required"]
+['key', 'label']
+>>> s["$defs"]["NoticeSummary"]["properties"]["level"]
+{'$ref': '#/$defs/Level'}
+```
+
+### Module Attributes
+
+| [`AUDIT_WHATS`](_autosummary/beaconry.schema.html.md#beaconry.schema.AUDIT_WHATS)   | What each settings change is, as the audit records it.   |
+|----------------------------------------------------------------|----------------------------------------------------------|
+
+### Functions
+
+| [`json_schema`](_autosummary/beaconry.schema.html.md#beaconry.schema.json_schema)()   | The JSON Schema (draft 2020-12) of beaconry's records, as a dict.   |
+|------------------------------------------------------------------|---------------------------------------------------------------------|
+
+### beaconry.schema.AUDIT_WHATS *= ('knob', 'policy', 'silence', 'unsilence', 'ack')*
+
+What each settings change is, as the audit records it.
+
+### beaconry.schema.json_schema()
+
+The JSON Schema (draft 2020-12) of beaconry’s records, as a dict.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
 
 # _autosummary/beaconry.settings.html.md
@@ -1599,18 +1694,18 @@ non-interactive `PATH`), else `beaconry`.
 
 ### Functions
 
-| [`ack`](_autosummary/beaconry.tools.html.md#beaconry.tools.ack)(source, key, \*, by[, reason, on])            | Acknowledge a critical check of `source` (`key`, or `all`): it stops repeating on every run and falls back to slow reminders until it clears.   |
-|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`audit`](_autosummary/beaconry.tools.html.md#beaconry.tools.audit)([source, since, limit, on])                 | Settings changes newest first: ts, source, what, name, old, new, by, reason.                                                                    |
-| [`check_host`](_autosummary/beaconry.tools.html.md#beaconry.tools.check_host)(host)                                  | `host` if it is a plain ssh destination, else `ValueError` (no `-option`).                                                                      |
-| [`latest`](_autosummary/beaconry.tools.html.md#beaconry.tools.latest)([source, kind, on])                        | The newest notice (of `source`, of `kind`) in full: its checks and evidence.                                                                    |
-| [`list_notices`](_autosummary/beaconry.tools.html.md#beaconry.tools.list_notices)([source, since, kind, q, limit, on]) | Notices newest first, one summary each (id, source, ts, kind, title, delivered).                                                                |
-| [`set_knob`](_autosummary/beaconry.tools.html.md#beaconry.tools.set_knob)(source, name, value, \*, by[, ...])      | Set a declared knob or policy field of `source`; returns the audit record.                                                                      |
-| [`settings`](_autosummary/beaconry.tools.html.md#beaconry.tools.settings)([source, on])                            | How a source alerts: its declared knobs, its policy and its active silences.                                                                    |
-| [`show`](_autosummary/beaconry.tools.html.md#beaconry.tools.show)(id, \*[, on])                                | The full notice with this `id` (as [`list_notices()`](_autosummary/beaconry.tools.html.md#beaconry.tools.list_notices) gives it).                                   |
-| [`silence`](_autosummary/beaconry.tools.html.md#beaconry.tools.silence)(source, match, \*[, for_, until, on])     | Silence the failing checks of `source` that `match` covers, for a while.                                                                        |
-| [`sources`](_autosummary/beaconry.tools.html.md#beaconry.tools.sources)(\*[, on])                                 | The sources that have notices.                                                                                                                  |
-| [`unsilence`](_autosummary/beaconry.tools.html.md#beaconry.tools.unsilence)(source, id, \*, by[, reason, on])       | End the silence `id` of `source` now; returns it, marked ended.                                                                                 |
+| [`ack`](_autosummary/beaconry.tools.html.md#beaconry.tools.ack)(source, key, \*, by[, reason, on])        | Acknowledge a critical check of `source` (`key`, or `all`): it stops repeating on every run and falls back to slow reminders until it clears.   |
+|------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`audit`](_autosummary/beaconry.tools.html.md#beaconry.tools.audit)([source, since, limit, on])             | Settings changes newest first: ts, source, what, name, old, new, by, reason.                                                                    |
+| [`check_host`](_autosummary/beaconry.tools.html.md#beaconry.tools.check_host)(host)                              | `host` if it is a plain ssh destination, else `ValueError` (no `-option`).                                                                      |
+| [`latest`](_autosummary/beaconry.tools.html.md#beaconry.tools.latest)([source, kind, on])                    | The newest notice (of `source`, of `kind`) in full: its checks and evidence.                                                                    |
+| [`list_notices`](_autosummary/beaconry.tools.html.md#beaconry.tools.list_notices)([source, since, kind, q, ...])   | Notices newest first, one summary each (id, source, ts, kind, level, title, delivered).                                                         |
+| [`set_knob`](_autosummary/beaconry.tools.html.md#beaconry.tools.set_knob)(source, name, value, \*, by[, ...])  | Set a declared knob or policy field of `source`; returns the audit record.                                                                      |
+| [`settings`](_autosummary/beaconry.tools.html.md#beaconry.tools.settings)([source, on])                        | How a source alerts: its declared knobs, its policy and its active silences.                                                                    |
+| [`show`](_autosummary/beaconry.tools.html.md#beaconry.tools.show)(id, \*[, on])                            | The full notice with this `id` (as [`list_notices()`](_autosummary/beaconry.tools.html.md#beaconry.tools.list_notices) gives it).                                   |
+| [`silence`](_autosummary/beaconry.tools.html.md#beaconry.tools.silence)(source, match, \*[, for_, until, on]) | Silence the failing checks of `source` that `match` covers, for a while.                                                                        |
+| [`sources`](_autosummary/beaconry.tools.html.md#beaconry.tools.sources)(\*[, on])                             | The sources that have notices.                                                                                                                  |
+| [`unsilence`](_autosummary/beaconry.tools.html.md#beaconry.tools.unsilence)(source, id, \*, by[, reason, on])   | End the silence `id` of `source` now; returns it, marked ended.                                                                                 |
 
 ### Exceptions
 
@@ -1669,12 +1764,16 @@ One call answers “what did the <source> monitor last say, and why”: the noti
 title and body, each check that fired (value, detail, remedy), the evidence
 gathered when it was sent, and whether it was delivered. `None` if there is none.
 
-### beaconry.tools.list_notices(source=None, , since=None, kind=None, q=None, limit=50, on=None)
+### beaconry.tools.list_notices(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50, on=None)
 
-Notices newest first, one summary each (id, source, ts, kind, title, delivered).
+Notices newest first, one summary each (id, source, ts, kind, level, title,
+delivered).
 
 `since` is a duration (`2d`, `6h`) or an ISO time; `q` is text to find in
-titles, bodies and checks. Use [`show()`](_autosummary/beaconry.tools.html.md#beaconry.tools.show) with an id for the full record.
+titles, bodies and checks; `level` is `info`, `needs-action` or `critical`
+(the highest level among a notice’s checks). `before` is a notice id: only older
+notices, so the last id of a page fetches the next. Use [`show()`](_autosummary/beaconry.tools.html.md#beaconry.tools.show) with an id
+for the full record.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
@@ -1741,16 +1840,18 @@ End the silence `id` of `source` now; returns it, marked ended.
 
 # About this build
 
-This documentation was built on **2026-12-04 10:07 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/4aab7890c765be078406f52f9628a78d4b5afc30"><code>4aab789</code></a> on branch <code>main</code>, for **beaconry 0.0.1** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-04 11:04 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/339342544df2002d7f0730ab8da3d66545f7d033"><code>3393425</code></a> on branch <code>main</code>, for **beaconry 0.0.2** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.2) is behind the latest release on PyPI (0.0.3): `pip install beaconry` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/beaconry/commit/4aab7890c765be078406f52f9628a78d4b5afc30"><code>4aab7890c765be078406f52f9628a78d4b5afc30</code></a> |
+| Commit              | <a href="https://github.com/addaix/beaconry/commit/339342544df2002d7f0730ab8da3d66545f7d033"><code>339342544df2002d7f0730ab8da3d66545f7d033</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1761,9 +1862,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/beaconry</code>                                                               |
-| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/47312694343">47312694343</a>      |
+| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/47321643191">47321643191</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>4aab7890c765be078406f52f9628a78d4b5afc30</code> (in the history of the built commit) |
+| Event commit | <code>339342544df2002d7f0730ab8da3d66545f7d033</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1788,13 +1889,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/beaconry/0.0.1/">0.0.1</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/beaconry/0.0.3/">0.0.3</a>, newer than the documented version (0.0.2).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 4aab7890c765be078406f52f9628a78d4b5afc30
+git checkout 339342544df2002d7f0730ab8da3d66545f7d033
 pip install "epythet==0.2.25"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

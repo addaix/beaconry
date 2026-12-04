@@ -1,0 +1,18 @@
+beaconry.schema
+===============
+
+.. automodule:: beaconry.schema
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      AUDIT_WHATS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      json_schema
+   

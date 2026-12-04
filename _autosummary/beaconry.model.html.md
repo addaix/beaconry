@@ -27,9 +27,10 @@ stored as JSON and passed over any surface.
 
 ### Functions
 
-| [`default_level`](#beaconry.model.default_level)(c)                       | The level of a check: its own `level` if set, else crit is critical, warn is needs-action (and ok is info).         |
-|-----------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| [`resolve_policy`](#beaconry.model.resolve_policy)([policy, source, base]) | The [`Policy`](#beaconry.model.Policy) for `source`, from a policy, settings data, or nothing. |
+| [`default_level`](#beaconry.model.default_level)(c)                       | The level of a check: its own `level` if set, else crit is critical, warn is needs-action (and ok is info).           |
+|-----------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| [`notice_level`](#beaconry.model.notice_level)(notice)                   | The level of a notice: the highest [`default_level()`](#beaconry.model.default_level) among its checks. |
+| [`resolve_policy`](#beaconry.model.resolve_policy)([policy, source, base]) | The [`Policy`](#beaconry.model.Policy) for `source`, from a policy, settings data, or nothing.   |
 
 ### Classes
 
@@ -160,6 +161,23 @@ needs-action (and ok is info).
 >>> default_level(Check("disk", "Disk /", "warn", "81% used"))
 'needs-action'
 >>> default_level(Check("procs", "procs", "warn", "2 GB", level="info"))
+'info'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### beaconry.model.notice_level(notice)
+
+The level of a notice: the highest [`default_level()`](#beaconry.model.default_level) among its checks.
+
+A notice about cleared checks only (`resolved`, `recovered`) is `info`.
+
+```pycon
+>>> notice_level({"checks": [{"key": "a", "label": "A", "status": "warn"},
+...                          {"key": "b", "label": "B", "status": "crit"}]})
+'critical'
+>>> notice_level({"checks": []})
 'info'
 ```
 

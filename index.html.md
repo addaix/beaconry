@@ -30,6 +30,7 @@ The first run sends “myserver: 1 issue(s)” to your ntfy topic (`$NTFY_TOPIC`
 beaconry latest myserver           # the newest notice: checks, remedies, evidence
 beaconry latest myserver --json    # the same, for an agent
 beaconry list --since 2d --kind alert --q disk
+beaconry list --level critical --limit 20 --before <id>   # page back from a notice id
 beaconry show myserver/20261204T101500Z-3fa2c1
 beaconry sources
 beaconry latest myserver --json --on otherhost   # read another machine's history over ssh
@@ -81,6 +82,10 @@ For an MCP client, install the `mcp` extra (`beaconry[mcp]`) and run `beaconry m
 ```json
 {"mcpServers": {"beaconry": {"command": "beaconry", "args": ["mcp"]}}}
 ```
+
+## In the browser
+
+The npm package `beaconry` (in `ui/`) has Zod schemas of these records, a typed client for an HTTP adapter over `beaconry.tools`, and React components: a notice list, a notice with its checks and evidence, the settings and the audit. `beaconry schema` prints the JSON Schema of every record, the one source the TypeScript side is tested against. See `ui/README.md`.
 
 ## The seams
 

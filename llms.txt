@@ -14,10 +14,11 @@
 - [beaconry.mcp](_autosummary/beaconry.mcp.html.md): MCP over stdio: the same tools as the CLI, for Claude Desktop and other MCP clients.
 - [beaconry.model](_autosummary/beaconry.model.html.md): The data beaconry speaks: a check result, a notice, and an alert policy.
 - [beaconry.monitor](_autosummary/beaconry.monitor.html.md): One monitoring step: evaluate, gather, scrub, send, record, persist.
+- [beaconry.schema](_autosummary/beaconry.schema.html.md): JSON Schema for every record beaconry hands to another program.
 - [beaconry.settings](_autosummary/beaconry.settings.html.md): How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.
 - [beaconry.stores](_autosummary/beaconry.stores.html.md): Where beaconry keeps its data by default: JSON files under one data root.
 - [beaconry.tools](_autosummary/beaconry.tools.html.md): The agent-facing tools: plain functions taking and returning JSON-ready data.
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-04 10:07 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-04 11:04 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
 
 ## Optional
 

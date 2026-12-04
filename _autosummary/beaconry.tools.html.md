@@ -20,18 +20,18 @@ non-interactive `PATH`), else `beaconry`.
 
 ### Functions
 
-| [`ack`](#beaconry.tools.ack)(source, key, \*, by[, reason, on])            | Acknowledge a critical check of `source` (`key`, or `all`): it stops repeating on every run and falls back to slow reminders until it clears.   |
-|----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`audit`](#beaconry.tools.audit)([source, since, limit, on])                 | Settings changes newest first: ts, source, what, name, old, new, by, reason.                                                                    |
-| [`check_host`](#beaconry.tools.check_host)(host)                                  | `host` if it is a plain ssh destination, else `ValueError` (no `-option`).                                                                      |
-| [`latest`](#beaconry.tools.latest)([source, kind, on])                        | The newest notice (of `source`, of `kind`) in full: its checks and evidence.                                                                    |
-| [`list_notices`](#beaconry.tools.list_notices)([source, since, kind, q, limit, on]) | Notices newest first, one summary each (id, source, ts, kind, title, delivered).                                                                |
-| [`set_knob`](#beaconry.tools.set_knob)(source, name, value, \*, by[, ...])      | Set a declared knob or policy field of `source`; returns the audit record.                                                                      |
-| [`settings`](#beaconry.tools.settings)([source, on])                            | How a source alerts: its declared knobs, its policy and its active silences.                                                                    |
-| [`show`](#beaconry.tools.show)(id, \*[, on])                                | The full notice with this `id` (as [`list_notices()`](#beaconry.tools.list_notices) gives it).                                   |
-| [`silence`](#beaconry.tools.silence)(source, match, \*[, for_, until, on])     | Silence the failing checks of `source` that `match` covers, for a while.                                                                        |
-| [`sources`](#beaconry.tools.sources)(\*[, on])                                 | The sources that have notices.                                                                                                                  |
-| [`unsilence`](#beaconry.tools.unsilence)(source, id, \*, by[, reason, on])       | End the silence `id` of `source` now; returns it, marked ended.                                                                                 |
+| [`ack`](#beaconry.tools.ack)(source, key, \*, by[, reason, on])        | Acknowledge a critical check of `source` (`key`, or `all`): it stops repeating on every run and falls back to slow reminders until it clears.   |
+|------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`audit`](#beaconry.tools.audit)([source, since, limit, on])             | Settings changes newest first: ts, source, what, name, old, new, by, reason.                                                                    |
+| [`check_host`](#beaconry.tools.check_host)(host)                              | `host` if it is a plain ssh destination, else `ValueError` (no `-option`).                                                                      |
+| [`latest`](#beaconry.tools.latest)([source, kind, on])                    | The newest notice (of `source`, of `kind`) in full: its checks and evidence.                                                                    |
+| [`list_notices`](#beaconry.tools.list_notices)([source, since, kind, q, ...])   | Notices newest first, one summary each (id, source, ts, kind, level, title, delivered).                                                         |
+| [`set_knob`](#beaconry.tools.set_knob)(source, name, value, \*, by[, ...])  | Set a declared knob or policy field of `source`; returns the audit record.                                                                      |
+| [`settings`](#beaconry.tools.settings)([source, on])                        | How a source alerts: its declared knobs, its policy and its active silences.                                                                    |
+| [`show`](#beaconry.tools.show)(id, \*[, on])                            | The full notice with this `id` (as [`list_notices()`](#beaconry.tools.list_notices) gives it).                                   |
+| [`silence`](#beaconry.tools.silence)(source, match, \*[, for_, until, on]) | Silence the failing checks of `source` that `match` covers, for a while.                                                                        |
+| [`sources`](#beaconry.tools.sources)(\*[, on])                             | The sources that have notices.                                                                                                                  |
+| [`unsilence`](#beaconry.tools.unsilence)(source, id, \*, by[, reason, on])   | End the silence `id` of `source` now; returns it, marked ended.                                                                                 |
 
 ### Exceptions
 
@@ -90,12 +90,16 @@ One call answers “what did the <source> monitor last say, and why”: the noti
 title and body, each check that fired (value, detail, remedy), the evidence
 gathered when it was sent, and whether it was delivered. `None` if there is none.
 
-### beaconry.tools.list_notices(source=None, , since=None, kind=None, q=None, limit=50, on=None)
+### beaconry.tools.list_notices(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50, on=None)
 
-Notices newest first, one summary each (id, source, ts, kind, title, delivered).
+Notices newest first, one summary each (id, source, ts, kind, level, title,
+delivered).
 
 `since` is a duration (`2d`, `6h`) or an ISO time; `q` is text to find in
-titles, bodies and checks. Use [`show()`](#beaconry.tools.show) with an id for the full record.
+titles, bodies and checks; `level` is `info`, `needs-action` or `critical`
+(the highest level among a notice’s checks). `before` is a notice id: only older
+notices, so the last id of a page fetches the next. Use [`show()`](#beaconry.tools.show) with an id
+for the full record.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)

@@ -22,6 +22,7 @@
       json_store
       knob
       knobs
+      notice_level
       notify
       ntfy_sender
       parse_state
@@ -58,6 +59,7 @@
    mcp
    model
    monitor
+   schema
    settings
    stores
    tools

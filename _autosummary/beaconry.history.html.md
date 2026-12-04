@@ -56,13 +56,15 @@ The newest notice (of `source`, of `kind`), or `None`.
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### search(source=None, , since=None, kind=None, q=None, limit=50)
+#### search(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50)
 
-Notices newest first, filtered by source, start time, kind and text.
+Notices newest first, filtered by source, start time, kind, level and text.
 
 `since` is a duration (`"2d"`), an ISO time or a datetime; `q` matches
 (case-insensitively) the title, the body, and the checks’ labels, values and
-details.
+details; `level` is the notice’s level ([`notice_level()`](beaconry.model.html.md#beaconry.model.notice_level)).
+`before` is a notice id: only older notices are returned, so the last id of
+one page is the cursor of the next.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)]

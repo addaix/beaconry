@@ -17,6 +17,7 @@ beaconry.model
    .. autosummary::
    
       default_level
+      notice_level
       resolve_policy
    
    .. rubric:: Classes

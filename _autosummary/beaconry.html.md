@@ -43,6 +43,7 @@ reads who changed what ([`audit()`](#beaconry.audit)).
 | [`json_store`](#beaconry.json_store)(rootdir)                                | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.                                                    |
 | [`knob`](#beaconry.knob)(source, name, \*[, store])                    | The current value of a declared knob (or policy field) of `source`.                                                             |
 | [`knobs`](#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default).                                                     |
+| [`notice_level`](#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](#beaconry.default_level) among its checks.           |
 | [`notify`](#beaconry.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.                                                      |
 | [`ntfy_sender`](#beaconry.ntfy_sender)(\*[, topic, topic_file, ...])          | A sender that POSTs a notice to an ntfy topic.                                                                                  |
 | [`parse_state`](#beaconry.parse_state)(raw)                                   | An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.                                                   |
@@ -134,13 +135,15 @@ The newest notice (of `source`, of `kind`), or `None`.
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### search(source=None, , since=None, kind=None, q=None, limit=50)
+#### search(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50)
 
-Notices newest first, filtered by source, start time, kind and text.
+Notices newest first, filtered by source, start time, kind, level and text.
 
 `since` is a duration (`"2d"`), an ISO time or a datetime; `q` matches
 (case-insensitively) the title, the body, and the checks’ labels, values and
-details.
+details; `level` is the notice’s level ([`notice_level()`](beaconry.model.html.md#beaconry.model.notice_level)).
+`before` is a notice id: only older notices are returned, so the last id of
+one page is the cursor of the next.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)]
@@ -366,6 +369,23 @@ The current value of every declared knob of `source` (override or default).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
+### beaconry.notice_level(notice)
+
+The level of a notice: the highest [`default_level()`](#beaconry.default_level) among its checks.
+
+A notice about cleared checks only (`resolved`, `recovered`) is `info`.
+
+```pycon
+>>> notice_level({"checks": [{"key": "a", "label": "A", "status": "warn"},
+...                          {"key": "b", "label": "B", "status": "crit"}]})
+'critical'
+>>> notice_level({"checks": []})
+'info'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 ### beaconry.notify(notice, , send=None, history=None, scrub=None, secrets=())
 
 Scrub, send and record one notice; return it with its `id` and `delivery`.
@@ -546,6 +566,7 @@ End silence `id` of `source` now; returns it. It stays listed, as ended.
 | [`mcp`](beaconry.mcp.html.md#module-beaconry.mcp)             | MCP over stdio: the same tools as the CLI, for Claude Desktop and other MCP clients.                                                  |
 | [`model`](beaconry.model.html.md#module-beaconry.model)         | The data beaconry speaks: a check result, a notice, and an alert policy.                                                              |
 | [`monitor`](beaconry.monitor.html.md#module-beaconry.monitor)     | One monitoring step: evaluate, gather, scrub, send, record, persist.                                                                  |
+| [`schema`](beaconry.schema.html.md#module-beaconry.schema)       | JSON Schema for every record beaconry hands to another program.                                                                       |
 | [`settings`](beaconry.settings.html.md#module-beaconry.settings)   | How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.                                               |
 | [`stores`](beaconry.stores.html.md#module-beaconry.stores)       | Where beaconry keeps its data by default: JSON files under one data root.                                                             |
 | [`tools`](beaconry.tools.html.md#module-beaconry.tools)         | The agent-facing tools: plain functions taking and returning JSON-ready data.                                                         |
