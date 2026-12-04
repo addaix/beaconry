@@ -116,6 +116,27 @@ def default_level(c: Check) -> str:
     return CRITICAL if c.status == CRIT else NEEDS_ACTION
 
 
+def notice_level(notice) -> str:
+    """The level of a notice: the highest :func:`default_level` among its checks.
+
+    A notice about cleared checks only (``resolved``, ``recovered``) is ``info``.
+
+    >>> notice_level({"checks": [{"key": "a", "label": "A", "status": "warn"},
+    ...                          {"key": "b", "label": "B", "status": "crit"}]})
+    'critical'
+    >>> notice_level({"checks": []})
+    'info'
+    """
+    checks = _as_mapping(notice).get("checks") or ()
+    rank = 0
+    for c in checks:
+        try:
+            rank = max(rank, LEVELS.index(default_level(Check.from_mapping(c))))
+        except (TypeError, ValueError):  # a malformed check must not hide the notice
+            continue
+    return LEVELS[rank]
+
+
 @dataclass
 class Notice:
     """One notification: what was said, why, with what evidence, and whether it arrived.

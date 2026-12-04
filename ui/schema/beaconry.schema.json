@@ -1,0 +1,513 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "beaconry records",
+  "$defs": {
+    "Status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "warn",
+        "crit"
+      ]
+    },
+    "Level": {
+      "type": "string",
+      "enum": [
+        "info",
+        "needs-action",
+        "critical"
+      ]
+    },
+    "NoticeKind": {
+      "type": "string",
+      "enum": [
+        "alert",
+        "reminder",
+        "resolved",
+        "recovered",
+        "test"
+      ]
+    },
+    "KnobType": {
+      "type": "string",
+      "enum": [
+        "int",
+        "float",
+        "str",
+        "bool"
+      ]
+    },
+    "AuditWhat": {
+      "type": "string",
+      "enum": [
+        "knob",
+        "policy",
+        "silence",
+        "unsilence",
+        "ack"
+      ]
+    },
+    "Check": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "value": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "remedy": {
+          "type": "string"
+        },
+        "cause": {
+          "type": "string"
+        },
+        "volatile": {
+          "type": "boolean"
+        },
+        "evidence_units": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "",
+            "info",
+            "needs-action",
+            "critical"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "description": "One measurement of one thing (beaconry.model.Check)."
+    },
+    "SilencedCheck": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "value": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "remedy": {
+          "type": "string"
+        },
+        "cause": {
+          "type": "string"
+        },
+        "volatile": {
+          "type": "boolean"
+        },
+        "evidence_units": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "",
+            "info",
+            "needs-action",
+            "critical"
+          ]
+        },
+        "silence": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "silence"
+      ],
+      "description": "A failing check a silence kept out of a notice, with its id."
+    },
+    "Notice": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/NoticeKind"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Check"
+          }
+        },
+        "silenced": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SilencedCheck"
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "properties": {
+            "journal": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "required": [],
+          "additionalProperties": true
+        },
+        "delivery": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "channel": {
+              "type": "string"
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": true
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "description": "One notification, as delivered, with its evidence (beaconry.model.Notice)."
+    },
+    "NoticeSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/NoticeKind"
+        },
+        "level": {
+          "$ref": "#/$defs/Level"
+        },
+        "title": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string"
+        },
+        "delivered": {
+          "type": "boolean"
+        },
+        "checks": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "ts",
+        "kind",
+        "level",
+        "title",
+        "priority",
+        "delivered",
+        "checks"
+      ],
+      "description": "One line of a notice list (beaconry.tools.list_notices)."
+    },
+    "Policy": {
+      "type": "object",
+      "properties": {
+        "renotify_hours": {
+          "type": "number"
+        },
+        "renotify_max_hours": {
+          "type": "number"
+        },
+        "recover_ticks": {
+          "type": "integer"
+        },
+        "retry_minutes": {
+          "type": "number"
+        },
+        "group_minutes": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "description": "How alerts repeat (beaconry.model.Policy)."
+    },
+    "KnobSpec": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/KnobType"
+        },
+        "default": {},
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "help": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "default"
+      ],
+      "description": "What may be tuned, and within what (beaconry.settings.declare)."
+    },
+    "KnobEntry": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/KnobType"
+        },
+        "default": {},
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "help": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {},
+        "overridden": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "default",
+        "value",
+        "overridden"
+      ],
+      "description": "A knob or policy field as beaconry.settings.view shows it."
+    },
+    "Silence": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        },
+        "until": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "created": {
+          "type": "string"
+        },
+        "ended": {
+          "type": "string"
+        },
+        "ended_by": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "match",
+        "until",
+        "reason",
+        "by",
+        "created"
+      ],
+      "description": "A silence (beaconry.settings.silence); ``active`` in views."
+    },
+    "Ack": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ts": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "keys",
+        "ts",
+        "by"
+      ],
+      "description": "An acknowledgement of critical checks (beaconry.settings.ack)."
+    },
+    "SourceSettings": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "knobs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/KnobEntry"
+          }
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/KnobEntry"
+          }
+        },
+        "silences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Silence"
+          }
+        },
+        "acks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Ack"
+          }
+        },
+        "stale": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "source",
+        "knobs",
+        "policy",
+        "silences",
+        "acks"
+      ],
+      "description": "How a source alerts (beaconry.settings.view)."
+    },
+    "AuditRecord": {
+      "type": "object",
+      "properties": {
+        "ts": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "what": {
+          "$ref": "#/$defs/AuditWhat"
+        },
+        "name": {
+          "type": "string"
+        },
+        "old": {},
+        "new": {},
+        "by": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "ts",
+        "source",
+        "what",
+        "name",
+        "old",
+        "new",
+        "by"
+      ],
+      "description": "One settings change (beaconry.settings.audit)."
+    }
+  }
+}

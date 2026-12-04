@@ -1,0 +1,10 @@
+/* The standalone page: the fonts of the quiet-pro direction, and a body with no margin. */
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Geist Variable", var(--font-sans);
+  font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+:root { --font-mono: "Geist Mono Variable", ui-monospace, monospace; }
+h1, h2, h3 { font-family: "Geist Variable", var(--font-heading); }

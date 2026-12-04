@@ -22,7 +22,7 @@ import time
 from collections.abc import Iterator, MutableMapping
 from datetime import datetime, timezone
 
-from beaconry.model import Notice
+from beaconry.model import LEVELS, Notice, notice_level
 
 _SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/\d{8}T\d{6}Z-[0-9a-f]{6}")
@@ -97,6 +97,11 @@ def _stamp(key: str) -> str:
     return key.rsplit("/", 1)[-1]
 
 
+def _order(key: str) -> tuple[str, str]:
+    """The sort key of a history key: its time, then the key (a total order)."""
+    return (_stamp(key), key)
+
+
 class History:
     """Notices, newest first, in a ``MutableMapping`` (default: JSON files on disk)."""
 
@@ -127,25 +132,36 @@ class History:
         return Notice.from_mapping(self.store[id])
 
     def _keys(self, source: str | None = None) -> list[str]:
-        """Keys newest first, for one source or all."""
+        """Keys newest first, for one source or all (ties broken by the key itself)."""
         if source is not None:
             prefix = check_source(source) + "/"
             keys = [k for k in self.store if k.startswith(prefix)]
         else:
             keys = list(self.store)
-        return sorted(keys, key=_stamp, reverse=True)
+        return sorted(keys, key=_order, reverse=True)
 
-    def _iter(self, source=None, *, since=None, kind=None) -> Iterator[Notice]:
+    def _iter(
+        self, source=None, *, since=None, kind=None, level=None, before=None
+    ) -> Iterator[Notice]:
         floor = parse_since(since).replace("-", "").replace(":", "") if since else None
+        if level is not None and level not in LEVELS:
+            raise ValueError(f"level must be one of {LEVELS}, not {level!r}")
+        if before is not None and not (isinstance(before, str) and _ID.fullmatch(before)):
+            raise ValueError(f"before must be a notice id, not {before!r}")
         for k in self._keys(source):
+            if before is not None and _order(k) >= _order(before):
+                continue
             if floor and _stamp(k) < floor:
                 break
             try:
                 n = self.get(k)
             except Exception:  # noqa: BLE001 - one unreadable record must not hide the rest
                 continue
-            if kind is None or n.kind == kind:
-                yield n
+            if kind is not None and n.kind != kind:
+                continue
+            if level is not None and notice_level(n) != level:
+                continue
+            yield n
 
     def latest(
         self, source: str | None = None, *, kind: str | None = None
@@ -160,17 +176,22 @@ class History:
         since=None,
         kind: str | None = None,
         q: str | None = None,
+        level: str | None = None,
+        before: str | None = None,
         limit: int | None = 50,
     ) -> list[Notice]:
-        """Notices newest first, filtered by source, start time, kind and text.
+        """Notices newest first, filtered by source, start time, kind, level and text.
 
         ``since`` is a duration (``"2d"``), an ISO time or a datetime; ``q`` matches
         (case-insensitively) the title, the body, and the checks' labels, values and
-        details.
+        details; ``level`` is the notice's level (:func:`~beaconry.model.notice_level`).
+        ``before`` is a notice id: only older notices are returned, so the last id of
+        one page is the cursor of the next.
         """
         needle = q.lower() if q else None
         out: list[Notice] = []
-        for n in self._iter(source, since=since, kind=kind):
+        it = self._iter(source, since=since, kind=kind, level=level, before=before)
+        for n in it:
             if needle is None or needle in _haystack(n):
                 out.append(n)
                 if limit and len(out) >= limit:

@@ -4,7 +4,8 @@
 ::
 
     beaconry latest [source] [--kind K] [--json] [--on HOST]
-    beaconry list [source] [--since 2d] [--kind K] [--q TEXT] [--limit N] [--json] [--on HOST]
+    beaconry list [source] [--since 2d] [--kind K] [--level L] [--q TEXT] [--before ID]
+                  [--limit N] [--json] [--on HOST]
     beaconry show <id> [--json] [--on HOST]
     beaconry sources [--json] [--on HOST]
     beaconry settings [source] [--json] [--on HOST]
@@ -13,6 +14,7 @@
     beaconry unsilence <source> <id> --by WHO [--reason TEXT]
     beaconry ack <source> <key|all> --by WHO [--reason TEXT]
     beaconry audit [source] [--since 2d] [--limit N] [--json] [--on HOST]
+    beaconry schema                     # the JSON Schema of the records (for other languages)
     beaconry mcp [--read-only]          # the same tools over MCP (the mcp extra)
 
 Human output is short; ``--json`` is the format for agents (and what ``--on HOST``
@@ -101,12 +103,23 @@ def list_(
     since: str = None,
     kind: str = None,
     q: str = None,
+    level: str = None,
+    before: str = None,
     limit: int = 50,
     json: bool = False,
     on: str = None,
 ):
     """Notices newest first, one line each (SINCE: a duration like 2d, or an ISO time)."""
-    hits = tools.list_notices(source, since=since, kind=kind, q=q, limit=limit, on=on)
+    hits = tools.list_notices(
+        source,
+        since=since,
+        kind=kind,
+        q=q,
+        level=level,
+        before=before,
+        limit=limit,
+        on=on,
+    )
     if json:
         return _dumps(hits)
     lines = [
@@ -271,6 +284,13 @@ def ack(
     return _dumps(a) if json else f"acknowledged {', '.join(a['keys'])} on {source}"
 
 
+def schema():
+    """The JSON Schema of beaconry's records (for another language's types)."""
+    from beaconry.schema import json_schema
+
+    return _dumps(json_schema())
+
+
 def mcp(*, read_only: bool = False):
     """Serve the tools over MCP on stdio (needs the extra: beaconry[mcp])."""
     from beaconry import mcp as _mcp
@@ -289,6 +309,7 @@ COMMANDS = {
     "unsilence": unsilence,
     "ack": ack,
     "audit": audit,
+    "schema": schema,
     "mcp": mcp,
 }
 
@@ -305,6 +326,8 @@ _CONFIG = {
         "since": {"help": "a duration (2d, 6h) or an ISO time"},
         "kind": _KIND,
         "q": {"help": "text in the title, body or checks", "metavar": "TEXT"},
+        "level": {"help": "info, needs-action or critical", "metavar": "LEVEL"},
+        "before": {"help": "only notices older than this id (paging)", "metavar": "ID"},
         "limit": {"help": "at most this many"},
     },
     "show": {**_COMMON, "id": {"help": "a notice id, as list prints it"}},
