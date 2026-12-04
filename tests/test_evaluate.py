@@ -1,20 +1,38 @@
-"""Alert evaluation: alert on change, reminders with backoff, resolved, hysteresis, retries.
+"""Alert evaluation: one push policy over three levels (info, needs-action, critical).
 
-Each rule answers a failure mode seen in practice: the same alert every 10 minutes
-because the dedupe signature carried a growing age; a disk flapping at its warn line; a
-failed push silencing an alert; an upgrade from the one-line state re-pushing. Each test drives
-:func:`beaconry.tick` with a fake sender and dict stores, so the whole loop is covered,
-and a few call :func:`beaconry.evaluate` directly to pin that it is pure.
+The policy was set after a monitor pushed every 10 minutes: first because the dedupe
+text carried a growing age, then because the failing set kept moving while issues were
+being fixed (a count "1/7 broken" -> "3/7", a unit list shrinking, disks flapping at
+their line, a "resolved" push for each partial fix). The rule: info never pushes;
+needs-action pushes once on change, reminds slowly and says when it is resolved;
+critical (the system risks stopping) repeats on every run until fixed or acknowledged.
+
+The first section ports, test for test, the alerter this policy was first written in
+(a ``level=`` callable plays its info and not-critical keys). Each test drives
+:func:`beaconry.tick` with a fake sender and dict stores, so the whole loop is covered;
+a few call :func:`beaconry.evaluate` directly to pin that it is pure.
 """
 
 from __future__ import annotations
 
-import hashlib
 from collections import namedtuple
 
 import pytest
 
-from beaconry import CRIT, OK, WARN, Check, Policy, evaluate, tick
+from beaconry import (
+    CRIT,
+    CRITICAL,
+    INFO,
+    NEEDS_ACTION,
+    OK,
+    WARN,
+    Check,
+    Policy,
+    ack,
+    default_level,
+    evaluate,
+    tick,
+)
 
 T0 = 1_800_000_000
 TICK = 600  # the cron runs every 10 minutes
@@ -22,14 +40,28 @@ HOUR = 3600
 SOURCE = "web1"
 LABEL = "web1 server"
 
+INFO_KEYS = ("claude", "main_vs_production", "connectors_behind")
+INFO_VALUES = ("check error", "could not compare")
+
+
+def consumer_level(c: Check) -> str:
+    """The consumer's override: agent-handled keys are info, a degraded app is not critical."""
+    if c.key in INFO_KEYS or c.value in INFO_VALUES:
+        return INFO
+    if c.status == CRIT and c.key.startswith("degraded:"):
+        return NEEDS_ACTION
+    return default_level(c)
+
 
 @pytest.fixture
 def alerts():
-    """A fake channel and dict stores; ``run(checks, now=, policy=)`` is one cron tick."""
+    """A fake channel and dict stores; ``run(checks, now=)`` is one cron tick."""
     sent: list[tuple[str, str, str]] = []
     result = {"ok": True}
     state_store: dict = {}
+    settings_store: dict = {}
     history: dict = {}
+    policy = {"p": Policy(recover_ticks=1)}
 
     def send(notice):
         sent.append((notice.title, notice.body, notice.priority))
@@ -41,227 +73,319 @@ def alerts():
             source=SOURCE,
             label=LABEL,
             now=now,
-            policy=policy or Policy(),
+            policy=policy or alerts_policy(),
+            level=consumer_level,
             send=send,
             history=history,
             state_store=state_store,
+            settings_store=settings_store,
             gather=lambda cs: {},
         )
+
+    def alerts_policy():
+        return policy["p"]
 
     def state():
         return state_store[SOURCE]
 
-    A = namedtuple("A", "run sent result state state_store history")
-    return A(run, sent, result, state, state_store, history)
+    A = namedtuple("A", "run sent result state state_store settings history policy")
+    return A(run, sent, result, state, state_store, settings_store, history, policy)
 
 
-ONE_TICK = Policy(recover_ticks=1)
+def _connectors(v: str) -> Check:
+    return Check("connector_discovery", "Connector OAuth discovery", WARN, v)
 
 
-def _unshipped(age: str) -> Check:
-    return Check(
-        "main_vs_production", "Production vs main", CRIT, f"main unshipped for {age}"
-    )
+def _helpers(v: str) -> Check:
+    return Check("root_helpers", "Root helpers vs main", WARN, v)
 
 
-def _bad(value="91% used", status=CRIT):
-    return [Check("disk", "Disk /", status, value, volatile=True)]
+def _disk(status=WARN, v="81% used") -> Check:
+    return Check("disk", "Disk /", status, v, volatile=True)
 
 
-_OK_DISK = [Check("disk", "Disk /", OK, "10% used", volatile=True)]
+def _svc(status=CRIT) -> Check:
+    return Check("svc:caddy", "caddy", status, "inactive" if status != OK else "active")
 
 
 # --------------------------------------------------------------------------- #
-# Alert on change, reminders, resolved
+# The policy, as first written (ported test for test)
 # --------------------------------------------------------------------------- #
 
 
-def test_a_growing_age_in_the_value_is_not_news(alerts):
-    """The incident that motivated it: one push, not one every tick."""
-    for i, age in enumerate(["10h59m", "11h09m", "11h19m", "11h29m"]):
-        alerts.run([_unshipped(age)], now=T0 + i * TICK, policy=ONE_TICK)
+def test_levels_follow_the_policy():
+    assert consumer_level(_svc()) == CRITICAL
+    assert consumer_level(_disk(CRIT)) == CRITICAL
+    assert consumer_level(_disk(WARN)) == NEEDS_ACTION
+    assert consumer_level(_connectors("1/7 broken")) == NEEDS_ACTION
+    assert consumer_level(Check("degraded:quotes", "App quotes", CRIT, "x")) == NEEDS_ACTION
+    for info in (
+        Check("claude", "procs", WARN, "2 GB"),
+        Check("main_vs_production", "Prod", CRIT, "main unshipped for 3h"),
+        Check("tls", "TLS", WARN, "check error"),
+    ):
+        assert consumer_level(info) == INFO
+
+
+def test_info_never_pushes(alerts):
+    for i in range(20):
+        alerts.run(
+            [Check("main_vs_production", "Prod", CRIT, f"unshipped for {i}h")],
+            now=T0 + i * TICK,
+        )
+    assert alerts.sent == []
+
+
+def test_the_same_open_issues_with_moving_values_send_nothing(alerts):
+    """The repeat: counts, lists and ages move; the issues do not."""
+    runs = [
+        [_connectors("1/7 broken"), _helpers("a, b, c, d drifted"), _disk(v="81% used")],
+        [_connectors("3/7 broken"), _helpers("a, b, c drifted"), _disk(v="80% used")],
+        [_connectors("1/7 broken"), _helpers("a drifted"), _disk(v="79% used")],
+    ]
+    for i, checks in enumerate(runs):
+        alerts.run(checks, now=T0 + i * TICK)
     assert len(alerts.sent) == 1
 
 
-def test_a_cause_overrides_the_rendered_value(alerts):
-    mk = lambda v, cause: [Check("m", "Prod", CRIT, v, cause=cause)]
-    alerts.run(mk("3 commits behind", "since deploy abc"), now=T0)
-    alerts.run(mk("4 commits behind", "since deploy abc"), now=T0 + TICK)
+def test_a_new_needs_action_issue_waits_for_the_group_window(alerts):
+    alerts.run([_disk()], now=T0)
+    alerts.run([_disk(), _connectors("1/7 broken")], now=T0 + TICK)
+    assert len(alerts.sent) == 1  # inside the 60-minute window: it waits
+    alerts.run([_disk(), _connectors("1/7 broken")], now=T0 + HOUR)
+    assert len(alerts.sent) == 2 and "Connector OAuth discovery" in alerts.sent[-1][1]
+
+
+def test_a_flapping_needs_action_check_rejoins_silently(alerts):
+    alerts.policy["p"] = Policy(recover_ticks=3)
+    h = _helpers("a drifted")
+    seq = [WARN, OK, WARN, OK, OK, OK, WARN, OK, WARN]  # resolves at tick 5, back at 6
+    for i, st in enumerate(seq):
+        alerts.run([_disk(st), h], now=T0 + i * TICK)
     assert len(alerts.sent) == 1
-    alerts.run(mk("1 commit behind", "since deploy def"), now=T0 + 2 * TICK)
+
+
+def test_a_resolved_needs_action_issue_is_announced_once(alerts):
+    alerts.run([_disk(), _helpers("a drifted")], now=T0)
+    alerts.run([_disk(OK, "70%"), _helpers("a drifted")], now=T0 + HOUR)
+    assert len(alerts.sent) == 2
+    title, body, prio = alerts.sent[-1]
+    assert title == "web1 server: resolved Disk /" and prio == "low"
+    alerts.run([_disk(OK, "70%"), _helpers("a drifted")], now=T0 + HOUR + TICK)
     assert len(alerts.sent) == 2
 
 
-def test_reminders_back_off(alerts):
+def test_reminders_back_off_for_needs_action(alerts):
     """6h, then 12h, then 24h, then every 24h: not a push every 6h forever."""
-    bad = [_unshipped("1h")]
     sent_at = []
     for t in range(0, 80 * HOUR, TICK):
         before = len(alerts.sent)
-        alerts.run(bad, now=T0 + t, policy=ONE_TICK)
+        alerts.run([_disk()], now=T0 + t)
         if len(alerts.sent) > before:
             sent_at.append(t // HOUR)
     assert sent_at == [0, 6, 18, 42, 66]
     assert "reminder" in alerts.sent[1][0]
 
 
-def test_a_partial_recovery_is_announced_quietly(alerts):
-    a = Check("disk", "Disk /", WARN, "85% used", volatile=True)
-    b = _unshipped("2h")
-    alerts.run([a, b], now=T0, policy=ONE_TICK)
-    ok_disk = Check("disk", "Disk /", OK, "70% used", volatile=True)
-    notice = alerts.run([ok_disk, b], now=T0 + TICK, policy=ONE_TICK)
-    title, body, prio = alerts.sent[-1]
-    assert len(alerts.sent) == 2
-    assert title == "web1 server: 1 resolved, 1 still open" and prio == "low"
-    assert "Disk /" in body
-    assert notice.kind == "resolved"
-    assert {c["key"] for c in notice.checks} == {"disk", "main_vs_production"}
+def test_all_clear_is_announced(alerts):
+    alerts.run([_disk()], now=T0)
+    alerts.run([_disk(OK, "50%")], now=T0 + TICK)
+    assert alerts.sent[-1][0] == "web1 server recovered" and alerts.state()["sig"] == "OK"
 
 
-def test_a_new_problem_with_a_resolved_one_is_a_normal_alert(alerts):
-    a = Check("disk", "Disk /", WARN, "85% used", volatile=True)
-    c = Check("tls", "TLS cert", WARN, "expires soon", cause="expiring")
-    alerts.run([a], now=T0, policy=ONE_TICK)
-    ok_disk = Check("disk", "Disk /", OK, "70%", volatile=True)
-    alerts.run([ok_disk, c], now=T0 + TICK, policy=ONE_TICK)
-    title, body, _ = alerts.sent[-1]
-    assert title == "web1 server: 1 issue(s)" and "(resolved: Disk /)" in body
+def test_critical_repeats_every_run_until_resolved(alerts):
+    for i in range(4):
+        alerts.run([_svc(), _disk()], now=T0 + i * TICK)
+    assert len(alerts.sent) == 4
+    assert all(p == "urgent" for _, _, p in alerts.sent) and "caddy" in alerts.sent[0][0]
+    alerts.run([_svc(OK), _disk()], now=T0 + 4 * TICK)
+    assert alerts.sent[-1][0] == "web1 server: resolved caddy"
 
 
-def test_reminder_count_resets_on_a_new_alert(alerts):
-    alerts.run([_unshipped("1h")], now=T0, policy=ONE_TICK)
-    alerts.run([_unshipped("7h")], now=T0 + 6 * HOUR, policy=ONE_TICK)  # reminder 1
-    assert alerts.state()["reminders"] == 1
-    more = [_unshipped("7h"), Check("x", "X", WARN, "broken")]
-    alerts.run(more, now=T0 + 6 * HOUR + TICK, policy=ONE_TICK)
-    assert alerts.state()["reminders"] == 0
-
-
-# --------------------------------------------------------------------------- #
-# A failed push is not a delivered alert
-# --------------------------------------------------------------------------- #
-
-
-def test_failed_push_is_not_recorded_as_delivered(alerts):
-    alerts.result["ok"] = False
-    alerts.run(_bad(), now=T0)
-    assert len(alerts.sent) == 1 and "sig" not in alerts.state()
-    alerts.result["ok"] = True
-    alerts.run(_bad(), now=T0 + 31 * 60)  # a later tick retries instead of 6h silence
-    assert len(alerts.sent) == 2 and alerts.state()["sig"] != "OK"
-
-
-def test_delivered_alert_is_debounced(alerts):
-    alerts.run(_bad(), now=T0)
-    alerts.run(_bad(), now=T0 + 1)
+def test_ack_stops_the_repeat_until_it_clears(alerts):
+    alerts.run([_svc()], now=T0)
+    assert ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + 60)["keys"] == [
+        "all"
+    ]
+    for i in range(1, 5):
+        alerts.run([_svc()], now=T0 + i * TICK)
     assert len(alerts.sent) == 1
-
-
-def test_a_changing_value_does_not_repush_but_a_status_change_does(alerts):
-    alerts.run(_bad("91% used", CRIT), now=T0)
-    alerts.run(_bad("92% used", CRIT), now=T0 + 1)  # the disk grew: same problem
-    assert len(alerts.sent) == 1
-    alerts.run(_bad("85% used", WARN), now=T0 + 2)  # different status: a new message
-    assert len(alerts.sent) == 2
-
-
-def test_non_volatile_checks_still_repush_when_their_text_changes(alerts):
-    """Only measurements are exempt: "1/5 broken" -> "5/5 broken" is news."""
-    mk = lambda v: [Check("connector_discovery", "Connectors", CRIT, v)]
-    alerts.run(mk("1/5 broken"), now=T0)
-    alerts.run(mk("1/5 broken"), now=T0 + 1)
-    assert len(alerts.sent) == 1
-    alerts.run(mk("5/5 broken"), now=T0 + 2)
-    assert len(alerts.sent) == 2
-
-
-def test_renotify_after_the_window(alerts):
-    alerts.run(_bad(), now=T0)
-    alerts.run(_bad(), now=T0 + 7 * 3600)
-    assert len(alerts.sent) == 2
-
-
-def test_recovery_push_is_retried_until_delivered(alerts):
-    alerts.run(_bad(), now=T0, policy=ONE_TICK)
-    alerts.result["ok"] = False
-    alerts.run(_OK_DISK, now=T0 + TICK, policy=ONE_TICK)
+    alerts.run([_svc(OK)], now=T0 + 5 * TICK)
     assert alerts.sent[-1][0] == "web1 server recovered"
-    assert alerts.state()["sig"] != "OK"  # still owed
-    alerts.result["ok"] = True
-    alerts.run(_OK_DISK, now=T0 + TICK + 31 * 60, policy=ONE_TICK)
-    assert len(alerts.sent) == 3 and alerts.state()["sig"] == "OK"
-    alerts.run(_OK_DISK, now=T0 + TICK + 41 * 60, policy=ONE_TICK)
-    assert len(alerts.sent) == 3
+
+
+def test_a_needs_action_issue_turning_critical_is_news_at_once(alerts):
+    alerts.run([_disk(WARN)], now=T0)
+    alerts.run([_disk(CRIT, "95% used")], now=T0 + TICK)
+    assert len(alerts.sent) == 2 and alerts.sent[-1][2] == "urgent"
+
+
+def test_the_upgrade_from_the_old_state_does_not_push(alerts):
+    """The live state at the time of the fix: old-format values, info keys among them."""
+    alerts.state_store[SOURCE] = {
+        "alerted": {
+            "claude": "claude:warn",
+            "connector_discovery": "Connector OAuth discovery: 1/7 broken",
+            "disk": "disk:warn",
+            "root_helpers": "Root helpers vs main: x drifted",
+        },
+        "ok_streak": {},
+        "reminders": 0,
+        "sig": "1127aa661a62a49e",
+        "ts": T0,
+    }
+    checks = [
+        _connectors("3/7 broken"),
+        _disk(),
+        _helpers("x drifted"),
+        Check("claude", "Dev (claude) procs", WARN, "2 GB", volatile=True),
+    ]
+    alerts.run(checks, now=T0 + TICK)
+    assert alerts.sent == []
+    assert alerts.state()["alerted"] == {
+        "connector_discovery": NEEDS_ACTION,
+        "disk": NEEDS_ACTION,
+        "root_helpers": NEEDS_ACTION,
+    }
 
 
 # --------------------------------------------------------------------------- #
-# Hysteresis and retry backoff
+# Levels and acknowledgements, beyond the port
 # --------------------------------------------------------------------------- #
+
+
+def test_the_default_levels_and_a_check_s_own_level():
+    assert default_level(_svc()) == CRITICAL and default_level(_disk()) == NEEDS_ACTION
+    assert default_level(_svc(OK)) == INFO
+    assert default_level(Check("k", "K", CRIT, "x", level=INFO)) == INFO
+    with pytest.raises(ValueError, match="level must be one of"):
+        Check("k", "K", WARN, "x", level="loud")
+
+
+def test_a_not_critical_crit_is_pushed_at_once_but_not_repeated(alerts):
+    app = Check("degraded:quotes", "App quotes", CRIT, "did not load")
+    alerts.run([_disk()], now=T0)
+    alerts.run([_disk(), app], now=T0 + TICK)  # crit status: no group wait
+    alerts.run([_disk(), app], now=T0 + 2 * TICK)
+    assert len(alerts.sent) == 2 and alerts.sent[-1][2] == "high"
+
+
+def test_an_ack_covers_only_what_was_critical_when_it_was_made(alerts):
+    alerts.run([_svc()], now=T0)
+    ack(SOURCE, "svc:caddy", by="ops", store=alerts.settings, now=T0 + 60)
+    alerts.run([_svc()], now=T0 + TICK)
+    assert len(alerts.sent) == 1
+    alerts.run([_svc(OK)], now=T0 + 2 * TICK)  # clears: recovered
+    alerts.run([_svc()], now=T0 + 3 * TICK)  # critical again: the old ack is spent
+    alerts.run([_svc()], now=T0 + 4 * TICK)
+    assert [t for t, _, _ in alerts.sent][-2:] == [
+        "web1 server CRITICAL: caddy",
+        "web1 server CRITICAL: caddy",
+    ]
+
+
+def test_an_acked_critical_falls_back_to_reminders(alerts):
+    alerts.run([_svc()], now=T0)
+    ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + 60)
+    for t in range(TICK, 7 * HOUR, TICK):
+        alerts.run([_svc()], now=T0 + t)
+    assert [t for t, _, _ in alerts.sent] == [
+        "web1 server CRITICAL: caddy",
+        "web1 server: still 1 issue(s) (reminder 1)",
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# Hysteresis, retries, recovery
+# --------------------------------------------------------------------------- #
+
+
+def test_a_growing_age_in_the_value_is_not_news(alerts):
+    for i, age in enumerate(["10h59m", "11h09m", "11h19m", "11h29m"]):
+        alerts.run([_helpers(f"unshipped for {age}")], now=T0 + i * TICK)
+    assert len(alerts.sent) == 1
 
 
 def test_a_disk_flapping_at_its_warn_line_pushes_once(alerts):
     """WARN, OK, WARN, OK... must not re-alert and send "recovered" on every flip."""
+    alerts.policy["p"] = Policy()
     for i in range(12):
-        checks = _bad("80% used", WARN) if i % 2 == 0 else _OK_DISK
-        alerts.run(checks, now=T0 + i * TICK)
+        alerts.run([_disk(WARN if i % 2 == 0 else OK)], now=T0 + i * TICK)
     assert [t for t, _, _ in alerts.sent] == ["web1 server: 1 issue(s)"]
 
 
 def test_recovered_is_sent_only_after_recover_ticks_of_ok(alerts):
-    alerts.run(_bad("80% used", WARN), now=T0)
-    alerts.run(_OK_DISK, now=T0 + TICK)
-    alerts.run(_OK_DISK, now=T0 + 2 * TICK)
+    alerts.policy["p"] = Policy()
+    alerts.run([_disk()], now=T0)
+    alerts.run([_disk(OK)], now=T0 + TICK)
+    alerts.run([_disk(OK)], now=T0 + 2 * TICK)
     assert len(alerts.sent) == 1  # still held: OK for 2 ticks of the default 3
-    notice = alerts.run(_OK_DISK, now=T0 + 3 * TICK)
+    notice = alerts.run([_disk(OK)], now=T0 + 3 * TICK)
     assert alerts.sent[-1][0] == "web1 server recovered" and alerts.state()["sig"] == "OK"
     assert notice.kind == "recovered" and [c["key"] for c in notice.checks] == ["disk"]
-    alerts.run(_OK_DISK, now=T0 + 4 * TICK)
+    alerts.run([_disk(OK)], now=T0 + 4 * TICK)
     assert len(alerts.sent) == 2
 
 
+def test_a_held_check_ahead_of_a_persisting_one_does_not_repush(alerts):
+    alerts.policy["p"] = Policy()
+    procs = _helpers("a drifted")
+    for i in range(10):  # the flapping disk runs BEFORE the check that stays bad
+        alerts.run([_disk(WARN if i % 2 == 0 else OK), procs], now=T0 + i * TICK)
+    assert len(alerts.sent) == 1
+
+
 def test_a_new_problem_while_one_is_held_is_pushed_and_names_the_held_one(alerts):
-    alerts.run(_bad("80% used", WARN), now=T0)
+    alerts.policy["p"] = Policy()
+    alerts.run([_disk()], now=T0)
     swap = Check("swap", "Swap", WARN, "95% used")
-    alerts.run(_OK_DISK + [swap], now=T0 + TICK)
+    alerts.run([_disk(OK), swap], now=T0 + HOUR)
     title, body, _ = alerts.sent[-1]
     assert len(alerts.sent) == 2 and "Swap" in body and "recovering: Disk /" in body
 
 
+def test_failed_push_is_not_recorded_as_delivered(alerts):
+    alerts.result["ok"] = False
+    alerts.run([_disk()], now=T0)
+    assert len(alerts.sent) == 1 and alerts.state()["alerted"] == {}
+    alerts.result["ok"] = True
+    alerts.run([_disk()], now=T0 + 31 * 60)  # a later tick retries instead of 6h silence
+    assert len(alerts.sent) == 2 and alerts.state()["alerted"] == {"disk": NEEDS_ACTION}
+
+
 def test_a_failed_push_is_retried_at_most_every_retry_minutes(alerts):
-    """No topic / ntfy down: one attempt per 30 min, not one per 10-minute tick."""
+    """ntfy down: one attempt per 30 min, not one per 10-minute tick, even for a critical."""
     alerts.result["ok"] = False
     for i in range(6):  # one hour of ticks
-        alerts.run(_bad(), now=T0 + i * TICK)
+        alerts.run([_svc()], now=T0 + i * TICK)
     assert len(alerts.sent) == 2  # T0 and T0+30min
-    assert "sig" not in alerts.state()
 
 
-def test_a_different_alert_is_tried_at_once_despite_the_backoff(alerts):
+def test_a_different_message_is_tried_at_once_despite_the_backoff(alerts):
     alerts.result["ok"] = False
-    alerts.run(_bad("91% used", CRIT), now=T0)
-    alerts.run(_bad("85% used", WARN), now=T0 + TICK)
+    alerts.run([_disk()], now=T0)
+    alerts.run([_disk(CRIT, "95% used")], now=T0 + TICK)
     assert len(alerts.sent) == 2
 
 
-def test_a_check_that_recovers_while_its_repush_fails_is_not_held_again(alerts):
-    two = Policy(recover_ticks=2)
-    swap = Check("swap", "Swap", WARN, "95% used")
-    alerts.run(_bad("80% used", WARN) + [swap], now=T0, policy=two)
+def test_recovery_push_is_retried_until_delivered(alerts):
+    alerts.run([_disk()], now=T0)
     alerts.result["ok"] = False
-    for i in range(1, 4):  # disk OK long enough to drop; the push about it keeps failing
-        alerts.run(_OK_DISK + [swap], now=T0 + i * TICK, policy=two)
-    st = alerts.state()
-    assert st["ok_streak"]["disk"] == 3 and st["attempt"]["sig"] != st["sig"]
+    alerts.run([_disk(OK)], now=T0 + TICK)
+    assert alerts.sent[-1][0] == "web1 server recovered"
+    assert alerts.state()["sig"] != "OK"  # still owed
+    alerts.result["ok"] = True
+    alerts.run([_disk(OK)], now=T0 + TICK + 31 * 60)
+    assert len(alerts.sent) == 3 and alerts.state()["sig"] == "OK"
+    alerts.run([_disk(OK)], now=T0 + TICK + 41 * 60)
+    assert len(alerts.sent) == 3
 
 
-def test_a_held_check_ahead_of_a_persisting_one_does_not_repush(alerts):
-    """The signature is the SET of problems: run order must not move it."""
-    procs = Check("claude", "Dev (claude) procs", WARN, "1574 MB", volatile=True)
-    for i in range(10):  # the flapping disk runs BEFORE the check that stays bad
-        disk = _bad("81% used", WARN) if i % 2 == 0 else _OK_DISK
-        alerts.run(disk + [procs], now=T0 + i * TICK)
-    assert len(alerts.sent) == 1
+def test_reminders_show_the_current_values(alerts):
+    alerts.run([_connectors("1/7 broken")], now=T0)
+    alerts.run([_connectors("4/7 broken")], now=T0 + 6 * HOUR)
+    title, body, _ = alerts.sent[-1]
+    assert "reminder 1" in title and "4/7 broken" in body
 
 
 # --------------------------------------------------------------------------- #
@@ -269,28 +393,17 @@ def test_a_held_check_ahead_of_a_persisting_one_does_not_repush(alerts):
 # --------------------------------------------------------------------------- #
 
 
-def test_the_legacy_one_line_state_is_read(alerts):
-    sig = hashlib.sha256(b"disk:crit").hexdigest()[:16]
-    alerts.state_store[SOURCE] = f"{sig} {T0}"
-    alerts.run(_bad(), now=T0 + TICK)  # same alert as before the upgrade: no re-push
-    assert alerts.sent == [] and alerts.state()["sig"] == sig
-
-
-def test_the_legacy_state_is_adopted_with_hysteresis(alerts):
-    """Upgrading mid-alert: no re-push, and the delivered checks are held on recovery."""
-    procs = Check("claude", "Dev (claude) procs", WARN, "1574 MB", volatile=True)
-    checks = _bad("81% used", WARN) + [procs]
-    legacy = hashlib.sha256(b"disk:warn\nclaude:warn").hexdigest()[:16]  # old, unsorted
-    alerts.state_store[SOURCE] = f"{legacy} {T0}"
-    alerts.run(checks, now=T0 + TICK)
-    assert alerts.sent == [] and set(alerts.state()["alerted"]) == {"disk", "claude"}
-    alerts.run(_OK_DISK + [procs], now=T0 + 2 * TICK)  # disk is held, not news
-    assert alerts.sent == []
+def test_the_legacy_one_line_state_adopts_what_fails_without_a_push(alerts):
+    alerts.state_store[SOURCE] = f"0123456789abcdef {T0}"
+    alerts.run([_disk()], now=T0 + TICK)
+    assert alerts.sent == [] and alerts.state()["alerted"] == {"disk": NEEDS_ACTION}
+    alerts.run([_disk(), _svc()], now=T0 + 2 * TICK)  # a critical is never adopted
+    assert alerts.sent[-1][2] == "urgent"
 
 
 def test_a_hand_edited_state_with_a_bad_ts_does_not_crash(alerts):
     alerts.state_store[SOURCE] = {"sig": "x", "ts": "soon", "reminders": "many"}
-    alerts.run(_bad(), now=T0)
+    alerts.run([_disk()], now=T0)
     assert len(alerts.sent) == 1
 
 
@@ -302,31 +415,30 @@ def test_a_hand_edited_state_with_a_bad_ts_does_not_crash(alerts):
 def test_evaluate_does_not_mutate_its_input_state():
     state = {"sig": "x", "ts": T0, "alerted": {"disk": "disk:crit"}, "ok_streak": {}}
     snapshot = {k: (dict(v) if isinstance(v, dict) else v) for k, v in state.items()}
-    evaluate(_OK_DISK, state, now=T0 + TICK, source=SOURCE)
+    evaluate([_disk(OK)], state, now=T0 + TICK, source=SOURCE)
     assert state == snapshot
 
 
 def test_on_failed_records_the_attempt_and_on_sent_the_delivery():
-    d = evaluate(_bad(), None, now=T0, source=SOURCE, label=LABEL)
-    assert d.notice.title == "web1 server: 1 issue(s)" and d.notice.priority == "high"
-    assert d.on_sent["sig"] == d.on_failed["attempt"]["sig"]
-    assert "attempt" not in d.on_sent and "sig" not in d.on_failed
+    d = evaluate([_svc()], None, now=T0, source=SOURCE, label=LABEL)
+    assert d.notice.title == "web1 server CRITICAL: caddy" and d.notice.priority == "urgent"
+    assert "attempt" in d.on_failed and "attempt" not in d.on_sent
+    assert (
+        d.on_sent["alerted"] == {"svc:caddy": CRITICAL} and d.on_failed["alerted"] == {}
+    )
 
 
 def test_checks_may_be_dicts_and_policy_settings_data():
     d = evaluate(
-        [
-            {
-                "key": "disk",
-                "label": "Disk /",
-                "status": "warn",
-                "value": "85%",
-                "volatile": True,
-            }
-        ],
+        [{"key": "disk", "label": "Disk /", "status": "warn", "value": "85%"}],
         None,
         now=T0,
         source="mac",
         policy={"sources": {"mac": {"recover_ticks": 1}}},
     )
     assert d.notice.title == "mac: 1 issue(s)" and d.notice.ts.endswith("Z")
+
+
+def test_a_level_callable_must_return_a_level():
+    with pytest.raises(ValueError, match="must be one of"):
+        evaluate([_disk()], None, now=T0, level=lambda c: "loud")

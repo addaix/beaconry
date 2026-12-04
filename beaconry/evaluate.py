@@ -6,25 +6,37 @@ in each outcome: ``on_sent`` if the notice was delivered (or none was due), ``on
 if its delivery failed. The caller (normally :func:`beaconry.monitor.tick`) delivers and
 picks one.
 
-The rules:
+The rules (one standing policy, by level: see :data:`~beaconry.model.LEVELS`):
 
-- **Alert on change.** A failing check is identified by :func:`alert_part` (its
-  ``cause``, or its status for a volatile measurement, or its rendered value with
-  elapsed times masked). The *signature* of a run is a hash of the sorted parts, so it
-  names the set of problems, not their order. An unchanged signature is not news.
-- **Reminders with backoff.** An unchanged alert is re-sent as a reminder after
-  ``renotify_hours``, then after twice that, and so on, capped at ``renotify_max_hours``.
-- **Resolved.** When some alerted checks clear and nothing new broke, a quiet
-  "N resolved, M still open" notice; when all clear, "<label> recovered".
-- **Hysteresis.** An alerted check that is ok again is *held* until it has stayed ok for
-  ``recover_ticks`` runs; a held check keeps its place in the signature, so a check
-  flapping around its threshold neither re-alerts nor sends "recovered" each time.
-- **Retry backoff.** A notice whose delivery failed is retried at most every
-  ``retry_minutes`` while its signature stays the same; a different signature is tried
-  at once, so a new problem is never held back by an old one's backoff.
-- **Legacy state.** A one-line ``"<sig> <ts>"`` state (whose signature was the unsorted
-  join) describing the same alert is adopted, so upgrading neither re-sends nor forgoes
-  hysteresis.
+- **Levels.** Every failing check has a level: ``info``, ``needs-action`` or
+  ``critical``. By default crit is critical and warn is needs-action; a check's own
+  ``level`` field, or a ``level=`` callable, says otherwise. Info is never pushed.
+- **News is a new check or an escalation.** A check not in the alert already told,
+  or one that became critical, is news. A moving value, count or cause inside a check,
+  or a de-escalation, updates the record silently.
+- **Grouping.** News is pushed once the last push (of any kind) is ``group_minutes``
+  old; news with a crit status goes out at once.
+- **Critical repeats** on every run until it clears or is acknowledged
+  (:func:`beaconry.settings.ack`); acknowledged, it falls back to reminders.
+- **Resolved.** A told check that clears (after hysteresis) is announced in a quiet
+  "resolved" notice, grouped like news unless it was critical; when nothing is left,
+  "<label> recovered".
+- **Hysteresis and flap guard.** A check counts as cleared only after
+  ``recover_ticks`` good runs; one that cleared within ``renotify_hours`` and comes
+  back below critical rejoins the alert silently.
+- **Reminders with backoff.** An open alert is re-sent after ``renotify_hours``, then
+  twice that, capped at ``renotify_max_hours``, with the current values.
+- **Retry backoff.** A failed push of the same message is retried at most every
+  ``retry_minutes``; a different message is tried at once.
+- **Silences.** A check covered by an active silence is treated like info, and leaves
+  the record of what was told without a "resolved", so adding a silence sends nothing
+  and its end while the check still fails is news. Notices list it under ``silenced``.
+- **Older states.** A record of what was told in an older format (``"Label: value"``,
+  ``"key:status"``) is read as levels without a push, and a one-line ``"<sig> <ts>"``
+  state adopts the non-critical checks failing now as already told.
+
+:func:`alert_part` (the dedupe identity of earlier versions) is kept for callers that
+use it.
 """
 
 from __future__ import annotations
@@ -32,11 +44,24 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
-from beaconry.model import CRIT, OK, Check, Notice, resolve_policy
+from beaconry.model import (
+    CRIT,
+    CRITICAL,
+    INFO,
+    LEVELS,
+    NEEDS_ACTION,
+    OK,
+    WARN,
+    Check,
+    Notice,
+    default_level,
+    resolve_policy,
+)
+from beaconry.settings import ack_epoch, silenced_by
 
 #: An elapsed time or countdown inside a rendered value ("10h59m", "3 min ago",
 #: "12 days left"). Such a value changes every run while the problem stays the same, so
@@ -156,6 +181,9 @@ def evaluate(
     policy=None,
     source: str = "",
     label: str | None = None,
+    silences: Iterable = (),
+    acks: Iterable = (),
+    level: Callable | None = None,
 ) -> Decision:
     """Decide what to notify about ``checks``, given the last ``state``, at time ``now``.
 
@@ -163,15 +191,22 @@ def evaluate(
     what the previous decision said to persist (or ``None``, or a legacy one-line
     state); ``policy`` a :class:`~beaconry.model.Policy` or settings data (see
     :func:`~beaconry.model.resolve_policy`); ``label`` names the source in titles
-    (default: ``source``).
+    (default: ``source``). ``silences`` and ``acks`` are the source's silence and
+    acknowledgement records (:func:`beaconry.settings.silence`,
+    :func:`beaconry.settings.ack`). ``level`` maps a failing check to ``info``,
+    ``needs-action`` or ``critical`` (default: :func:`~beaconry.model.default_level`).
 
-    >>> d = evaluate([Check("disk", "Disk /", "crit", "95% used")], None, now=0, source="box")
+    >>> T = 1_800_000_000
+    >>> d = evaluate([Check("disk", "Disk /", "warn", "85% used")], None, now=T, source="box")
     >>> d.notice.title, d.notice.kind, d.on_sent["alerted"]
-    ('box: 1 issue(s)', 'alert', {'disk': 'Disk /: 95% used'})
-    >>> evaluate([Check("disk", "Disk /", "crit", "95% used")], d.on_sent, now=60).notice is None
-    True
+    ('box: 1 issue(s)', 'alert', {'disk': 'needs-action'})
+    >>> evaluate([Check("disk", "Disk /", "warn", "86% used")], d.on_sent, now=T + 600).notice
+    >>> d = evaluate([Check("svc", "caddy", "crit", "inactive")], None, now=T, source="box")
+    >>> d.notice.title, d.notice.priority
+    ('box CRITICAL: caddy', 'urgent')
     """
     policy = resolve_policy(policy, source)
+    level = level or default_level
     label = label or source or "beaconry"
     checks = [Check.from_mapping(c) for c in checks]
     state = parse_state(state)
@@ -180,41 +215,128 @@ def evaluate(
     renotify_max = max(renotify, policy.renotify_max_hours * 3600)
     recover_ticks = max(1, int(policy.recover_ticks))
     retry_wait = policy.retry_minutes * 60
+    group_gap = policy.group_minutes * 60
 
-    prev_sig = str(state.get("sig", ""))
-    prev_ts = _int(state.get("ts"))
+    last_push = _int(state.get("ts"))
+    remind_ts = _int(state.get("remind_ts")) or last_push
     reminders = max(0, _int(state.get("reminders")))
-    alerted = state.get("alerted") if isinstance(state.get("alerted"), dict) else {}
-    streaks = state.get("ok_streak") if isinstance(state.get("ok_streak"), dict) else {}
+    by_key = {c.key: c for c in checks}
+    silences = [s for s in silences if isinstance(s, Mapping)]
+    silenced = {
+        c.key: sid
+        for c in checks
+        if c.status != OK and (sid := silenced_by(c.key, silences, now)) is not None
+    }
+    levels = {
+        c.key: _level(level, c)
+        for c in checks
+        if c.status != OK and c.key not in silenced
+    }
+    actionable = {k: v for k, v in levels.items() if v != INFO}
+    alerted = _migrate_alerted(_dict(state.get("alerted")), levels, by_key, level)
+    told_critical = [k for k, v in alerted.items() if v == CRITICAL]
+    last_run = _int(state.get("checked")) or last_push
+    if state.get("legacy") and not alerted:
+        # The one-line state kept no per-check record: adopt what fails now as already
+        # told, so the upgrade does not re-push it (a critical one still repeats).
+        alerted = {k: v for k, v in actionable.items() if v != CRITICAL}
+    # A silenced check leaves the record of what was told, with no "resolved": adding a
+    # silence sends nothing, and if it still fails when the silence ends, it is news.
+    alerted = {k: v for k, v in alerted.items() if k not in silenced}
+    streaks = _dict(state.get("ok_streak"))
+    resolved_at = _dict(state.get("resolved_at"))
+    pending = [x for x in state.get("pending_resolved") or [] if isinstance(x, dict)]
 
-    bad = [c for c in checks if c.status != OK]
-    parts = {c.key: alert_part(c) for c in bad}
-    ok_keys = {c.key for c in checks if c.status == OK}
-    labels = {c.key: c.label for c in checks}
-    # Held: alerted, ok now, and not yet ok for long enough. A check that is bad again
-    # loses its streak; one that vanished from the run entirely is not held. Streaks are
-    # kept for every alerted check (not only held ones) until a delivered notice drops
-    # it, so a recovered check cannot fall back into "held" while that notice is retried.
-    streaks = {k: _int(streaks.get(k)) + 1 for k in alerted if k in ok_keys}
-    held = {k: alerted[k] for k, n in sorted(streaks.items()) if n < recover_ticks}
-    sig_parts = list(parts.values()) + [held[k] for k in held if k not in parts]
-    sig = signature(sig_parts) if sig_parts else "OK"
-    if "legacy" in state and parts:
-        # The one-line state's signature was the unsorted join and it kept no per-check
-        # record: if it describes this same alert, adopt it.
-        if prev_sig == _hash(parts.values()):
-            prev_sig, alerted = sig, dict(parts)
-            state.update(sig=sig, alerted=alerted)
-    state.pop("legacy", None)
-    state["ok_streak"] = streaks
+    def name(k):
+        return by_key[k].label if k in by_key else k
 
-    def unchanged() -> Decision:
-        return Decision(None, dict(state), dict(state))
+    # Hysteresis: an alerted check that is no longer actionable counts good runs. One
+    # that vanished from the run entirely is not held: nothing will report it good again.
+    streaks = {
+        k: _int(streaks.get(k)) + 1
+        for k in alerted
+        if k not in actionable and k in by_key
+    }
+    held = {k for k, n in streaks.items() if n < recover_ticks}
+    for k in [k for k in alerted if k not in actionable and k not in held]:
+        pending.append({"key": k, "label": name(k), "level": alerted.pop(k)})
+        resolved_at[k] = now
+        streaks.pop(k, None)
+    resolved_at = {k: t for k, t in resolved_at.items() if now - _int(t) < renotify}
 
-    def due(kind, title, body, priority, tags, delivered, *, about=()) -> Decision:
-        attempt = state.get("attempt") if isinstance(state.get("attempt"), dict) else {}
+    # Acknowledged: an ack made since the last run covers the checks the record then
+    # held as critical; it lasts while they stay critical.
+    acked = _dict(state.get("acked"))
+    for a in acks:
+        t = ack_epoch(a)
+        if t > last_run:
+            keys = a.get("keys") or ()
+            acked.update({k: int(t) for k in told_critical if "all" in keys or k in keys})
+    acked = {k: t for k, t in acked.items() if actionable.get(k) == CRITICAL}
+
+    # News: a check not told about, or one that became critical. One that resolved
+    # recently and is back below critical rejoins silently (a flap).
+    new, rejoined = [], []
+    for k, lvl in actionable.items():
+        if k in alerted:
+            if lvl == CRITICAL and alerted[k] != CRITICAL:
+                new.append(k)
+            else:
+                alerted[k] = lvl  # de-escalation or a moving value: no news
+        elif k in resolved_at and lvl != CRITICAL:
+            rejoined.append(k)
+        else:
+            new.append(k)
+    for k in rejoined:
+        alerted[k] = actionable[k]
+        pending = [p for p in pending if p.get("key") != k]
+    loud = [k for k, lvl in actionable.items() if lvl == CRITICAL and k not in acked]
+
+    def body_lines(*, resolved_line: bool = True) -> str:
+        order = sorted(actionable, key=lambda k: (actionable[k] != CRITICAL, name(k)))
+        lines = [
+            ("‼ " if actionable[k] == CRITICAL else "• ")
+            + f"{name(k)}: {by_key[k].value}"
+            for k in order
+        ]
+        if held:
+            lines.append("(recovering: " + ", ".join(name(k) for k in sorted(held)) + ")")
+        if pending and resolved_line:
+            lines.append("(resolved: " + ", ".join(p["label"] for p in pending) + ")")
+        if loud:
+            lines.append("Critical repeats on every run until fixed or acknowledged.")
+        return "\n".join(lines)
+
+    def persisted(alerted, pending, *, pushed=False, reminder=False) -> dict:
+        pending = [] if pushed else list(pending)  # a push tells what was resolved
+        out = dict(state)
+        out.pop("legacy", None)
+        if alerted or held or pending or "sig" in state:
+            out["sig"] = (
+                "OK"
+                if not alerted and not held and not pending
+                else signature(f"{k}:{v}" for k, v in alerted.items())
+            )
+        out.update(
+            ts=now if pushed else last_push,
+            remind_ts=now if pushed else remind_ts,
+            reminders=(reminders + 1 if reminder else 0) if pushed else reminders,
+            alerted=dict(alerted),
+            ok_streak=streaks,
+            resolved_at=resolved_at,
+            acked=acked,
+            checked=now,
+            pending_resolved=pending,
+        )
+        return out
+
+    quiet = persisted(alerted, pending)
+
+    def push(kind, title, body, priority, tags, *, told, about=(), reminder=False):
+        sig = _hash([title, str(sorted(actionable))])
+        attempt = _dict(state.get("attempt"))
         if attempt.get("sig") == sig and now - _int(attempt.get("ts")) < retry_wait:
-            return unchanged()  # backing off after a failed delivery of this same notice
+            return Decision(None, quiet, dict(quiet))  # backing off: same message failed
         notice = Notice(
             source=source,
             ts=iso_utc(now),
@@ -223,72 +345,124 @@ def evaluate(
             body=body,
             priority=priority,
             tags=tags,
-            checks=[c.to_dict() for c in checks if c.status != OK or c.key in about],
+            checks=[c.to_dict() for c in checks if c.key in actionable or c.key in about],
+            silenced=[
+                {**c.to_dict(), "silence": silenced[c.key]}
+                for c in checks
+                if c.key in silenced
+            ],
         )
-        sent = {**state, **delivered}
+        sent = persisted(told, pending, pushed=True, reminder=reminder)
         sent.pop("attempt", None)
         # Recorded as delivered only if delivery worked: a network blip must not
         # silence a real alert. Undelivered, a later run retries.
-        failed = {**state, "attempt": {"sig": sig, "ts": now}}
+        failed = {**quiet, "attempt": {"sig": sig, "ts": now}}
         return Decision(notice, sent, failed)
 
-    if bad:
-        body = "\n".join(f"• {c.label}: {c.value}" for c in bad)
-        if held:
-            body += "\n(recovering: " + ", ".join(labels.get(k, k) for k in held) + ")"
-        prio = "high" if any(c.status == CRIT for c in bad) else "default"
-        if sig != prev_sig:
-            # Resolved: delivered before, gone now (past hysteresis). New: not in the
-            # delivered alert in this form. Only-resolved is good news, sent quietly.
-            resolved = sorted(k for k in alerted if k not in parts and k not in held)
-            new = [k for k, p in parts.items() if alerted.get(k) != p]
-            gone = ", ".join(labels.get(k, k) for k in resolved)
-            delivered = dict(sig=sig, ts=now, alerted={**held, **parts}, reminders=0)
-            if resolved and not new and prev_sig and prev_sig != "OK":
-                title = f"{label}: {len(resolved)} resolved, {len(bad)} still open"
-                return due(
-                    "resolved",
-                    title,
-                    f"Resolved: {gone}\n{body}",
-                    "low",
-                    ("white_check_mark",),
-                    delivered,
-                    about=resolved,
-                )
-            if resolved:
-                body += f"\n(resolved: {gone})"
-            return due(
-                "alert",
-                f"{label}: {len(bad)} issue(s)",
-                body,
-                prio,
-                ("warning",),
-                delivered,
-                about=resolved,
-            )
-        if (now - prev_ts) >= min(renotify * 2**reminders, renotify_max):
-            title = f"{label}: still {len(bad)} issue(s) (reminder {reminders + 1})"
-            return due(
-                "reminder",
-                title,
-                body,
-                prio,
-                ("warning",),
-                dict(ts=now, reminders=reminders + 1),
-            )
-        return unchanged()
-    if held:
-        return unchanged()  # recovering: no "recovered" until the held checks stay ok
-    cleared = dict(sig="OK", ts=now, alerted={}, reminders=0)
-    if prev_sig and prev_sig != "OK":
-        return due(
+    with_new = {**alerted, **{k: actionable[k] for k in new}}
+    n = len(actionable)
+    resolved_keys = [p["key"] for p in pending]
+    if loud:
+        return push(
+            "alert",
+            f"{label} CRITICAL: {', '.join(name(k) for k in loud)}",
+            body_lines(),
+            "urgent",
+            ("rotating_light",),
+            told=with_new,
+            about=resolved_keys,
+        )
+    if new and (
+        now - last_push >= group_gap or any(by_key[k].status == CRIT for k in new)
+    ):
+        prio = "high" if any(by_key[k].status == CRIT for k in actionable) else "default"
+        return push(
+            "alert",
+            f"{label}: {n} issue(s)",
+            body_lines(),
+            prio,
+            ("warning",),
+            told=with_new,
+            about=resolved_keys,
+        )
+    if not actionable and not held and (pending or alerted):
+        resolved_line = (
+            "\n(resolved: " + ", ".join(p["label"] for p in pending) + ")"
+            if pending
+            else ""
+        )
+        return push(
             "recovered",
             f"{label} recovered",
-            "All monitored checks are passing again.",
+            "All monitored checks are passing again." + resolved_line,
             "low",
             ("white_check_mark",),
-            cleared,
-            about=set(alerted),
+            told={},
+            about=resolved_keys + list(alerted),
         )
-    state.update(cleared)
-    return unchanged()
+    if pending and (
+        now - last_push >= group_gap or any(p.get("level") == CRITICAL for p in pending)
+    ):
+        names = ", ".join(p["label"] for p in pending)
+        return push(
+            "resolved",
+            f"{label}: resolved {names}",
+            f"Resolved: {names}\n" + body_lines(resolved_line=False),
+            "low",
+            ("white_check_mark",),
+            told=with_new,
+            about=resolved_keys,
+        )
+    if (
+        alerted
+        and not new
+        and now - remind_ts >= min(renotify * 2**reminders, renotify_max)
+    ):
+        return push(
+            "reminder",
+            f"{label}: still {n} issue(s) (reminder {reminders + 1})",
+            body_lines(),
+            "default",
+            ("warning",),
+            told=with_new,
+            reminder=True,
+        )
+    return Decision(None, quiet, dict(quiet))
+
+
+def _level(level: Callable, c: Check) -> str:
+    lvl = level(c)
+    if lvl not in LEVELS:
+        raise ValueError(f"level({c.key!r}) must be one of {LEVELS}, not {lvl!r}")
+    return lvl
+
+
+def _dict(x) -> dict:
+    return dict(x) if isinstance(x, dict) else {}
+
+
+def _migrate_alerted(alerted: dict, levels: dict, by_key: dict, level: Callable) -> dict:
+    """The record of what was told as ``{key: level}``, from any format a state held.
+
+    Older states held the check's alert part (``"key:status"``, ``"key:status:cause"``
+    or ``"Label: value"``): such an entry takes the check's current level when it still
+    fails, else needs-action. A key whose check is info now is dropped, so the upgrade
+    neither pushes nor resolves.
+    """
+    out = {}
+    for k, v in sorted(alerted.items()):  # a stable order, as a sorted JSON file reads
+        if v in LEVELS:
+            out[k] = v
+        elif k in levels:
+            out[k] = levels[k]
+        elif k in by_key:  # passing now: would it be info if it failed?
+            old = (
+                str(v)[len(k) + 1 :].split(":", 1)[0]
+                if str(v).startswith(k + ":")
+                else ""
+            )
+            status = old if old in (WARN, CRIT) else WARN
+            out[k] = _level(level, replace(by_key[k], status=status))
+        else:
+            out[k] = NEEDS_ACTION
+    return {k: v for k, v in out.items() if v != INFO}

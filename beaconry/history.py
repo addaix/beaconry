@@ -51,6 +51,22 @@ def _parse_ts(ts: str) -> datetime:
     return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
+def parse_duration(text) -> float:
+    """Seconds in a duration like ``"90s"``, ``"30m"``, ``"4h"``, ``"2d"`` or ``"1w"``.
+
+    >>> parse_duration("4h"), parse_duration("1.5d")
+    (14400.0, 129600.0)
+    >>> parse_duration("soon")
+    Traceback (most recent call last):
+      ...
+    ValueError: a duration looks like '30m', '4h', '2d' or '1w', not 'soon'
+    """
+    m = _DURATION.match(str(text))
+    if not m:
+        raise ValueError(f"a duration looks like '30m', '4h', '2d' or '1w', not {text!r}")
+    return float(m.group(1)) * _SECONDS[m.group(2).lower()]
+
+
 def parse_since(since, *, now: float | None = None) -> str:
     """An ISO-UTC lower bound from a duration (``"2d"``, ``"6h"``), an ISO time, or a datetime.
 
@@ -64,10 +80,9 @@ def parse_since(since, *, now: float | None = None) -> str:
     if isinstance(since, datetime):
         dt = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    m = _DURATION.match(str(since))
-    if m:
+    if _DURATION.match(str(since)):
         now = time.time() if now is None else now
-        start = now - float(m.group(1)) * _SECONDS[m.group(2).lower()]
+        start = now - parse_duration(since)
         return datetime.fromtimestamp(start, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         return parse_since(datetime.fromisoformat(str(since).replace("Z", "+00:00")))
