@@ -1,0 +1,189 @@
+[build-system]
+requires = [
+    "hatchling>=1.27",  # PEP 639: license = "<SPDX>" with license-files
+]
+build-backend = "hatchling.build"
+
+[project]
+name = "beaconry"
+version = "0.0.0"
+description = "Monitoring notifications that remember what they said and why: alert evaluation, a scrubbed history with evidence, delivery channels, and agent-readable surfaces."
+readme = "README.md"
+requires-python = ">=3.10"
+keywords = ["monitoring", "alerting", "notifications", "ntfy", "agents", "observability"]
+authors = [
+    { name = "Thor Whalen" },
+]
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Monitoring",
+]
+# `dol` holds the history and the alert state (JSON files by default); `cw` builds the CLI
+# from the functions in `beaconry.tools` (imported only by `__main__`).
+dependencies = [
+    "cw>=0.1.1,<0.2",
+    "dol",
+]
+
+[project.urls]
+Homepage = "https://github.com/addaix/beaconry"
+Repository = "https://github.com/addaix/beaconry"
+Documentation = "https://addaix.github.io/beaconry"
+Issues = "https://github.com/addaix/beaconry/issues"
+
+[project.scripts]
+beaconry = "beaconry.__main__:main"
+
+[project.optional-dependencies]
+# Delivery through correspond (ntfy, and some 150 services through Apprise).
+correspond = [
+    "correspond",
+]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.1.0",
+]
+docs = [
+    "sphinx>=6.0",
+    "sphinx-rtd-theme>=1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["beaconry"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["beaconry", "tests", ".github", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 90
+target-version = "py310"
+exclude = [
+    "**/*.ipynb",
+    ".git",
+    ".venv",
+    "build",
+    "dist",
+    "tests",
+    "examples",
+    "scrap",
+]
+
+[tool.ruff.lint]
+select = [
+    "D100",
+]
+ignore = [
+    "D203",
+    "E501",
+    "B905",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/*" = [
+    "D",
+]
+"**/examples/*" = [
+    "D",
+]
+"**/scrap/*" = [
+    "D",
+]
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+testpaths = [
+    "tests",
+    "beaconry",
+]
+addopts = "--doctest-modules"
+doctest_optionflags = [
+    "NORMALIZE_WHITESPACE",
+    "ELLIPSIS",
+]
+
+[tool.wads.ci]
+project_name = "beaconry"
+
+[tool.wads.ci.commands]
+pre_test = []
+test = []
+post_test = []
+lint = []
+format = []
+
+[tool.wads.ci.env]
+required_envvars = []
+test_envvars = []
+extra_envvars = []
+
+[tool.wads.ci.env.defaults]
+
+[tool.wads.ci.quality.ruff]
+enabled = true
+
+[tool.wads.ci.quality.black]
+enabled = false
+
+[tool.wads.ci.quality.mypy]
+enabled = false
+
+[tool.wads.ci.testing]
+enabled = true
+python_versions = [
+    "3.10",
+    "3.12",
+]
+pytest_args = [
+    "-v",
+    "--tb=short",
+]
+coverage_enabled = true
+coverage_threshold = 0
+coverage_report_format = [
+    "term",
+    "xml",
+]
+exclude_paths = [
+    "examples",
+    "scrap",
+]
+# journalctl and ssh evidence/remote reads target Linux and macOS hosts.
+test_on_windows = false
+
+[tool.wads.ci.metrics]
+enabled = true
+config_path = ".github/umpyre-config.yml"
+storage_branch = "code-metrics"
+python_version = "3.12"
+force_run = false
+
+[tool.wads.ci.build]
+sdist = true
+wheel = true
+
+[tool.wads.ci.publish]
+enabled = true
+skip_ci_marker = "[skip ci]"
+publish_marker = "[publish]"
+
+[tool.wads.ci.docs]
+enabled = true
+builder = "epythet"
+ignore_paths = [
+    "tests/",
+    "scrap/",
+    "examples/",
+]
