@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "beaconry"
-version = "0.0.0"
+version = "0.0.1"
 description = "Monitoring notifications that remember what they said and why: alert evaluation, a scrubbed history with evidence, delivery channels, and agent-readable surfaces."
 readme = "README.md"
 requires-python = ">=3.10"
