@@ -1,0 +1,174 @@
+"""The history of every notice: what was sent, when, why, with what evidence.
+
+A :class:`History` wraps any ``MutableMapping`` (by default JSON files under
+``~/.local/share/beaconry/history/``). Keys sort by time within a source:
+``<source>/<YYYYmmddTHHMMSSZ>-<6 hex>``, so the newest notice is the largest key.
+
+>>> h = History({})
+>>> nid = h.add(Notice(source="box", ts="2026-12-04T10:00:00Z", title="box: 1 issue(s)"))
+>>> nid.startswith("box/20261204T100000Z-")
+True
+>>> h.latest("box").title
+'box: 1 issue(s)'
+>>> h.sources()
+['box']
+"""
+
+from __future__ import annotations
+
+import re
+import secrets as _secrets
+import time
+from collections.abc import Iterator, MutableMapping
+from datetime import datetime, timezone
+
+from beaconry.model import Notice
+
+_SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/\d{8}T\d{6}Z-[0-9a-f]{6}")
+_DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([smhdw])\s*$", re.IGNORECASE)
+_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 7 * 86400}
+
+
+def check_source(source: str) -> str:
+    """``source`` if it is a valid source name (letters, digits, ``_.-``), else raise.
+
+    >>> check_source("tw")
+    'tw'
+    >>> check_source("a/b")
+    Traceback (most recent call last):
+      ...
+    ValueError: invalid source name 'a/b': use letters, digits, '_', '.', '-'
+    """
+    if not isinstance(source, str) or not _SOURCE.fullmatch(source):
+        raise ValueError(
+            f"invalid source name {source!r}: use letters, digits, '_', '.', '-'"
+        )
+    return source
+
+
+def _parse_ts(ts: str) -> datetime:
+    return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def parse_since(since, *, now: float | None = None) -> str:
+    """An ISO-UTC lower bound from a duration (``"2d"``, ``"6h"``), an ISO time, or a datetime.
+
+    >>> parse_since("2d", now=2 * 86400)
+    '1970-01-01T00:00:00Z'
+    >>> parse_since("2026-12-04T10:00:00Z")
+    '2026-12-04T10:00:00Z'
+    >>> parse_since("2026-12-04")
+    '2026-12-04T00:00:00Z'
+    """
+    if isinstance(since, datetime):
+        dt = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    m = _DURATION.match(str(since))
+    if m:
+        now = time.time() if now is None else now
+        start = now - float(m.group(1)) * _SECONDS[m.group(2).lower()]
+        return datetime.fromtimestamp(start, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        return parse_since(datetime.fromisoformat(str(since).replace("Z", "+00:00")))
+    except ValueError:
+        raise ValueError(
+            f"since must be a duration like '2d' or '6h', or an ISO time, not {since!r}"
+        ) from None
+
+
+def _stamp(key: str) -> str:
+    """The time part of a history key (what sorts it)."""
+    return key.rsplit("/", 1)[-1]
+
+
+class History:
+    """Notices, newest first, in a ``MutableMapping`` (default: JSON files on disk)."""
+
+    def __init__(self, store: MutableMapping | None = None):
+        if store is None:
+            from beaconry.stores import default_store
+
+            store = default_store("history")
+        self.store = store
+
+    def add(self, notice) -> str:
+        """Record ``notice`` (a :class:`Notice` or dict); return its new id."""
+        notice = Notice.from_mapping(notice)
+        source = check_source(notice.source)
+        stamp = _parse_ts(notice.ts).strftime("%Y%m%dT%H%M%SZ")
+        while True:
+            nid = f"{source}/{stamp}-{_secrets.token_hex(3)}"
+            if nid not in self.store:
+                break
+        notice.id = nid
+        self.store[nid] = notice.to_dict()
+        return nid
+
+    def get(self, id: str) -> Notice:
+        """The notice with this ``id``; ``KeyError`` if there is none (or it is malformed)."""
+        if not isinstance(id, str) or not _ID.fullmatch(id):
+            raise KeyError(id)
+        return Notice.from_mapping(self.store[id])
+
+    def _keys(self, source: str | None = None) -> list[str]:
+        """Keys newest first, for one source or all."""
+        if source is not None:
+            prefix = check_source(source) + "/"
+            keys = [k for k in self.store if k.startswith(prefix)]
+        else:
+            keys = list(self.store)
+        return sorted(keys, key=_stamp, reverse=True)
+
+    def _iter(self, source=None, *, since=None, kind=None) -> Iterator[Notice]:
+        floor = parse_since(since).replace("-", "").replace(":", "") if since else None
+        for k in self._keys(source):
+            if floor and _stamp(k) < floor:
+                break
+            try:
+                n = self.get(k)
+            except Exception:  # noqa: BLE001 - one unreadable record must not hide the rest
+                continue
+            if kind is None or n.kind == kind:
+                yield n
+
+    def latest(
+        self, source: str | None = None, *, kind: str | None = None
+    ) -> Notice | None:
+        """The newest notice (of ``source``, of ``kind``), or ``None``."""
+        return next(self._iter(source, kind=kind), None)
+
+    def search(
+        self,
+        source: str | None = None,
+        *,
+        since=None,
+        kind: str | None = None,
+        q: str | None = None,
+        limit: int | None = 50,
+    ) -> list[Notice]:
+        """Notices newest first, filtered by source, start time, kind and text.
+
+        ``since`` is a duration (``"2d"``), an ISO time or a datetime; ``q`` matches
+        (case-insensitively) the title, the body, and the checks' labels, values and
+        details.
+        """
+        needle = q.lower() if q else None
+        out: list[Notice] = []
+        for n in self._iter(source, since=since, kind=kind):
+            if needle is None or needle in _haystack(n):
+                out.append(n)
+                if limit and len(out) >= limit:
+                    break
+        return out
+
+    def sources(self) -> list[str]:
+        """The sources that have notices."""
+        return sorted({k.split("/", 1)[0] for k in self.store if "/" in k})
+
+
+def _haystack(n: Notice) -> str:
+    parts = [n.title, n.body]
+    for c in n.checks:
+        parts += [str(c.get(f, "")) for f in ("label", "value", "detail")]
+    return "\n".join(parts).lower()

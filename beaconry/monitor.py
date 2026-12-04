@@ -1,0 +1,226 @@
+"""One monitoring step: evaluate, gather, scrub, send, record, persist.
+
+:func:`tick` is the one call a monitor makes after running its checks. Every step is a
+keyword argument with a working default:
+
+======================  ==================================================================
+``history=``            where notices are recorded (default: JSON files on disk)
+``state_store=``        where the alert state lives, keyed by source (default: JSON files)
+``send=``               how a notice is delivered (default: :func:`~beaconry.channels.ntfy_sender`)
+``gather=``             what evidence is gathered (default: :func:`~beaconry.evidence.gather_default`)
+``scrub=``              how secrets are removed (default: :func:`~beaconry.scrub.scrub`)
+``policy=``             alert policy or settings data (default: :class:`~beaconry.model.Policy`)
+======================  ==================================================================
+
+:func:`notify` (scrub, send, record) is the same last half on its own, for an alerter
+that decides for itself when to speak; :func:`adopt_state` imports the state a monitor
+kept before it moved onto beaconry.
+
+Every notice that is due is recorded, with its delivery outcome, including failed
+deliveries: the history is what an agent reads, and "the alert never arrived" is part
+of the story.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+from collections.abc import Callable, Iterable, MutableMapping
+
+from beaconry.evaluate import evaluate, iso_utc, parse_state
+from beaconry.history import History, check_source
+from beaconry.model import OK, Check, Notice
+
+
+def _history(history) -> History:
+    if history is None:
+        return History()
+    return history if isinstance(history, History) else History(history)
+
+
+def _deliver(notice: Notice, send) -> dict:
+    """Send ``notice``; the delivery record, whatever happened.
+
+    A sender may return ``(ok, error)`` or a bare ``ok``; only an exception or a false
+    ``ok`` is a failed delivery.
+    """
+    channel = getattr(send, "channel", getattr(send, "__name__", "custom"))
+    try:
+        result = send(notice)
+    except Exception as e:  # noqa: BLE001 - a broken channel is a failed delivery
+        result = (False, f"{type(e).__name__}: {e}")
+    ok, error = result if isinstance(result, tuple) else (result, "")
+    return {
+        "ok": bool(ok),
+        "channel": str(channel),
+        "error": "" if ok else str(error or "delivery failed"),
+    }
+
+
+def _literal_secrets(send, secrets) -> tuple:
+    sender_secrets = getattr(send, "secrets", None)
+    return (*secrets, *(sender_secrets() if callable(sender_secrets) else ()))
+
+
+def _warn(msg: str) -> None:
+    print(f"beaconry: {msg}", file=sys.stderr, flush=True)
+
+
+def _defaults(send, gather, scrub):
+    if send is None:
+        from beaconry.channels import ntfy_sender
+
+        send = ntfy_sender()
+    if gather is None:
+        from beaconry.evidence import gather_default as gather
+    if scrub is None:
+        from beaconry.scrub import scrub
+    return send, gather, scrub
+
+
+def notify(
+    notice,
+    *,
+    send: Callable | None = None,
+    history: History | MutableMapping | None = None,
+    scrub: Callable | None = None,
+    secrets: Iterable[str] = (),
+) -> Notice:
+    """Scrub, send and record one notice; return it with its ``id`` and ``delivery``.
+
+    The building block for an alerter that decides for itself when to speak (one that
+    does not go through :func:`tick`). The notice is recorded whether or not delivery
+    worked; a failure to record is reported on stderr, never raised, since the notice
+    may already have been delivered.
+    """
+    send, _, scrub = _defaults(send, False, scrub)
+    literal = _literal_secrets(send, tuple(secrets))
+    notice = Notice.from_mapping(
+        scrub(Notice.from_mapping(notice).to_dict(), secrets=literal)
+    )
+    notice.delivery = scrub(_deliver(notice, send), secrets=literal)
+    try:
+        _history(history).add(notice)
+    except Exception as e:  # noqa: BLE001
+        _warn(f"could not record the notice in the history: {type(e).__name__}: {e}")
+    return notice
+
+
+def _read_state(state_store, source) -> dict:
+    """The persisted state, or ``{}`` when it is missing or unreadable (a torn write)."""
+    try:
+        return parse_state(state_store.get(source))
+    except Exception as e:  # noqa: BLE001 - a corrupt state costs one re-send, not the monitor
+        _warn(
+            f"unreadable state for {source!r}, starting afresh: {type(e).__name__}: {e}"
+        )
+        return {}
+
+
+def _write_state(state_store, source, state) -> None:
+    try:
+        state_store[source] = state
+    except Exception as e:  # noqa: BLE001 - a full disk must not stop the alert
+        _warn(f"could not save the state for {source!r}: {type(e).__name__}: {e}")
+
+
+def _state_store(state_store):
+    if state_store is None:
+        from beaconry.stores import default_store
+
+        return default_store("state")
+    return state_store
+
+
+def tick(
+    checks: Iterable,
+    *,
+    source: str,
+    history: History | MutableMapping | None = None,
+    state_store: MutableMapping | None = None,
+    send: Callable | None = None,
+    gather: Callable | None = None,
+    scrub: Callable | None = None,
+    policy=None,
+    now: float | None = None,
+    secrets: Iterable[str] = (),
+    label: str | None = None,
+) -> Notice | None:
+    """Evaluate ``checks`` for ``source``; send, record and return the notice due, if any.
+
+    ``checks`` are :class:`~beaconry.model.Check` objects or check dicts. ``secrets``
+    are literal values to scrub from the notice (the sender's own, such as the ntfy
+    topic, are added). ``label`` names the source in titles (default: ``source``).
+    """
+    check_source(source)
+    send, gather, scrub = _defaults(send, gather, scrub)
+    state_store = _state_store(state_store)
+    now = time.time() if now is None else now
+    checks = [Check.from_mapping(c) for c in checks]
+
+    decision = evaluate(
+        checks,
+        _read_state(state_store, source),
+        now=now,
+        policy=policy,
+        source=source,
+        label=label,
+    )
+    notice = decision.notice
+    if notice is None:
+        _write_state(state_store, source, decision.on_sent)
+        return None
+
+    try:
+        notice.evidence = dict(gather([c for c in checks if c.status != OK]) or {})
+    except Exception as e:  # noqa: BLE001 - missing evidence must not stop the alert
+        notice.evidence = {"gather_error": f"{type(e).__name__}: {e}"}
+    notice = notify(notice, send=send, history=history, scrub=scrub, secrets=secrets)
+    ok = notice.delivery["ok"]
+    _write_state(state_store, source, decision.on_sent if ok else decision.on_failed)
+    return notice
+
+
+def adopt_state(
+    raw, *, source: str, state_store: MutableMapping | None = None, replace: bool = False
+) -> dict:
+    """Import a monitor's existing alert state (JSON or legacy one-line text) for ``source``.
+
+    For a monitor moving onto beaconry: the state it kept (``raw``: file text, bytes or a
+    dict) becomes the state :func:`tick` starts from, so the move does not re-send the
+    alert that is already out. Does nothing when ``source`` already has a state, unless
+    ``replace``. Returns the state now held.
+    """
+    check_source(source)
+    state_store = _state_store(state_store)
+    current = _read_state(state_store, source)
+    if current and not replace:
+        return current
+    state = parse_state(raw)
+    _write_state(state_store, source, state)
+    return state
+
+
+def send_test(
+    source: str,
+    *,
+    history: History | MutableMapping | None = None,
+    send: Callable | None = None,
+    scrub: Callable | None = None,
+    now: float | None = None,
+    secrets: Iterable[str] = (),
+    label: str | None = None,
+) -> Notice:
+    """Send and record a "monitoring is live" test notice for ``source``."""
+    check_source(source)
+    ts = iso_utc(time.time() if now is None else now)
+    notice = Notice(
+        source=source,
+        ts=ts,
+        kind="test",
+        title=f"{label or source} monitor test",
+        body=f"Monitoring is live at {ts}.",
+        priority="default",
+        tags=("white_check_mark",),
+    )
+    return notify(notice, send=send, history=history, scrub=scrub, secrets=secrets)
