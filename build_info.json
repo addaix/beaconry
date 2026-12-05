@@ -1,36 +1,36 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-04T11:04:43Z",
+  "built_at": "2026-12-05T21:23:46Z",
   "package": {
     "name": "beaconry",
-    "version": "0.0.2",
+    "version": "0.0.3",
     "display_name": "beaconry",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "339342544df2002d7f0730ab8da3d66545f7d033",
-    "short_commit": "3393425",
+    "commit": "238394e2e0e9b9276dd782ef9935a726dcec443b",
+    "short_commit": "238394e",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/beaconry",
-    "commit_url": "https://github.com/addaix/beaconry/commit/339342544df2002d7f0730ab8da3d66545f7d033",
+    "commit_url": "https://github.com/addaix/beaconry/commit/238394e2e0e9b9276dd782ef9935a726dcec443b",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/beaconry",
-    "sha": "339342544df2002d7f0730ab8da3d66545f7d033",
+    "sha": "238394e2e0e9b9276dd782ef9935a726dcec443b",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47321643191",
-    "run_url": "https://github.com/addaix/beaconry/actions/runs/47321643191",
+    "run_id": "47570796522",
+    "run_url": "https://github.com/addaix/beaconry/actions/runs/47570796522",
     "server_url": "https://github.com"
   },
   "tools": {
-    "epythet": "0.2.25",
+    "epythet": "0.2.26",
     "sphinx": "9.1.1",
     "docutils": "0.22.4",
     "python": "3.12.16"
@@ -60,16 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.3",
+    "latest": "0.0.4",
     "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 339342544df2002d7f0730ab8da3d66545f7d033\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 238394e2e0e9b9276dd782ef9935a726dcec443b\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": false,
     "notes": [
-      "The documented version (0.0.2) is behind the latest release on PyPI (0.0.3): `pip install beaconry` gives newer code than these docs describe."
+      "The documented version (0.0.3) is behind the latest release on PyPI (0.0.4): `pip install beaconry` gives newer code than these docs describe."
     ]
   }
 }
