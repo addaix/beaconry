@@ -8,13 +8,13 @@
  */
 import { BellOff, CheckCheck, ChevronRight, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { KIND_WORDS, shortTime, relativeTime } from '../format';
+import { KIND_WORDS, LEVEL_WORDS, shortTime, relativeTime } from '../format';
 import { defaultLevel, noticeLevel } from '../levels';
 import type { Check, Notice } from '../schemas';
 import { Button } from './Button';
 import { CopyButton } from './CopyButton';
 import { useBeacons } from './context';
-import { LevelBadge } from './LevelBadge';
+import { LevelBadge, NoticeBadge, isEnding } from './LevelBadge';
 import { Confirm } from './Sheet';
 import { SilenceForm } from './SilenceForm';
 
@@ -157,7 +157,7 @@ export function NoticeDetail({ id, actions = true }: NoticeDetailProps) {
       <header className="bcn-detail__head">
         <h2 id="bcn-notice-title">{notice.title || '(untitled)'}</h2>
         <div className="bcn-detail__meta">
-          <LevelBadge level={level} />
+          <NoticeBadge kind={notice.kind} level={level} />
           <span>{notice.source}</span>
           <span aria-hidden="true">·</span>
           <span>{KIND_WORDS[notice.kind]}</span>
@@ -166,6 +166,9 @@ export function NoticeDetail({ id, actions = true }: NoticeDetailProps) {
             {shortTime(notice.ts)}
           </time>
         </div>
+        {isEnding(notice.kind) && checks.some((c) => c.status !== 'ok') ? (
+          <p className="bcn-muted">Still failing: {LEVEL_WORDS[level]}</p>
+        ) : null}
         <p className={d.ok ? 'bcn-muted' : 'bcn-error'}>
           {d.ok ? `Delivered${d.channel ? ` by ${d.channel}` : ''}` : `Not delivered${d.error ? `: ${d.error}` : ''}`}
         </p>

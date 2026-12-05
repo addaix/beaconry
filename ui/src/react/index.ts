@@ -16,7 +16,7 @@ export {
 } from './context';
 export { CopyButton } from './CopyButton';
 export { KnobControl, type KnobControlProps } from './KnobControl';
-export { LevelBadge } from './LevelBadge';
+export { LevelBadge, NoticeBadge } from './LevelBadge';
 export { NoticeDetail, type NoticeDetailProps } from './NoticeDetail';
 export { activeFilterCount, FilterChips, FilterSheet, NoticeSearch } from './NoticeFilters';
 export { NoticeList, type NoticeListProps } from './NoticeList';
