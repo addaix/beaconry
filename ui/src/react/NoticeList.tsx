@@ -10,7 +10,7 @@ import { KIND_WORDS, relativeTime } from '../format';
 import type { NoticeSummary } from '../schemas';
 import { Button } from './Button';
 import { useBeacons } from './context';
-import { LevelBadge } from './LevelBadge';
+import { NoticeBadge, isEnding } from './LevelBadge';
 
 const ROW_PX = 76;
 
@@ -27,7 +27,7 @@ function Row({ n, selected, onOpen }: { n: NoticeSummary; selected: boolean; onO
   return (
     <a
       href={`?id=${encodeURIComponent(n.id)}`}
-      className={`bcn-row bcn-row--${n.level}`}
+      className={`bcn-row bcn-row--${isEnding(n.kind) ? 'ok' : n.level}`}
       aria-current={selected || undefined}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -37,7 +37,7 @@ function Row({ n, selected, onOpen }: { n: NoticeSummary; selected: boolean; onO
     >
       <span className="bcn-row__title">{n.title || '(untitled)'}</span>
       <span className="bcn-row__meta">
-        <LevelBadge level={n.level} compact />
+        <NoticeBadge kind={n.kind} level={n.level} compact />
         <span>{n.source}</span>
         <span aria-hidden="true">·</span>
         <span>{KIND_WORDS[n.kind]}</span>

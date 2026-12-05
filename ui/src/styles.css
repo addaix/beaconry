@@ -191,6 +191,7 @@
 }
 .bcn-row--critical { box-shadow: inset 3px 0 0 var(--bcn-critical); }
 .bcn-row--needs-action { box-shadow: inset 3px 0 0 var(--bcn-action); }
+.bcn-row--ok { box-shadow: inset 3px 0 0 var(--bcn-ok); }
 .bcn-row[aria-current="true"] { background: var(--bcn-muted-bg); }
 .bcn-row__title { font-weight: 500; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .bcn-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--bcn-muted); font-variant-numeric: tabular-nums; }
