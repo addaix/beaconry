@@ -1,0 +1,161 @@
+"""notices_sender: a beaconry notice reaching a notices channel, tested with its contract kit."""
+
+import sys
+
+import pytest
+
+pytest.importorskip("notices")
+
+from notices import Notifier  # noqa: E402
+from notices.channels.recording import RecordingChannel  # noqa: E402
+from notices.model import Capabilities, FEATURES  # noqa: E402
+from notices.testing import no_network  # noqa: E402
+
+from beaconry import History, Notice, notices_sender, notify  # noqa: E402
+
+
+class PublicRelay(RecordingChannel):
+    """A recording channel that the facade treats as a public relay (like ntfy.sh)."""
+
+    capabilities = Capabilities(features=FEATURES, exposure="public")
+
+
+class Broken(RecordingChannel):
+    def send(self, notice, *, at=None, links=None):
+        raise ConnectionError("relay down")
+
+
+def _notifier(channel, *, default=("rec",)):
+    return Notifier(
+        {"default": list(default)}, ledger={}, channels={channel.name: channel}
+    )
+
+
+def _alert(**kw):
+    fields = dict(
+        source="box",
+        ts="2026-12-04T00:00:00Z",
+        kind="alert",
+        title="box: 1 issue(s)",
+        body="Disk / 91% used",
+        priority="high",
+        tags=("warning",),
+    )
+    return Notice(**{**fields, **kw})
+
+
+def _sent(channel):
+    return [e["notice"] for e in channel.outbox if e["op"] == "send"]
+
+
+def test_the_notice_reaches_the_channel_as_before():
+    rec = RecordingChannel("rec")
+    send = notices_sender(notifier=_notifier(rec))
+    with no_network():
+        assert send(_alert()) == (True, "")
+    [got] = _sent(rec)
+    assert (got.title, got.description) == ("box: 1 issue(s)", "Disk / 91% used")
+    assert (got.urgency, got.tags) == ("high", ("warning",))
+    assert (got.kind, got.project) == ("alert", "beaconry:box")
+    assert got.id.startswith("beaconry/box/alert/2026-12-04T00:00:00Z/")
+    assert got.at is None and not got.actions and got.url is None
+    assert send.channel == "notices"
+
+
+@pytest.mark.parametrize(
+    "priority, urgency",
+    [
+        ("min", "min"),
+        ("low", "low"),
+        ("default", "normal"),
+        ("max", "urgent"),
+        ("urgent", "urgent"),
+        ("bogus", "normal"),
+    ],
+)
+def test_priorities_map_onto_the_urgency_scale(priority, urgency):
+    rec = RecordingChannel("rec")
+    with no_network():
+        notices_sender(notifier=_notifier(rec))(_alert(priority=priority))
+    assert _sent(rec)[0].urgency == urgency
+
+
+def test_a_repeated_notice_is_a_new_push_not_swallowed_by_the_ledger():
+    rec = RecordingChannel("rec")
+    send = notices_sender(notifier=_notifier(rec))
+    with no_network():
+        assert send(_alert(kind="reminder")) == (True, "")
+        assert send(_alert(kind="reminder")) == (True, "")
+    first, second = _sent(rec)
+    assert first.id != second.id and first.title == second.title
+
+
+def test_a_public_relay_gets_no_title_or_text_unless_revealed():
+    relay = PublicRelay("rec")
+    with no_network():
+        assert notices_sender(notifier=_notifier(relay))(_alert()) == (True, "")
+        notices_sender(notifier=_notifier(relay), reveal=True)(_alert())
+    hidden, shown = _sent(relay)
+    assert "box" not in hidden.title and hidden.description == "" and not hidden.tags
+    assert shown.title == "box: 1 issue(s)" and shown.description == "Disk / 91% used"
+
+
+def test_a_failing_channel_is_a_failed_delivery_with_its_error():
+    ok, err = notices_sender(notifier=_notifier(Broken("rec")))(_alert())
+    assert ok is False and "rec" in err and "relay down" in err
+
+
+def test_a_notice_routed_nowhere_is_not_delivered():
+    rec = RecordingChannel("rec")
+    ok, err = notices_sender(notifier=_notifier(rec, default=()))(_alert())
+    assert ok is False and "no channel" in err and rec.outbox == []
+
+
+def test_a_real_channel_is_held_under_a_test_run_and_not_counted_as_delivered():
+    from notices.channels.ntfy import NtfyChannel
+    from notices.testing import FakeHttp
+
+    http = FakeHttp()
+    ch = NtfyChannel("rec", topic="t0pic", opener=http)
+    with no_network():
+        ok, err = notices_sender(notifier=_notifier(ch))(_alert())
+    assert ok is False and "test run" in err and http.requests == []
+
+
+def test_settings_build_the_notifier_on_first_send(monkeypatch):
+    rec = RecordingChannel("rec")
+    built = []
+
+    class Spy(Notifier):
+        def __init__(self, settings=None, **kw):
+            built.append(settings)
+            super().__init__(settings, ledger={}, channels={"rec": rec})
+
+    monkeypatch.setattr("notices.Notifier", Spy)
+    send = notices_sender(settings={"default": ["rec"]})
+    assert built == []  # nothing is read until a notice is sent
+    with no_network():
+        send(_alert())
+        send(_alert())
+    assert built == [{"default": ["rec"]}] and len(_sent(rec)) == 2
+
+
+def test_a_settings_error_is_a_failed_delivery_not_a_crash():
+    ok, err = notices_sender(settings={"bogus": 1})(_alert())
+    assert ok is False and "ConfigError" in err
+
+
+def test_without_notices_installed_the_sender_says_how_to_get_it(monkeypatch):
+    monkeypatch.setitem(sys.modules, "notices", None)
+    ok, err = notices_sender()(_alert())
+    assert ok is False and "beaconry[notices]" in err
+
+
+def test_notify_records_the_notices_delivery_in_the_history():
+    rec, history = RecordingChannel("rec"), {}
+    with no_network():
+        n = notify(
+            _alert(), send=notices_sender(notifier=_notifier(rec)), history=history
+        )
+    assert n.delivery == {"ok": True, "channel": "notices", "error": ""}
+    assert History(history).latest("box").title == "box: 1 issue(s)"

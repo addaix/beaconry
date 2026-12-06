@@ -48,6 +48,11 @@ beaconry = "beaconry.__main__:main"
 correspond = [
     "correspond",
 ]
+# Delivery through the notices facade (ntfy, Apple Reminders, macOS, Slack, ... by its
+# routes): `notices_sender()`. notices needs Python 3.11+.
+notices = [
+    "notices>=0.0.4; python_version >= '3.11'",
+]
 # `beaconry mcp`: the tools over MCP (stdio), built by py2mcp from `beaconry.tools` refs.
 mcp = [
     "py2mcp",
@@ -127,6 +132,10 @@ test = []
 post_test = []
 lint = []
 format = []
+
+# CI installs the notices extra so the notices_sender contract test runs (3.11+ only).
+[tool.wads.ci.install]
+extras = "notices"
 
 [tool.wads.ci.env]
 required_envvars = []
