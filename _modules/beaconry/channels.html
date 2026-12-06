@@ -259,12 +259,18 @@
 <span class="sd">- :func:`ntfy_sender` posts to an ntfy topic with the standard library alone.</span>
 <span class="sd">- :func:`correspond_sender` sends through the ``correspond`` package (ntfy, and some 150</span>
 <span class="sd">  services through Apprise), installed with ``pip install beaconry[correspond]``.</span>
+<span class="sd">- :func:`notices_sender` sends through the ``notices`` facade (ntfy, Apple Reminders,</span>
+<span class="sd">  macOS, Slack, ... routed by the notices settings), installed with</span>
+<span class="sd">  ``pip install beaconry[notices]`` (Python 3.11+). Unlike :func:`ntfy_sender`, it keeps</span>
+<span class="sd">  the title and text off public relays unless ``reveal=True``.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">urllib.request</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Notice</span>
@@ -393,6 +399,185 @@
     <span class="n">send</span><span class="o">.</span><span class="n">channel</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"correspond:</span><span class="si">{</span><span class="n">ref</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">return</span> <span class="n">send</span></div>
 
+
+
+<span class="c1">#: beaconry's (ntfy-style) priorities, in the notices urgency scale.</span>
+<span class="n">_NOTICES_URGENCY</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"min"</span><span class="p">:</span> <span class="s2">"min"</span><span class="p">,</span>
+    <span class="s2">"low"</span><span class="p">:</span> <span class="s2">"low"</span><span class="p">,</span>
+    <span class="s2">"default"</span><span class="p">:</span> <span class="s2">"normal"</span><span class="p">,</span>
+    <span class="s2">"high"</span><span class="p">:</span> <span class="s2">"high"</span><span class="p">,</span>
+    <span class="s2">"max"</span><span class="p">:</span> <span class="s2">"urgent"</span><span class="p">,</span>
+    <span class="s2">"urgent"</span><span class="p">:</span> <span class="s2">"urgent"</span><span class="p">,</span>
+    <span class="c1"># ntfy's numeric priorities, which ntfy_sender passes through as they are</span>
+    <span class="s2">"1"</span><span class="p">:</span> <span class="s2">"min"</span><span class="p">,</span>
+    <span class="s2">"2"</span><span class="p">:</span> <span class="s2">"low"</span><span class="p">,</span>
+    <span class="s2">"3"</span><span class="p">:</span> <span class="s2">"normal"</span><span class="p">,</span>
+    <span class="s2">"4"</span><span class="p">:</span> <span class="s2">"high"</span><span class="p">,</span>
+    <span class="s2">"5"</span><span class="p">:</span> <span class="s2">"urgent"</span><span class="p">,</span>
+<span class="p">}</span>
+<span class="c1">#: Receipt statuses that mean the notice is out, or is held by the channel for its time.</span>
+<span class="c1">#: ``deferred`` is not one: the facade sends those from ``notices tick``, which beaconry</span>
+<span class="c1">#: does not run.</span>
+<span class="n">_NOTICES_DELIVERED</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"sent"</span><span class="p">,</span> <span class="s2">"scheduled"</span><span class="p">)</span>
+<span class="c1">#: The channel settings (and inbox settings) whose resolved values are secrets.</span>
+<span class="n">_NOTICES_SECRET_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"topic"</span><span class="p">,</span> <span class="s2">"token"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="notices_id">
+<a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.notices_id">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">notices_id</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A fresh notices id for one beaconry notice: ``&lt;prefix&gt;/&lt;source&gt;/&lt;kind&gt;/&lt;ts&gt;/&lt;rand&gt;``.</span>
+
+<span class="sd">    beaconry decides when to speak (reminders, retries), so every send is a new notice</span>
+<span class="sd">    to the facade, never a re-send its ledger would swallow as already delivered.</span>
+
+<span class="sd">    &gt;&gt;&gt; i = notices_id(Notice(source="box", kind="reminder", ts="2026-12-04T00:00:00Z"))</span>
+<span class="sd">    &gt;&gt;&gt; i.startswith("beaconry/box/reminder/2026-12-04T00:00:00Z/")</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; notices_id(Notice(source="box")) != notices_id(Notice(source="box"))</span>
+<span class="sd">    True</span>
+<span class="sd">    """</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="n">notice</span><span class="o">.</span><span class="n">source</span> <span class="ow">or</span> <span class="s2">"-"</span><span class="p">,</span> <span class="n">notice</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">notice</span><span class="o">.</span><span class="n">ts</span> <span class="ow">or</span> <span class="s2">"-"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="o">*</span><span class="n">parts</span><span class="p">,</span> <span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">[:</span><span class="mi">8</span><span class="p">]))</span></div>
+
+
+
+<div class="viewcode-block" id="to_notices_notice">
+<a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.to_notices_notice">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">to_notices_notice</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">reveal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The ``notices.Notice`` a beaconry :class:`~beaconry.model.Notice` becomes.</span>
+
+<span class="sd">    The kind (``alert``, ``reminder``, ``resolved``, ...) is the notices ``kind`` and the</span>
+<span class="sd">    source is the ``project`` (``beaconry:&lt;source&gt;``), so notices routes can match on them.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">notices</span><span class="w"> </span><span class="kn">import</span> <span class="n">Notice</span> <span class="k">as</span> <span class="n">NoticesNotice</span>
+
+    <span class="k">return</span> <span class="n">NoticesNotice</span><span class="p">(</span>
+        <span class="nb">id</span><span class="o">=</span><span class="n">notices_id</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">),</span>
+        <span class="n">title</span><span class="o">=</span><span class="n">notice</span><span class="o">.</span><span class="n">title</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">notice</span><span class="o">.</span><span class="n">source</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'beaconry'</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">notice</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="n">notice</span><span class="o">.</span><span class="n">body</span><span class="p">,</span>
+        <span class="n">urgency</span><span class="o">=</span><span class="n">_NOTICES_URGENCY</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">notice</span><span class="o">.</span><span class="n">priority</span><span class="p">,</span> <span class="s2">"normal"</span><span class="p">),</span>
+        <span class="n">kind</span><span class="o">=</span><span class="n">notice</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span>
+        <span class="n">project</span><span class="o">=</span><span class="sa">f</span><span class="s2">"beaconry:</span><span class="si">{</span><span class="n">notice</span><span class="o">.</span><span class="n">source</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">notice</span><span class="o">.</span><span class="n">source</span> <span class="k">else</span> <span class="s2">"beaconry"</span><span class="p">,</span>
+        <span class="n">tags</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">notice</span><span class="o">.</span><span class="n">tags</span><span class="p">),</span>
+        <span class="n">reveal</span><span class="o">=</span><span class="n">reveal</span><span class="p">,</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_delivery</span><span class="p">(</span><span class="n">receipts</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``(ok, failures)`` from the facade's receipts: ok when any copy is out.</span>
+
+<span class="sd">    ``failures`` describes the copies that are not out, also when ``ok`` (a partial</span>
+<span class="sd">    delivery), so the caller can report them.</span>
+<span class="sd">    """</span>
+    <span class="n">receipts</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">receipts</span> <span class="ow">or</span> <span class="p">())</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">receipts</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"notices routed this notice to no channel"</span>
+    <span class="n">failures</span> <span class="o">=</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">channel</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">error</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">notes</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span>
+        <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NOTICES_DELIVERED</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="n">_NOTICES_DELIVERED</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span><span class="p">),</span> <span class="n">failures</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_notices_secrets</span><span class="p">(</span><span class="n">nf</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The resolved topics and tokens of a notifier's channels and inbox, and</span>
+<span class="sd">    ``$NTFY_TOPIC`` (the default ntfy channel's topic): literal values to scrub.</span>
+
+<span class="sd">    A reference that does not resolve is skipped; this never raises.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">notices.secrets</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve</span>
+
+    <span class="n">sections</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="n">nf</span><span class="o">.</span><span class="n">settings</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channels"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="n">nf</span><span class="o">.</span><span class="n">settings</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"inbox"</span><span class="p">,</span> <span class="p">{})]</span>
+    <span class="n">refs</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">sec</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">sec</span> <span class="ow">in</span> <span class="n">sections</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">sec</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">_NOTICES_SECRET_KEYS</span>
+    <span class="p">]</span>
+    <span class="n">refs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"env:NTFY_TOPIC"</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">ref</span> <span class="ow">in</span> <span class="n">refs</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">ref</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">value</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a missing secret is nothing to scrub</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="ow">and</span> <span class="n">value</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">out</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="notices_sender">
+<a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.notices_sender">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">notices_sender</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">notifier</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">settings</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">reveal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">id_prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A sender that delivers through the ``notices`` facade (``beaconry[notices]``).</span>
+
+<span class="sd">    ``notifier`` is a ready ``notices.Notifier``; by default one is made on first send</span>
+<span class="sd">    from ``settings`` (a path or mapping, see ``notices.config``; default: the notices</span>
+<span class="sd">    settings file, else the ``ntfy`` channel with ``$NTFY_TOPIC``). The channels are the</span>
+<span class="sd">    ones the notices routes pick for the notice's kind and source.</span>
+
+<span class="sd">    ``reveal`` is whether a *public* relay (ntfy.sh) may show the title and text. It is</span>
+<span class="sd">    off: a public relay then gets only a generic line, while private channels (Slack,</span>
+<span class="sd">    Apple Reminders, macOS, a self-hosted ntfy with ``exposure = "private"``) get the full</span>
+<span class="sd">    notice. :func:`ntfy_sender`, the default ``send=``, still sends everything as before.</span>
+
+<span class="sd">    Each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives</span>
+<span class="sd">    as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the</span>
+<span class="sd">    default notifier keeps its ledger in memory: one file per beaconry notice in the</span>
+<span class="sd">    shared notices ledger would never be pruned (beaconry never retracts). A copy the</span>
+<span class="sd">    facade holds (a test run) is not a delivery; when some channels fail and others</span>
+<span class="sd">    deliver, the failures are written to stderr. ``send.secrets()`` returns the resolved</span>
+<span class="sd">    topics and tokens, so the scrubber keeps them out of what is sent and recorded.</span>
+<span class="sd">    """</span>
+    <span class="n">made</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_notifier</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">notifier</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">notifier</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">made</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">notices</span><span class="w"> </span><span class="kn">import</span> <span class="n">Notifier</span>
+
+            <span class="n">made</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Notifier</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="n">ledger</span><span class="o">=</span><span class="p">{}))</span>
+        <span class="k">return</span> <span class="n">made</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">note</span> <span class="o">=</span> <span class="n">to_notices_notice</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">reveal</span><span class="o">=</span><span class="n">reveal</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">id_prefix</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"notices is not installed or cannot be imported (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">): "</span>
+                <span class="s2">"pip install beaconry[notices] (Python 3.11+)"</span>
+            <span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">ok</span><span class="p">,</span> <span class="n">failures</span> <span class="o">=</span> <span class="n">_delivery</span><span class="p">(</span><span class="n">get_notifier</span><span class="p">()</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">note</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - bad settings are a failed delivery</span>
+            <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="n">ok</span> <span class="ow">and</span> <span class="n">failures</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"beaconry: partly delivered; </span><span class="si">{</span><span class="n">failures</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">file</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">,</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">ok</span><span class="p">,</span> <span class="s2">""</span> <span class="k">if</span> <span class="n">ok</span> <span class="k">else</span> <span class="n">failures</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">secrets</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_notices_secrets</span><span class="p">(</span><span class="n">get_notifier</span><span class="p">())</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - no notices, no secrets of its own</span>
+            <span class="k">return</span> <span class="p">()</span>
+
+    <span class="n">send</span><span class="o">.</span><span class="n">channel</span> <span class="o">=</span> <span class="s2">"notices"</span>
+    <span class="n">send</span><span class="o">.</span><span class="n">secrets</span> <span class="o">=</span> <span class="n">secrets</span>
+    <span class="k">return</span> <span class="n">send</span></div>
+
 </pre></div>
         </article>
       </div>
@@ -421,7 +606,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=7cc827d7"></script>
+</div><script src="../../_static/documentation_options.js?v=94eb6667"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

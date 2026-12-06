@@ -351,14 +351,14 @@ beaconry<span class="w"> </span>audit<span class="w"> </span>myserver<span class
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">send=</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ntfy_sender()</span></code>: a stdlib POST, topic from <code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code> or <code class="docutils literal notranslate"><span class="pre">ntfy_sender(topic_file=...)</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">correspond_sender(&quot;ntfy:&quot;)</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">beaconry[correspond]</span></code>), or any <code class="docutils literal notranslate"><span class="pre">notice</span> <span class="pre">-&gt;</span> <span class="pre">(ok,</span> <span class="pre">error)</span></code> callable</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">notices_sender()</span></code> (the <code class="docutils literal notranslate"><span class="pre">notices</span></code> extra, Python 3.11+: see below), <code class="docutils literal notranslate"><span class="pre">correspond_sender(&quot;ntfy:&quot;)</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">beaconry[correspond]</span></code>), or any <code class="docutils literal notranslate"><span class="pre">notice</span> <span class="pre">-&gt;</span> <span class="pre">(ok,</span> <span class="pre">error)</span></code> callable</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gather=</span></code></p></td>
 <td><p>the recent journal (<code class="docutils literal notranslate"><span class="pre">journalctl</span></code>) of the units a check names in <code class="docutils literal notranslate"><span class="pre">evidence_units</span></code>, skipped off Linux</p></td>
 <td><p>any <code class="docutils literal notranslate"><span class="pre">checks</span> <span class="pre">-&gt;</span> <span class="pre">dict</span></code> callable</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scrub=</span></code></p></td>
-<td><p>regex scrubber (token shapes, PEM blocks, <code class="docutils literal notranslate"><span class="pre">name=value</span></code> secrets, long hex/base64) plus the literal <code class="docutils literal notranslate"><span class="pre">secrets=</span></code> you pass and the sender’s topic</p></td>
+<td><p>regex scrubber (token shapes, PEM blocks, <code class="docutils literal notranslate"><span class="pre">name=value</span></code> secrets, long hex/base64) plus the literal <code class="docutils literal notranslate"><span class="pre">secrets=</span></code> you pass and the sender’s <code class="docutils literal notranslate"><span class="pre">secrets()</span></code> (its topic; for <code class="docutils literal notranslate"><span class="pre">notices_sender</span></code>, every configured topic and token)</p></td>
 <td><p>any <code class="docutils literal notranslate"><span class="pre">(obj,</span> <span class="pre">*,</span> <span class="pre">secrets)</span> <span class="pre">-&gt;</span> <span class="pre">obj</span></code> callable</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policy=</span></code></p></td>
@@ -376,6 +376,7 @@ beaconry<span class="w"> </span>audit<span class="w"> </span>myserver<span class
 </tbody>
 </table>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">notices_sender()</span></code> delivers through <a class="reference external" href="https://github.com/thorwhalen/notices">notices</a>, which routes each notice by its kind (<code class="docutils literal notranslate"><span class="pre">alert</span></code>, <code class="docutils literal notranslate"><span class="pre">reminder</span></code>, <code class="docutils literal notranslate"><span class="pre">resolved</span></code>, …) and source (<code class="docutils literal notranslate"><span class="pre">beaconry:&lt;source&gt;</span></code>) to the channels in the notices settings (ntfy, Apple Reminders, macOS, Slack, …). One difference from <code class="docutils literal notranslate"><span class="pre">ntfy_sender()</span></code>: a public relay such as ntfy.sh gets only a generic line, with no title or text, unless you pass <code class="docutils literal notranslate"><span class="pre">notices_sender(reveal=True)</span></code>; private channels (and an ntfy server you mark <code class="docutils literal notranslate"><span class="pre">exposure</span> <span class="pre">=</span> <span class="pre">&quot;private&quot;</span></code> in the notices settings) get the whole notice. <code class="docutils literal notranslate"><span class="pre">ntfy_sender()</span></code> keeps sending everything, as before.</p>
 <p><code class="docutils literal notranslate"><span class="pre">notify(notice,</span> <span class="pre">send=...,</span> <span class="pre">history=...)</span></code> is the scrub-send-record half on its own, for an alerter that decides for itself when to speak. <code class="docutils literal notranslate"><span class="pre">adopt_state(old_state_text,</span> <span class="pre">source=...)</span></code> imports the state a monitor kept before moving onto beaconry (JSON, or a legacy <code class="docutils literal notranslate"><span class="pre">&quot;&lt;sig&gt;</span> <span class="pre">&lt;ts&gt;&quot;</span></code> line), so the move does not re-send the alert already out.</p>
 <p>The decision itself is a pure function, <code class="docutils literal notranslate"><span class="pre">evaluate(checks,</span> <span class="pre">state,</span> <span class="pre">now=...,</span> <span class="pre">policy=...,</span> <span class="pre">source=...)</span></code>, returning the notice due (or <code class="docutils literal notranslate"><span class="pre">None</span></code>) and the state to persist whether delivery works or fails, so it can be tested and reused without any I/O.</p>
 </section>
@@ -398,7 +399,7 @@ beaconry<span class="w"> </span>audit<span class="w"> </span>myserver<span class
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-05 21:23 UTC from <a href="https://github.com/addaix/beaconry/commit/238394e2e0e9b9276dd782ef9935a726dcec443b">238394e</a> (main) · beaconry 0.0.3 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-06 20:18 UTC from <a href="https://github.com/addaix/beaconry/commit/e5c759a61d65ade5c9f7a9737199a5aaba9404f6">e5c759a</a> (main) · beaconry 0.0.4 · <a href="about-this-build.html">about this build</a></p>
         </article>
       </div>
       <footer>
@@ -458,7 +459,7 @@ beaconry<span class="w"> </span>audit<span class="w"> </span>myserver<span class
       
     </aside>
   </div>
-</div><script src="_static/documentation_options.js?v=7cc827d7"></script>
+</div><script src="_static/documentation_options.js?v=94eb6667"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/scripts/furo.js?v=46bd48cc"></script>

@@ -9,6 +9,9 @@ beaconry.channels
    .. autosummary::
    
       correspond_sender
+      notices_id
+      notices_sender
       ntfy_sender
       read_topic
+      to_notices_notice
    

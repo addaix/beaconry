@@ -1,4 +1,4 @@
-> built 2026-12-05 21:23 UTC from 238394e (main) · beaconry 0.0.3. Details: build_info.json
+> built 2026-12-06 20:18 UTC from e5c759a (main) · beaconry 0.0.4. Details: build_info.json
 
 # index.html.md
 
@@ -95,15 +95,17 @@ The npm package `beaconry` (in `ui/`) has Zod schemas of these records, a typed 
 
 Each step of `tick` is a keyword argument with a working default:
 
-| keyword                    | default                                                                                                                                      | swap in                                                                                                                         |
-|----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| `history=`, `state_store=` | JSON files under `~/.local/share/beaconry/{history,state}/` (`$BEACONRY_HOME` moves the root)                                                | any `MutableMapping` (a dict, an S3 store)                                                                                      |
-| `send=`                    | `ntfy_sender()`: a stdlib POST, topic from `$NTFY_TOPIC` or `ntfy_sender(topic_file=...)`                                                    | `correspond_sender("ntfy:")` (`pip install beaconry[correspond]`), or any `notice -> (ok, error)` callable                      |
-| `gather=`                  | the recent journal (`journalctl`) of the units a check names in `evidence_units`, skipped off Linux                                          | any `checks -> dict` callable                                                                                                   |
-| `scrub=`                   | regex scrubber (token shapes, PEM blocks, `name=value` secrets, long hex/base64) plus the literal `secrets=` you pass and the sender’s topic | any `(obj, *, secrets) -> obj` callable                                                                                         |
-| `policy=`                  | `Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30, group_minutes=60)`, under the source’s stored settings   | a `Policy`, or settings data with per-source overrides: `{"renotify_hours": 12, "sources": {"myserver": {"recover_ticks": 1}}}` |
-| `settings_store=`          | JSON files under `~/.local/share/beaconry/settings/`: declared knobs, overrides, silences, acknowledgements, the audit                       | any `MutableMapping`                                                                                                            |
-| `level=`                   | `default_level`: a check’s own `level`, else crit is critical, warn needs-action                                                             | any `check -> "info" | "needs-action" | "critical"` callable                                                                    |
+| keyword                    | default                                                                                                                                                                                                                | swap in                                                                                                                                                                       |
+|----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `history=`, `state_store=` | JSON files under `~/.local/share/beaconry/{history,state}/` (`$BEACONRY_HOME` moves the root)                                                                                                                          | any `MutableMapping` (a dict, an S3 store)                                                                                                                                    |
+| `send=`                    | `ntfy_sender()`: a stdlib POST, topic from `$NTFY_TOPIC` or `ntfy_sender(topic_file=...)`                                                                                                                              | `notices_sender()` (the `notices` extra, Python 3.11+: see below), `correspond_sender("ntfy:")` (`pip install beaconry[correspond]`), or any `notice -> (ok, error)` callable |
+| `gather=`                  | the recent journal (`journalctl`) of the units a check names in `evidence_units`, skipped off Linux                                                                                                                    | any `checks -> dict` callable                                                                                                                                                 |
+| `scrub=`                   | regex scrubber (token shapes, PEM blocks, `name=value` secrets, long hex/base64) plus the literal `secrets=` you pass and the sender’s `secrets()` (its topic; for `notices_sender`, every configured topic and token) | any `(obj, *, secrets) -> obj` callable                                                                                                                                       |
+| `policy=`                  | `Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30, group_minutes=60)`, under the source’s stored settings                                                                             | a `Policy`, or settings data with per-source overrides: `{"renotify_hours": 12, "sources": {"myserver": {"recover_ticks": 1}}}`                                               |
+| `settings_store=`          | JSON files under `~/.local/share/beaconry/settings/`: declared knobs, overrides, silences, acknowledgements, the audit                                                                                                 | any `MutableMapping`                                                                                                                                                          |
+| `level=`                   | `default_level`: a check’s own `level`, else crit is critical, warn needs-action                                                                                                                                       | any `check -> "info" | "needs-action" | "critical"` callable                                                                                                                  |
+
+`notices_sender()` delivers through [notices](https://github.com/thorwhalen/notices), which routes each notice by its kind (`alert`, `reminder`, `resolved`, …) and source (`beaconry:<source>`) to the channels in the notices settings (ntfy, Apple Reminders, macOS, Slack, …). One difference from `ntfy_sender()`: a public relay such as ntfy.sh gets only a generic line, with no title or text, unless you pass `notices_sender(reveal=True)`; private channels (and an ntfy server you mark `exposure = "private"` in the notices settings) get the whole notice. `ntfy_sender()` keeps sending everything, as before.
 
 `notify(notice, send=..., history=...)` is the scrub-send-record half on its own, for an alerter that decides for itself when to speak. `adopt_state(old_state_text, source=...)` imports the state a monitor kept before moving onto beaconry (JSON, or a legacy `"<sig> <ts>"` line), so the move does not re-send the alert already out.
 
@@ -139,13 +141,20 @@ as the ntfy topic).
 - [`ntfy_sender()`](_autosummary/beaconry.channels.html.md#beaconry.channels.ntfy_sender) posts to an ntfy topic with the standard library alone.
 - [`correspond_sender()`](_autosummary/beaconry.channels.html.md#beaconry.channels.correspond_sender) sends through the `correspond` package (ntfy, and some 150
   services through Apprise), installed with `pip install beaconry[correspond]`.
+- [`notices_sender()`](_autosummary/beaconry.channels.html.md#beaconry.channels.notices_sender) sends through the `notices` facade (ntfy, Apple Reminders,
+  macOS, Slack, … routed by the notices settings), installed with
+  `pip install beaconry[notices]` (Python 3.11+). Unlike [`ntfy_sender()`](_autosummary/beaconry.channels.html.md#beaconry.channels.ntfy_sender), it keeps
+  the title and text off public relays unless `reveal=True`.
 
 ### Functions
 
-| [`correspond_sender`](_autosummary/beaconry.channels.html.md#beaconry.channels.correspond_sender)([ref])                  | A sender that delivers through `correspond.send(ref, ...)`.               |
-|--------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
-| [`ntfy_sender`](_autosummary/beaconry.channels.html.md#beaconry.channels.ntfy_sender)(\*[, topic, topic_file, ...]) | A sender that POSTs a notice to an ntfy topic.                            |
-| [`read_topic`](_autosummary/beaconry.channels.html.md#beaconry.channels.read_topic)(\*[, topic, topic_file])       | The ntfy topic: `topic`, else `$NTFY_TOPIC`, else read from `topic_file`. |
+| [`correspond_sender`](_autosummary/beaconry.channels.html.md#beaconry.channels.correspond_sender)([ref])                        | A sender that delivers through `correspond.send(ref, ...)`.                                                            |
+|--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| [`notices_id`](_autosummary/beaconry.channels.html.md#beaconry.channels.notices_id)(notice, \*[, prefix])                | A fresh notices id for one beaconry notice: `<prefix>/<source>/<kind>/<ts>/<rand>`.                                    |
+| [`notices_sender`](_autosummary/beaconry.channels.html.md#beaconry.channels.notices_sender)(\*[, notifier, settings, ...])   | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                             |
+| [`ntfy_sender`](_autosummary/beaconry.channels.html.md#beaconry.channels.ntfy_sender)(\*[, topic, topic_file, ...])       | A sender that POSTs a notice to an ntfy topic.                                                                         |
+| [`read_topic`](_autosummary/beaconry.channels.html.md#beaconry.channels.read_topic)(\*[, topic, topic_file])             | The ntfy topic: `topic`, else `$NTFY_TOPIC`, else read from `topic_file`.                                              |
+| [`to_notices_notice`](_autosummary/beaconry.channels.html.md#beaconry.channels.to_notices_notice)(notice, \*[, reveal, prefix]) | The `notices.Notice` a beaconry [`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice) becomes. |
 
 ### beaconry.channels.correspond_sender(ref='ntfy:')
 
@@ -153,6 +162,49 @@ A sender that delivers through `correspond.send(ref, ...)`.
 
 `ref` is a correspond conversation reference (`"ntfy:"` for its configured
 topic, an Apprise URL reference, …). correspond is imported on first send.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
+
+### beaconry.channels.notices_id(notice, , prefix='beaconry')
+
+A fresh notices id for one beaconry notice: `<prefix>/<source>/<kind>/<ts>/<rand>`.
+
+beaconry decides when to speak (reminders, retries), so every send is a new notice
+to the facade, never a re-send its ledger would swallow as already delivered.
+
+```pycon
+>>> i = notices_id(Notice(source="box", kind="reminder", ts="2026-12-04T00:00:00Z"))
+>>> i.startswith("beaconry/box/reminder/2026-12-04T00:00:00Z/")
+True
+>>> notices_id(Notice(source="box")) != notices_id(Notice(source="box"))
+True
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### beaconry.channels.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry')
+
+A sender that delivers through the `notices` facade (`beaconry[notices]`).
+
+`notifier` is a ready `notices.Notifier`; by default one is made on first send
+from `settings` (a path or mapping, see `notices.config`; default: the notices
+settings file, else the `ntfy` channel with `$NTFY_TOPIC`). The channels are the
+ones the notices routes pick for the notice’s kind and source.
+
+`reveal` is whether a *public* relay (ntfy.sh) may show the title and text. It is
+off: a public relay then gets only a generic line, while private channels (Slack,
+Apple Reminders, macOS, a self-hosted ntfy with `exposure = "private"`) get the full
+notice. [`ntfy_sender()`](_autosummary/beaconry.channels.html.md#beaconry.channels.ntfy_sender), the default `send=`, still sends everything as before.
+
+Each beaconry notice is a new notices id ([`notices_id()`](_autosummary/beaconry.channels.html.md#beaconry.channels.notices_id)), so a reminder arrives
+as a new push, as with [`ntfy_sender()`](_autosummary/beaconry.channels.html.md#beaconry.channels.ntfy_sender). beaconry’s history is the record, so the
+default notifier keeps its ledger in memory: one file per beaconry notice in the
+shared notices ledger would never be pruned (beaconry never retracts). A copy the
+facade holds (a test run) is not a delivery; when some channels fail and others
+deliver, the failures are written to stderr. `send.secrets()` returns the resolved
+topics and tokens, so the scrubber keeps them out of what is sent and recorded.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
@@ -178,6 +230,13 @@ topic on its first line. Returns `""` when none is configured.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### beaconry.channels.to_notices_notice(notice, , reveal=False, prefix='beaconry')
+
+The `notices.Notice` a beaconry [`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice) becomes.
+
+The kind (`alert`, `reminder`, `resolved`, …) is the notices `kind` and the
+source is the `project` (`beaconry:<source>`), so notices routes can match on them.
 
 
 # _autosummary/beaconry.evidence.html.md
@@ -391,6 +450,7 @@ reads who changed what ([`audit()`](_autosummary/beaconry.html.md#beaconry.audit
 | [`knobs`](_autosummary/beaconry.html.md#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default).                                                     |
 | [`notice_level`](_autosummary/beaconry.html.md#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](_autosummary/beaconry.html.md#beaconry.default_level) among its checks.           |
 | [`notify`](_autosummary/beaconry.html.md#beaconry.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.                                                      |
+| [`notices_sender`](_autosummary/beaconry.html.md#beaconry.notices_sender)(\*[, notifier, settings, ...])      | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                                      |
 | [`ntfy_sender`](_autosummary/beaconry.html.md#beaconry.ntfy_sender)(\*[, topic, topic_file, ...])          | A sender that POSTs a notice to an ntfy topic.                                                                                  |
 | [`parse_state`](_autosummary/beaconry.html.md#beaconry.parse_state)(raw)                                   | An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.                                                   |
 | [`resolve_policy`](_autosummary/beaconry.html.md#beaconry.resolve_policy)([policy, source, base])             | The [`Policy`](_autosummary/beaconry.html.md#beaconry.Policy) for `source`, from a policy, settings data, or nothing.             |
@@ -731,6 +791,31 @@ A notice about cleared checks only (`resolved`, `recovered`) is `info`.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### beaconry.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry')
+
+A sender that delivers through the `notices` facade (`beaconry[notices]`).
+
+`notifier` is a ready `notices.Notifier`; by default one is made on first send
+from `settings` (a path or mapping, see `notices.config`; default: the notices
+settings file, else the `ntfy` channel with `$NTFY_TOPIC`). The channels are the
+ones the notices routes pick for the notice’s kind and source.
+
+`reveal` is whether a *public* relay (ntfy.sh) may show the title and text. It is
+off: a public relay then gets only a generic line, while private channels (Slack,
+Apple Reminders, macOS, a self-hosted ntfy with `exposure = "private"`) get the full
+notice. [`ntfy_sender()`](_autosummary/beaconry.html.md#beaconry.ntfy_sender), the default `send=`, still sends everything as before.
+
+Each beaconry notice is a new notices id (`notices_id()`), so a reminder arrives
+as a new push, as with [`ntfy_sender()`](_autosummary/beaconry.html.md#beaconry.ntfy_sender). beaconry’s history is the record, so the
+default notifier keeps its ledger in memory: one file per beaconry notice in the
+shared notices ledger would never be pruned (beaconry never retracts). A copy the
+facade holds (a test run) is not a delivery; when some channels fail and others
+deliver, the failures are written to stderr. `send.secrets()` returns the resolved
+topics and tokens, so the scrubber keeps them out of what is sent and recorded.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
 ### beaconry.notify(notice, , send=None, history=None, scrub=None, secrets=())
 
@@ -1840,18 +1925,16 @@ End the silence `id` of `source` now; returns it, marked ended.
 
 # About this build
 
-This documentation was built on **2026-12-05 21:23 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/238394e2e0e9b9276dd782ef9935a726dcec443b"><code>238394e</code></a> on branch <code>main</code>, for **beaconry 0.0.3** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 20:18 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/e5c759a61d65ade5c9f7a9737199a5aaba9404f6"><code>e5c759a</code></a> on branch <code>main</code>, for **beaconry 0.0.4** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.3) is behind the latest release on PyPI (0.0.4): `pip install beaconry` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/beaconry/commit/238394e2e0e9b9276dd782ef9935a726dcec443b"><code>238394e2e0e9b9276dd782ef9935a726dcec443b</code></a> |
+| Commit              | <a href="https://github.com/addaix/beaconry/commit/e5c759a61d65ade5c9f7a9737199a5aaba9404f6"><code>e5c759a61d65ade5c9f7a9737199a5aaba9404f6</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1862,9 +1945,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/beaconry</code>                                                               |
-| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/47570796522">47570796522</a>      |
+| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/47696659626">47696659626</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>238394e2e0e9b9276dd782ef9935a726dcec443b</code> (in the history of the built commit) |
+| Event commit | <code>e5c759a61d65ade5c9f7a9737199a5aaba9404f6</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1889,13 +1972,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/beaconry/0.0.4/">0.0.4</a>, newer than the documented version (0.0.3).
+Latest release: <a href="https://pypi.org/project/beaconry/0.0.4/">0.0.4</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 238394e2e0e9b9276dd782ef9935a726dcec443b
+git checkout e5c759a61d65ade5c9f7a9737199a5aaba9404f6
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

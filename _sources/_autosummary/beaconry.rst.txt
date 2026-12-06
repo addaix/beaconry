@@ -24,6 +24,7 @@
       knobs
       notice_level
       notify
+      notices_sender
       ntfy_sender
       parse_state
       resolve_policy

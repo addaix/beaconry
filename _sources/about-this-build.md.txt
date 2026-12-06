@@ -5,19 +5,17 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-05 21:23 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/238394e2e0e9b9276dd782ef9935a726dcec443b"><code>238394e</code></a> on branch <code>main</code>, for **beaconry 0.0.3** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 20:18 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/e5c759a61d65ade5c9f7a9737199a5aaba9404f6"><code>e5c759a</code></a> on branch <code>main</code>, for **beaconry 0.0.4** (from <code>pyproject.toml</code>).
 
-:::{warning}
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.3) is behind the latest release on PyPI (0.0.4): `pip install beaconry` gives newer code than these docs describe.
+:::{note}
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 :::
 
 ## Source
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/beaconry/commit/238394e2e0e9b9276dd782ef9935a726dcec443b"><code>238394e2e0e9b9276dd782ef9935a726dcec443b</code></a> |
+| Commit | <a href="https://github.com/addaix/beaconry/commit/e5c759a61d65ade5c9f7a9737199a5aaba9404f6"><code>e5c759a61d65ade5c9f7a9737199a5aaba9404f6</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -28,9 +26,9 @@ The documentation and the package may be misaligned:
 | | |
 |---|---|
 | Repository | <code>addaix/beaconry</code> |
-| Run | <a href="https://github.com/addaix/beaconry/actions/runs/47570796522">47570796522</a> |
+| Run | <a href="https://github.com/addaix/beaconry/actions/runs/47696659626">47696659626</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>238394e2e0e9b9276dd782ef9935a726dcec443b</code> (in the history of the built commit) |
+| Event commit | <code>e5c759a61d65ade5c9f7a9737199a5aaba9404f6</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -55,13 +53,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/beaconry/0.0.4/">0.0.4</a>, newer than the documented version (0.0.3).
+Latest release: <a href="https://pypi.org/project/beaconry/0.0.4/">0.0.4</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 238394e2e0e9b9276dd782ef9935a726dcec443b
+git checkout e5c759a61d65ade5c9f7a9737199a5aaba9404f6
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

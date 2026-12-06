@@ -45,6 +45,7 @@ reads who changed what ([`audit()`](#beaconry.audit)).
 | [`knobs`](#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default).                                                     |
 | [`notice_level`](#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](#beaconry.default_level) among its checks.           |
 | [`notify`](#beaconry.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.                                                      |
+| [`notices_sender`](#beaconry.notices_sender)(\*[, notifier, settings, ...])      | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                                      |
 | [`ntfy_sender`](#beaconry.ntfy_sender)(\*[, topic, topic_file, ...])          | A sender that POSTs a notice to an ntfy topic.                                                                                  |
 | [`parse_state`](#beaconry.parse_state)(raw)                                   | An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.                                                   |
 | [`resolve_policy`](#beaconry.resolve_policy)([policy, source, base])             | The [`Policy`](#beaconry.Policy) for `source`, from a policy, settings data, or nothing.             |
@@ -385,6 +386,31 @@ A notice about cleared checks only (`resolved`, `recovered`) is `info`.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### beaconry.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry')
+
+A sender that delivers through the `notices` facade (`beaconry[notices]`).
+
+`notifier` is a ready `notices.Notifier`; by default one is made on first send
+from `settings` (a path or mapping, see `notices.config`; default: the notices
+settings file, else the `ntfy` channel with `$NTFY_TOPIC`). The channels are the
+ones the notices routes pick for the notice’s kind and source.
+
+`reveal` is whether a *public* relay (ntfy.sh) may show the title and text. It is
+off: a public relay then gets only a generic line, while private channels (Slack,
+Apple Reminders, macOS, a self-hosted ntfy with `exposure = "private"`) get the full
+notice. [`ntfy_sender()`](#beaconry.ntfy_sender), the default `send=`, still sends everything as before.
+
+Each beaconry notice is a new notices id (`notices_id()`), so a reminder arrives
+as a new push, as with [`ntfy_sender()`](#beaconry.ntfy_sender). beaconry’s history is the record, so the
+default notifier keeps its ledger in memory: one file per beaconry notice in the
+shared notices ledger would never be pruned (beaconry never retracts). A copy the
+facade holds (a test run) is not a delivery; when some channels fail and others
+deliver, the failures are written to stderr. `send.secrets()` returns the resolved
+topics and tokens, so the scrubber keeps them out of what is sent and recorded.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
 ### beaconry.notify(notice, , send=None, history=None, scrub=None, secrets=())
 
