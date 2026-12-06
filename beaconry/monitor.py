@@ -25,6 +25,7 @@ of the story.
 
 from __future__ import annotations
 
+from typing import Any
 import sys
 import time
 from collections.abc import Callable, Iterable, MutableMapping
@@ -40,7 +41,7 @@ def _history(history) -> History:
     return history if isinstance(history, History) else History(history)
 
 
-def _deliver(notice: Notice, send) -> dict:
+def _deliver(notice: Notice, send) -> dict[str, Any]:
     """Send ``notice``; the delivery record, whatever happened.
 
     A sender may return ``(ok, error)`` or a bare ``ok``; only an exception or a false
@@ -59,7 +60,7 @@ def _deliver(notice: Notice, send) -> dict:
     }
 
 
-def _literal_secrets(send, secrets) -> tuple:
+def _literal_secrets(send, secrets) -> tuple[Any, ...]:
     sender_secrets = getattr(send, "secrets", None)
     return (*secrets, *(sender_secrets() if callable(sender_secrets) else ()))
 
@@ -83,9 +84,9 @@ def _defaults(send, gather, scrub):
 def notify(
     notice,
     *,
-    send: Callable | None = None,
-    history: History | MutableMapping | None = None,
-    scrub: Callable | None = None,
+    send: Callable[..., Any] | None = None,
+    history: History | MutableMapping[str, Any] | None = None,
+    scrub: Callable[..., Any] | None = None,
     secrets: Iterable[str] = (),
 ) -> Notice:
     """Scrub, send and record one notice; return it with its ``id`` and ``delivery``.
@@ -108,7 +109,7 @@ def notify(
     return notice
 
 
-def _read_state(state_store, source) -> dict:
+def _read_state(state_store, source) -> dict[str, Any]:
     """The persisted state, or ``{}`` when it is missing or unreadable (a torn write)."""
     try:
         return parse_state(state_store.get(source))
@@ -134,7 +135,7 @@ def _state_store(state_store):
     return state_store
 
 
-def _stored_settings(settings_store, source, now) -> tuple[Policy, list, list]:
+def _stored_settings(settings_store, source, now) -> tuple[Policy, list[Any], list[Any]]:
     """The source's stored policy, silences and acks; the defaults if unreadable."""
     from beaconry import settings
 
@@ -151,20 +152,20 @@ def _stored_settings(settings_store, source, now) -> tuple[Policy, list, list]:
 
 
 def tick(
-    checks: Iterable,
+    checks: Iterable[Any],
     *,
     source: str,
-    history: History | MutableMapping | None = None,
-    state_store: MutableMapping | None = None,
-    send: Callable | None = None,
-    gather: Callable | None = None,
-    scrub: Callable | None = None,
+    history: History | MutableMapping[str, Any] | None = None,
+    state_store: MutableMapping[str, Any] | None = None,
+    send: Callable[..., Any] | None = None,
+    gather: Callable[..., Any] | None = None,
+    scrub: Callable[..., Any] | None = None,
     policy=None,
-    settings_store: MutableMapping | None = None,
+    settings_store: MutableMapping[str, Any] | None = None,
     now: float | None = None,
     secrets: Iterable[str] = (),
     label: str | None = None,
-    level: Callable | None = None,
+    level: Callable[..., Any] | None = None,
 ) -> Notice | None:
     """Evaluate ``checks`` for ``source``; send, record and return the notice due, if any.
 
@@ -216,8 +217,12 @@ def tick(
 
 
 def adopt_state(
-    raw, *, source: str, state_store: MutableMapping | None = None, replace: bool = False
-) -> dict:
+    raw,
+    *,
+    source: str,
+    state_store: MutableMapping[str, Any] | None = None,
+    replace: bool = False,
+) -> dict[str, Any]:
     """Import a monitor's existing alert state (JSON or legacy one-line text) for ``source``.
 
     For a monitor moving onto beaconry: the state it kept (``raw``: file text, bytes or a
@@ -238,9 +243,9 @@ def adopt_state(
 def send_test(
     source: str,
     *,
-    history: History | MutableMapping | None = None,
-    send: Callable | None = None,
-    scrub: Callable | None = None,
+    history: History | MutableMapping[str, Any] | None = None,
+    send: Callable[..., Any] | None = None,
+    scrub: Callable[..., Any] | None = None,
     now: float | None = None,
     secrets: Iterable[str] = (),
     label: str | None = None,

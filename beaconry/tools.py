@@ -14,6 +14,7 @@ non-interactive ``PATH``), else ``beaconry``.
 
 from __future__ import annotations
 
+from typing import Any
 import json
 import os
 import re
@@ -78,7 +79,7 @@ def _remote(host: str, command: str, *positional, timeout: float = 60, **options
         raise RemoteError(f"ssh {host} {command}: the reply is not JSON") from None
 
 
-def _summary(n) -> dict:
+def _summary(n) -> dict[str, Any]:
     return {
         "id": n.id,
         "source": n.source,
@@ -92,7 +93,9 @@ def _summary(n) -> dict:
     }
 
 
-def latest(source: str | None = None, *, kind: str | None = None, on: str | None = None):
+def latest(
+    source: str | None = None, *, kind: str | None = None, on: str | None = None
+) -> dict[str, Any] | None:
     """The newest notice (of ``source``, of ``kind``) in full: its checks and evidence.
 
     One call answers "what did the <source> monitor last say, and why": the notice's
@@ -115,7 +118,7 @@ def list_notices(
     before: str | None = None,
     limit: int = 50,
     on: str | None = None,
-) -> list:
+) -> list[Any]:
     """Notices newest first, one summary each (id, source, ts, kind, level, title,
     delivered).
 
@@ -143,7 +146,7 @@ def list_notices(
     return [_summary(n) for n in hits]
 
 
-def show(id: str, *, on: str | None = None) -> dict:
+def show(id: str, *, on: str | None = None) -> dict[str, Any]:
     """The full notice with this ``id`` (as :func:`list_notices` gives it)."""
     if on:
         return _remote(on, "show", id)
@@ -153,14 +156,16 @@ def show(id: str, *, on: str | None = None) -> dict:
         raise KeyError(f"no notice {id!r}") from None
 
 
-def sources(*, on: str | None = None) -> list:
+def sources(*, on: str | None = None) -> list[Any]:
     """The sources that have notices."""
     if on:
         return _remote(on, "sources")
     return History().sources()
 
 
-def settings(source: str | None = None, *, on: str | None = None):
+def settings(
+    source: str | None = None, *, on: str | None = None
+) -> dict[str, Any] | list[dict[str, Any]]:
     """How a source alerts: its declared knobs, its policy and its active silences.
 
     For each knob and policy field: the current ``value``, the ``default``, whether it
@@ -183,7 +188,7 @@ def set_knob(
     by: str,
     reason: str | None = None,
     on: str | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Set a declared knob or policy field of ``source``; returns the audit record.
 
     ``name`` is a knob the source's monitor declared, or a policy field
@@ -206,7 +211,7 @@ def silence(
     reason: str,
     by: str,
     on: str | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Silence the failing checks of ``source`` that ``match`` covers, for a while.
 
     ``match`` is a check key or a glob (``svc:*``). Give exactly one of ``for_`` (a
@@ -232,7 +237,7 @@ def unsilence(
     by: str,
     reason: str | None = None,
     on: str | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """End the silence ``id`` of ``source`` now; returns it, marked ended."""
     if on:
         return _remote(on, "unsilence", source, id, by=by, reason=reason)
@@ -246,7 +251,7 @@ def ack(
     by: str,
     reason: str | None = None,
     on: str | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops
     repeating on every run and falls back to slow reminders until it clears. If it
     turns critical again later, it repeats again. Returns the acknowledgement.
@@ -262,7 +267,7 @@ def audit(
     since: str | None = None,
     limit: int = 50,
     on: str | None = None,
-) -> list:
+) -> list[Any]:
     """Settings changes newest first: ts, source, what, name, old, new, by, reason.
 
     ``since`` is a duration (``2d``, ``6h``) or an ISO time.

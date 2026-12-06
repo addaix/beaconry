@@ -13,6 +13,7 @@ history. In a client configuration::
 
 from __future__ import annotations
 
+from typing import Any
 from beaconry.tools import READ_TOOLS, WRITE_TOOLS
 
 __all__ = ["INSTRUCTIONS", "annotations", "main", "mk_server", "refs"]
@@ -41,7 +42,7 @@ def refs(*, read_only: bool = False) -> list[str]:
     return [f"beaconry.tools:{f.__name__}" for f in funcs]
 
 
-def annotations(*, read_only: bool = False) -> dict:
+def annotations(*, read_only: bool = False) -> dict[str, Any]:
     """MCP tool annotations: reads are read-only; writes change state but delete nothing."""
     out = {f.__name__: {"readOnlyHint": True} for f in READ_TOOLS}
     if not read_only:
@@ -54,7 +55,7 @@ def annotations(*, read_only: bool = False) -> dict:
     return out
 
 
-def mk_server(*, read_only: bool = False, instructions: str = INSTRUCTIONS):
+def mk_server(*, read_only: bool = False, instructions: str = INSTRUCTIONS) -> Any:
     """A FastMCP server over the exposed tools (not started)."""
     from py2mcp import mk_mcp_from_refs
 

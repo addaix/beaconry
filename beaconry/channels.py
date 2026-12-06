@@ -16,6 +16,7 @@ as the ntfy topic).
 
 from __future__ import annotations
 
+from typing import Any
 import os
 import sys
 import urllib.request
@@ -180,7 +181,9 @@ def notices_id(notice: Notice, *, prefix: str = "beaconry") -> str:
     return "/".join((*parts, uuid.uuid4().hex[:8]))
 
 
-def to_notices_notice(notice: Notice, *, reveal: bool = False, prefix: str = "beaconry"):
+def to_notices_notice(
+    notice: Notice, *, reveal: bool = False, prefix: str = "beaconry"
+) -> Any:
     """The ``notices.Notice`` a beaconry :class:`~beaconry.model.Notice` becomes.
 
     The kind (``alert``, ``reminder``, ``resolved``, ...) is the notices ``kind`` and the
@@ -217,7 +220,7 @@ def _delivery(receipts) -> tuple[bool, str]:
     return any(r.status in _NOTICES_DELIVERED for r in receipts), failures
 
 
-def _notices_secrets(nf) -> tuple:
+def _notices_secrets(nf) -> tuple[Any, ...]:
     """The resolved topics and tokens of a notifier's channels and inbox, and
     ``$NTFY_TOPIC`` (the default ntfy channel's topic): literal values to scrub.
 
@@ -300,7 +303,7 @@ def notices_sender(
             print(f"beaconry: partly delivered; {failures}", file=sys.stderr, flush=True)
         return ok, "" if ok else failures
 
-    def secrets() -> tuple:
+    def secrets() -> tuple[Any, ...]:
         try:
             return _notices_secrets(get_notifier())
         except Exception:  # noqa: BLE001 - no notices, no secrets of its own

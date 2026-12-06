@@ -135,7 +135,7 @@ _PARTS = {"knob": "knobs", "policy": "policy"}
 # --------------------------------------------------------------------------- #
 
 
-def _store(store, *, write: bool = False) -> MutableMapping:
+def _store(store, *, write: bool = False) -> MutableMapping[str, Any]:
     """``store``, or the default one; reading a default that was never written is ``{}``.
 
     Reading must not create the data folder: a monitor (or a test) that never tuned
@@ -154,7 +154,7 @@ def _warn(msg: str) -> None:
     print(f"beaconry: {msg}", file=sys.stderr, flush=True)
 
 
-def _doc(store, source: str) -> dict:
+def _doc(store, source: str) -> dict[str, Any]:
     """The source's settings document, with its three parts always present."""
     raw = store.get(check_source(source))
     doc = dict(raw) if isinstance(raw, Mapping) else {}
@@ -238,7 +238,7 @@ def _coerce(value, typ: str, what: str):
     return x
 
 
-def _validated(spec: Mapping, value, what: str):
+def _validated(spec: Mapping[str, Any], value, what: str):
     """``value`` coerced to the spec's type and checked against its range."""
     value = _coerce(value, spec["type"], what)
     if spec.get("min") is not None and value < spec["min"]:
@@ -248,7 +248,7 @@ def _validated(spec: Mapping, value, what: str):
     return value
 
 
-def _check_spec(name: str, spec) -> dict:
+def _check_spec(name: str, spec) -> dict[str, Any]:
     """A knob declaration, normalised, or ``ValueError`` naming what is wrong."""
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise ValueError(f"invalid knob name {name!r}: use letters, digits and '_'")
@@ -285,7 +285,12 @@ def _check_spec(name: str, spec) -> dict:
 # --------------------------------------------------------------------------- #
 
 
-def declare(source: str, knobs: Mapping, *, store: MutableMapping | None = None) -> dict:
+def declare(
+    source: str,
+    knobs: Mapping[str, Any],
+    *,
+    store: MutableMapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """Declare what may be tuned for ``source``; returns the normalised declaration.
 
     ``knobs`` maps each name to ``{"default": v, "type": "int|float|str|bool", "min": ?,
@@ -305,7 +310,9 @@ def declare(source: str, knobs: Mapping, *, store: MutableMapping | None = None)
     return declared["knobs"]
 
 
-def declarations(source: str, *, store: MutableMapping | None = None) -> dict:
+def declarations(
+    source: str, *, store: MutableMapping[str, Any] | None = None
+) -> dict[str, Any]:
     """The knobs declared for ``source`` (name -> spec); ``{}`` when none are."""
     store = _store(store)
     key = _DECLARED + check_source(source)
@@ -314,7 +321,7 @@ def declarations(source: str, *, store: MutableMapping | None = None) -> dict:
     return dict(knobs) if isinstance(knobs, Mapping) else {}
 
 
-def _spec(source: str, name: str, store) -> tuple[str, dict]:
+def _spec(source: str, name: str, store) -> tuple[str, dict[str, Any]]:
     """``("knob" | "policy", spec)`` for ``name``, or ``KeyError`` for an undeclared one."""
     if name in POLICY_KNOBS:
         return "policy", POLICY_KNOBS[name]
@@ -325,7 +332,9 @@ def _spec(source: str, name: str, store) -> tuple[str, dict]:
     raise KeyError(f"{source}: no knob {name!r} is declared; known: {', '.join(known)}")
 
 
-def _effective(source: str, name: str, spec: Mapping, stored: Mapping) -> Any:
+def _effective(
+    source: str, name: str, spec: Mapping[str, Any], stored: Mapping[str, Any]
+) -> Any:
     """The stored override if it is still valid for ``spec``, else the default."""
     if name not in stored:
         return spec["default"]
@@ -336,14 +345,16 @@ def _effective(source: str, name: str, spec: Mapping, stored: Mapping) -> Any:
         return spec["default"]
 
 
-def knob(source: str, name: str, *, store: MutableMapping | None = None):
+def knob(source: str, name: str, *, store: MutableMapping[str, Any] | None = None) -> Any:
     """The current value of a declared knob (or policy field) of ``source``."""
     store = _store(store)
     part, spec = _spec(source, name, store)
     return _effective(source, name, spec, _doc(store, source)[_PARTS[part]])
 
 
-def knobs(source: str, *, store: MutableMapping | None = None) -> dict:
+def knobs(
+    source: str, *, store: MutableMapping[str, Any] | None = None
+) -> dict[str, Any]:
     """The current value of every declared knob of ``source`` (override or default)."""
     store = _store(store)
     stored = _doc(store, source)["knobs"]
@@ -353,7 +364,9 @@ def knobs(source: str, *, store: MutableMapping | None = None) -> dict:
     }
 
 
-def stored_policy(source: str, *, store: MutableMapping | None = None) -> dict:
+def stored_policy(
+    source: str, *, store: MutableMapping[str, Any] | None = None
+) -> dict[str, Any]:
     """The policy fields stored for ``source`` (only the valid overrides)."""
     stored = _doc(_store(store), source)["policy"]
     return {
@@ -363,7 +376,9 @@ def stored_policy(source: str, *, store: MutableMapping | None = None) -> dict:
     }
 
 
-def source_policy(source: str, *, store: MutableMapping | None = None) -> Policy:
+def source_policy(
+    source: str, *, store: MutableMapping[str, Any] | None = None
+) -> Policy:
     """The :class:`~beaconry.model.Policy` of ``source``: code defaults < stored settings."""
     return Policy.from_mapping(stored_policy(source, store=store))
 
@@ -375,9 +390,9 @@ def set_knob(
     *,
     by: str,
     reason: str | None = None,
-    store: MutableMapping | None = None,
+    store: MutableMapping[str, Any] | None = None,
     now: float | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Set a declared knob (or a policy field) of ``source``; returns the audit record.
 
     ``value`` is validated against the declaration (type, ``min``, ``max``); text is
@@ -411,7 +426,7 @@ def set_knob(
 # --------------------------------------------------------------------------- #
 
 
-def is_active(s: Mapping, now: float) -> bool:
+def is_active(s: Mapping[str, Any], now: float) -> bool:
     """Whether silence ``s`` applies at ``now`` (not ended, not expired)."""
     if s.get("ended"):
         return False
@@ -422,7 +437,9 @@ def is_active(s: Mapping, now: float) -> bool:
         return False
 
 
-def silenced_by(key: str, silences: Iterable[Mapping], now: float) -> str | None:
+def silenced_by(
+    key: str, silences: Iterable[Mapping[str, Any]], now: float
+) -> str | None:
     """The id of the first active silence whose ``match`` covers check ``key``, if any.
 
     ``match`` is a check key or an ``fnmatch`` glob (``"svc:*"``).
@@ -445,7 +462,7 @@ def silence(
     for_: str | None = None,
     reason: str,
     by: str,
-    store: MutableMapping | None = None,
+    store: MutableMapping[str, Any] | None = None,
     now: float | None = None,
     max_seconds: float = MAX_SILENCE_SECONDS,
 ) -> str:
@@ -503,7 +520,7 @@ def silence(
     return sid
 
 
-def _pruned(silences: list, now: float) -> list:
+def _pruned(silences: list[Any], now: float) -> list[Any]:
     """``silences`` without those over and done with for longer than the retention."""
 
     def keep(s) -> bool:
@@ -524,9 +541,9 @@ def unsilence(
     *,
     by: str,
     reason: str | None = None,
-    store: MutableMapping | None = None,
+    store: MutableMapping[str, Any] | None = None,
     now: float | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """End silence ``id`` of ``source`` now; returns it. It stays listed, as ended."""
     check_source(source)
     by = _text(by, "by", limit=MAX_BY)
@@ -553,9 +570,9 @@ def silences(
     source: str,
     *,
     active_only: bool = True,
-    store: MutableMapping | None = None,
+    store: MutableMapping[str, Any] | None = None,
     now: float | None = None,
-) -> list:
+) -> list[Any]:
     """The silences of ``source`` (each with ``active``), oldest first."""
     now = _now(now)
     out = []
@@ -578,9 +595,9 @@ def ack(
     *,
     by: str,
     reason: str | None = None,
-    store: MutableMapping | None = None,
+    store: MutableMapping[str, Any] | None = None,
     now: float | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """Acknowledge critical checks of ``source``: they stop repeating on every run.
 
     ``keys`` is a check key, a list of them, or ``"all"``. An acknowledgement covers the
@@ -616,7 +633,7 @@ def ack(
     return new
 
 
-def ack_epoch(a: Mapping) -> float:
+def ack_epoch(a: Mapping[str, Any]) -> float:
     """The time of acknowledgement ``a`` (epoch seconds; 0 if unreadable).
 
     >>> ack_epoch({"keys": ["all"], "ts": "1970-01-01T00:01:00Z"})
@@ -628,7 +645,7 @@ def ack_epoch(a: Mapping) -> float:
         return 0.0
 
 
-def acks(source: str, *, store: MutableMapping | None = None) -> list:
+def acks(source: str, *, store: MutableMapping[str, Any] | None = None) -> list[Any]:
     """The acknowledgements of ``source`` (``{"id", "keys", "ts", "by", "reason"}``)."""
     return [a for a in _doc(_store(store), source)["acks"] if isinstance(a, Mapping)]
 
@@ -638,7 +655,7 @@ def acks(source: str, *, store: MutableMapping | None = None) -> list:
 # --------------------------------------------------------------------------- #
 
 
-def _record(store, source, what, name, old, new, by, reason, now) -> dict:
+def _record(store, source, what, name, old, new, by, reason, now) -> dict[str, Any]:
     record = {
         "ts": _iso(now),
         "source": source,
@@ -663,8 +680,8 @@ def audit(
     *,
     since=None,
     limit: int | None = 50,
-    store: MutableMapping | None = None,
-) -> list:
+    store: MutableMapping[str, Any] | None = None,
+) -> list[Any]:
     """Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 
     ``since`` is a duration (``"2d"``) or an ISO time.
@@ -696,7 +713,7 @@ def audit(
 # --------------------------------------------------------------------------- #
 
 
-def configured_sources(*, store: MutableMapping | None = None) -> list:
+def configured_sources(*, store: MutableMapping[str, Any] | None = None) -> list[Any]:
     """The sources that have declared knobs or stored settings."""
     out = set()
     for k in _store(store):
@@ -708,8 +725,11 @@ def configured_sources(*, store: MutableMapping | None = None) -> list:
 
 
 def view(
-    source: str, *, store: MutableMapping | None = None, now: float | None = None
-) -> dict:
+    source: str,
+    *,
+    store: MutableMapping[str, Any] | None = None,
+    now: float | None = None,
+) -> dict[str, Any]:
     """Everything about how ``source`` alerts: knobs, policy, active silences.
 
     Each knob and policy field comes with its ``value``, ``default``, ``overridden``

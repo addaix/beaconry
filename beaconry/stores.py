@@ -9,6 +9,7 @@ wherever a store is taken.
 
 from __future__ import annotations
 
+from typing import Any
 import os
 from collections.abc import MutableMapping
 from pathlib import Path
@@ -24,7 +25,7 @@ def beaconry_home() -> Path:
     )
 
 
-def json_store(rootdir) -> MutableMapping:
+def json_store(rootdir: str | os.PathLike[str]) -> MutableMapping[str, Any]:
     """A ``MutableMapping`` of JSON-serialisable values stored as ``<key>.json`` files.
 
     Keys may contain ``/`` (subfolders are created on write). Files that are not
@@ -42,6 +43,6 @@ def json_store(rootdir) -> MutableMapping:
     )
 
 
-def default_store(kind: str) -> MutableMapping:
+def default_store(kind: str) -> MutableMapping[str, Any]:
     """The default store for ``kind`` (``"history"`` or ``"state"``) under the data root."""
     return json_store(beaconry_home() / kind)
