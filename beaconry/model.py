@@ -33,13 +33,13 @@ INFO, NEEDS_ACTION, CRITICAL = "info", "needs-action", "critical"
 LEVELS = (INFO, NEEDS_ACTION, CRITICAL)
 
 
-def _known(cls, mapping: Mapping) -> dict:
+def _known(cls, mapping: Mapping[str, Any]) -> dict[str, Any]:
     """The items of ``mapping`` that name a field of the dataclass ``cls``."""
     names = {f.name for f in fields(cls)}
     return {k: v for k, v in mapping.items() if k in names}
 
 
-def _as_mapping(obj) -> Mapping:
+def _as_mapping(obj) -> Mapping[str, Any]:
     """A mapping view of a dict, a dataclass instance, or any object with attributes."""
     if isinstance(obj, Mapping):
         return obj
@@ -69,7 +69,7 @@ class Check:
     remedy: str = ""
     cause: str = ""
     volatile: bool = False
-    evidence_units: tuple = ()
+    evidence_units: tuple[Any, ...] = ()
     level: str = ""
 
     def __post_init__(self):
@@ -82,7 +82,7 @@ class Check:
         self.evidence_units = tuple(self.evidence_units or ())
 
     @classmethod
-    def from_mapping(cls, obj) -> Check:
+    def from_mapping(cls, obj: Any) -> Check:
         """A :class:`Check` from a dict, another check-like object, or a :class:`Check`.
 
         Unknown keys are ignored, so a richer record from another monitor is accepted.
@@ -91,7 +91,7 @@ class Check:
             return obj
         return cls(**_known(cls, _as_mapping(obj)))
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         """The check as a JSON-ready dict."""
         d = asdict(self)
         d["evidence_units"] = list(self.evidence_units)
@@ -116,7 +116,7 @@ def default_level(c: Check) -> str:
     return CRITICAL if c.status == CRIT else NEEDS_ACTION
 
 
-def notice_level(notice) -> str:
+def notice_level(notice: Notice | Mapping[str, Any]) -> str:
     """The level of a notice: the highest :func:`default_level` among its checks.
 
     A notice about cleared checks only (``resolved``, ``recovered``) is ``info``.
@@ -155,11 +155,11 @@ class Notice:
     title: str = ""
     body: str = ""
     priority: str = "default"
-    tags: tuple = ()
-    checks: list = field(default_factory=list)
-    silenced: list = field(default_factory=list)
-    evidence: dict = field(default_factory=dict)
-    delivery: dict = field(default_factory=dict)
+    tags: tuple[Any, ...] = ()
+    checks: list[Any] = field(default_factory=list)
+    silenced: list[Any] = field(default_factory=list)
+    evidence: dict[str, Any] = field(default_factory=dict)
+    delivery: dict[str, Any] = field(default_factory=dict)
     id: str = ""
 
     def __post_init__(self):
@@ -168,13 +168,13 @@ class Notice:
         self.tags = tuple(self.tags or ())
 
     @classmethod
-    def from_mapping(cls, obj) -> Notice:
+    def from_mapping(cls, obj: Any) -> Notice:
         """A :class:`Notice` from a dict (unknown keys ignored) or a :class:`Notice`."""
         if isinstance(obj, cls):
             return obj
         return cls(**_known(cls, _as_mapping(obj)))
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         """The notice as a JSON-ready dict."""
         d = asdict(self)
         d["tags"] = list(self.tags)
@@ -232,7 +232,9 @@ class Policy:
             )
 
     @classmethod
-    def from_mapping(cls, mapping: Mapping, *, base: Policy | None = None) -> Policy:
+    def from_mapping(
+        cls, mapping: Mapping[str, Any], *, base: Policy | None = None
+    ) -> Policy:
         """``base`` (default: the defaults) with the policy fields ``mapping`` names."""
         return replace(base or cls(), **_known(cls, mapping or {}))
 

@@ -22,6 +22,7 @@ plus the enumerations ``Status``, ``Level``, ``NoticeKind``, ``KnobType``, ``Aud
 
 from __future__ import annotations
 
+from typing import Any
 from dataclasses import MISSING, fields
 
 from beaconry.model import LEVELS, NOTICE_KINDS, STATUS_RANK, Check, Notice, Policy
@@ -32,7 +33,7 @@ SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 #: What each settings change is, as the audit records it.
 AUDIT_WHATS = ("knob", "policy", "silence", "unsilence", "ack")
 
-_ANY: dict = {}
+_ANY: dict[str, Any] = {}
 _STR = {"type": "string"}
 _NULLABLE_STR = {"type": ["string", "null"]}
 _STRS = {"type": "array", "items": _STR}
@@ -49,11 +50,13 @@ _JSON_TYPES = {
 }
 
 
-def _ref(name: str) -> dict:
+def _ref(name: str) -> dict[str, Any]:
     return {"$ref": f"#/$defs/{name}"}
 
 
-def _from_dataclass(cls, overrides: dict, *, description: str = "") -> dict:
+def _from_dataclass(
+    cls, overrides: dict[str, Any], *, description: str = ""
+) -> dict[str, Any]:
     """An object schema from a dataclass: one property per field, typed from its
     annotation unless ``overrides`` names it; fields with no default are required."""
     props, required = {}, []
@@ -68,7 +71,9 @@ def _from_dataclass(cls, overrides: dict, *, description: str = "") -> dict:
     return out
 
 
-def _obj(props: dict, required, *, description: str = "", extra=None) -> dict:
+def _obj(
+    props: dict[str, Any], required, *, description: str = "", extra=None
+) -> dict[str, Any]:
     out = {"type": "object", "properties": props, "required": list(required)}
     if extra is not None:
         out["additionalProperties"] = extra
@@ -77,7 +82,7 @@ def _obj(props: dict, required, *, description: str = "", extra=None) -> dict:
     return out
 
 
-def json_schema() -> dict:
+def json_schema() -> dict[str, Any]:
     """The JSON Schema (draft 2020-12) of beaconry's records, as a dict."""
     check = _from_dataclass(
         Check,

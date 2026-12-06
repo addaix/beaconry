@@ -24,6 +24,7 @@ asks the other machine for). Each command is a thin wrapper over the same functi
 
 from __future__ import annotations
 
+from typing import Any
 import functools
 import json as _json
 
@@ -41,7 +42,7 @@ def _first_line(s: str, width: int = 160) -> str:
     return line if len(line) <= width else line[: width - 3] + "..."
 
 
-def format_notice(n: dict) -> str:
+def format_notice(n: dict[str, Any]) -> str:
     """A notice as a few lines: header, body, checks (with remedies), evidence summary."""
     d = n.get("delivery") or {}
     delivered = (
@@ -88,7 +89,9 @@ def _errors_as_command_errors(func):
 
 
 @_errors_as_command_errors
-def latest(source: str = None, *, kind: str = None, json: bool = False, on: str = None):
+def latest(
+    source: str = None, *, kind: str = None, json: bool = False, on: str = None
+) -> str:
     """The newest notice (of SOURCE), with its checks, remedies and evidence."""
     n = tools.latest(source, kind=kind, on=on)
     if json:
@@ -108,7 +111,7 @@ def list_(
     limit: int = 50,
     json: bool = False,
     on: str = None,
-):
+) -> str:
     """Notices newest first, one line each (SINCE: a duration like 2d, or an ISO time)."""
     hits = tools.list_notices(
         source,
@@ -131,20 +134,20 @@ def list_(
 
 
 @_errors_as_command_errors
-def show(id: str, *, json: bool = False, on: str = None):
+def show(id: str, *, json: bool = False, on: str = None) -> str:
     """The full notice with this ID."""
     n = tools.show(id, on=on)
     return _dumps(n) if json else format_notice(n)
 
 
 @_errors_as_command_errors
-def sources(*, json: bool = False, on: str = None):
+def sources(*, json: bool = False, on: str = None) -> str:
     """The sources that have notices."""
     s = tools.sources(on=on)
     return _dumps(s) if json else ("\n".join(s) or "no sources")
 
 
-def format_settings(v: dict) -> str:
+def format_settings(v: dict[str, Any]) -> str:
     """A source's settings as a few lines: knobs, policy, active silences."""
     out = [f"{v['source']}:"]
 
@@ -180,7 +183,7 @@ def format_settings(v: dict) -> str:
 
 
 @_errors_as_command_errors
-def settings(source: str = None, *, json: bool = False, on: str = None):
+def settings(source: str = None, *, json: bool = False, on: str = None) -> str:
     """How SOURCE alerts: declared knobs (current, default, help), policy, silences."""
     v = tools.settings(source, on=on)
     if json:
@@ -199,7 +202,7 @@ def set_(
     reason: str = None,
     json: bool = False,
     on: str = None,
-):
+) -> str:
     """Set knob (or policy field) NAME of SOURCE to VALUE, within its declared range."""
     r = tools.set_knob(source, name, value, by=by, reason=reason, on=on)
     if json:
@@ -218,7 +221,7 @@ def silence(
     by: str = None,
     json: bool = False,
     on: str = None,
-):
+) -> str:
     """Silence SOURCE's failing checks matching MATCH (a key or a glob) for a while."""
     s = tools.silence(source, match, for_=for_, until=until, reason=reason, by=by, on=on)
     if json:
@@ -235,7 +238,7 @@ def unsilence(
     reason: str = None,
     json: bool = False,
     on: str = None,
-):
+) -> str:
     """End silence ID of SOURCE now."""
     s = tools.unsilence(source, id, by=by, reason=reason, on=on)
     return _dumps(s) if json else f"ended silence {s['id']} ({s['match']}) on {source}"
@@ -249,7 +252,7 @@ def audit(
     limit: int = 50,
     json: bool = False,
     on: str = None,
-):
+) -> str:
     """Settings changes newest first: who changed what, from what, to what, and why."""
     records = tools.audit(source, since=since, limit=limit, on=on)
     if json:
@@ -278,20 +281,20 @@ def ack(
     reason: str = None,
     json: bool = False,
     on: str = None,
-):
+) -> str:
     """Acknowledge critical check KEY of SOURCE (or all): it stops repeating every run."""
     a = tools.ack(source, key, by=by, reason=reason, on=on)
     return _dumps(a) if json else f"acknowledged {', '.join(a['keys'])} on {source}"
 
 
-def schema():
+def schema() -> str:
     """The JSON Schema of beaconry's records (for another language's types)."""
     from beaconry.schema import json_schema
 
     return _dumps(json_schema())
 
 
-def mcp(*, read_only: bool = False):
+def mcp(*, read_only: bool = False) -> None:
     """Serve the tools over MCP on stdio (needs the extra: beaconry[mcp])."""
     from beaconry import mcp as _mcp
 

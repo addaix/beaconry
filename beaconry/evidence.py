@@ -9,6 +9,7 @@ missing, it gathers nothing rather than failing.
 
 from __future__ import annotations
 
+from typing import Any
 import shutil
 import subprocess
 import sys
@@ -46,8 +47,8 @@ def journal(
 
 
 def gather_default(
-    checks: Iterable, *, lines: int = 50, since: str = "30 min ago"
-) -> dict:
+    checks: Iterable[Any], *, lines: int = 50, since: str = "30 min ago"
+) -> dict[str, Any]:
     """``{"journal": {unit: text}}`` for the units the ``checks`` name, or ``{}``."""
     units: list[str] = []
     for c in checks:

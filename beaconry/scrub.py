@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from typing import Any
 
 REDACTED = "[REDACTED]"
 
@@ -147,7 +148,7 @@ def scrub_text(text: str, *, secrets: Iterable[str] = ()) -> str:
     )
 
 
-def scrub(obj, *, secrets: Iterable[str] = ()):
+def scrub(obj: Any, *, secrets: Iterable[str] = ()) -> Any:
     """A copy of ``obj`` (str, mapping, list/tuple, or scalar) with secrets redacted.
 
     A mapping value whose key sounds secret (``password``, ``api_key``, ``NTFY_TOPIC``)

@@ -16,10 +16,11 @@ True
 
 from __future__ import annotations
 
+from typing import Any
 import re
 import secrets as _secrets
 import time
-from collections.abc import Iterator, MutableMapping
+from collections.abc import Iterator, Mapping, MutableMapping
 from datetime import datetime, timezone
 
 from beaconry.model import LEVELS, Notice, notice_level
@@ -51,7 +52,7 @@ def _parse_ts(ts: str) -> datetime:
     return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-def parse_duration(text) -> float:
+def parse_duration(text: str) -> float:
     """Seconds in a duration like ``"90s"``, ``"30m"``, ``"4h"``, ``"2d"`` or ``"1w"``.
 
     >>> parse_duration("4h"), parse_duration("1.5d")
@@ -67,7 +68,7 @@ def parse_duration(text) -> float:
     return float(m.group(1)) * _SECONDS[m.group(2).lower()]
 
 
-def parse_since(since, *, now: float | None = None) -> str:
+def parse_since(since: str | datetime, *, now: float | None = None) -> str:
     """An ISO-UTC lower bound from a duration (``"2d"``, ``"6h"``), an ISO time, or a datetime.
 
     >>> parse_since("2d", now=2 * 86400)
@@ -105,14 +106,14 @@ def _order(key: str) -> tuple[str, str]:
 class History:
     """Notices, newest first, in a ``MutableMapping`` (default: JSON files on disk)."""
 
-    def __init__(self, store: MutableMapping | None = None):
+    def __init__(self, store: MutableMapping[str, Any] | None = None):
         if store is None:
             from beaconry.stores import default_store
 
             store = default_store("history")
         self.store = store
 
-    def add(self, notice) -> str:
+    def add(self, notice: Notice | Mapping[str, Any]) -> str:
         """Record ``notice`` (a :class:`Notice` or dict); return its new id."""
         notice = Notice.from_mapping(notice)
         source = check_source(notice.source)
@@ -141,7 +142,13 @@ class History:
         return sorted(keys, key=_order, reverse=True)
 
     def _iter(
-        self, source=None, *, since=None, kind=None, level=None, before=None
+        self,
+        source: str | None = None,
+        *,
+        since: str | datetime | None = None,
+        kind: str | None = None,
+        level: str | None = None,
+        before: str | None = None,
     ) -> Iterator[Notice]:
         floor = parse_since(since).replace("-", "").replace(":", "") if since else None
         if level is not None and level not in LEVELS:
@@ -173,7 +180,7 @@ class History:
         self,
         source: str | None = None,
         *,
-        since=None,
+        since: str | datetime | None = None,
         kind: str | None = None,
         q: str | None = None,
         level: str | None = None,

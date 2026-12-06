@@ -41,6 +41,7 @@ use it.
 
 from __future__ import annotations
 
+from typing import Any
 import hashlib
 import json
 import re
@@ -113,7 +114,7 @@ def _hash(parts) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
-def parse_state(raw) -> dict:
+def parse_state(raw) -> dict[str, Any]:
     """An alert state as a dict, from ``None``, a dict, JSON text, or the legacy line.
 
     >>> parse_state(None)
@@ -169,21 +170,21 @@ class Decision:
     """
 
     notice: Notice | None
-    on_sent: dict
-    on_failed: dict
+    on_sent: dict[str, Any]
+    on_failed: dict[str, Any]
 
 
 def evaluate(
-    checks: Iterable,
+    checks: Iterable[Any],
     state=None,
     *,
     now: float,
     policy=None,
     source: str = "",
     label: str | None = None,
-    silences: Iterable = (),
-    acks: Iterable = (),
-    level: Callable | None = None,
+    silences: Iterable[Any] = (),
+    acks: Iterable[Any] = (),
+    level: Callable[..., Any] | None = None,
 ) -> Decision:
     """Decide what to notify about ``checks``, given the last ``state``, at time ``now``.
 
@@ -307,7 +308,7 @@ def evaluate(
             lines.append("Critical repeats on every run until fixed or acknowledged.")
         return "\n".join(lines)
 
-    def persisted(alerted, pending, *, pushed=False, reminder=False) -> dict:
+    def persisted(alerted, pending, *, pushed=False, reminder=False) -> dict[str, Any]:
         pending = [] if pushed else list(pending)  # a push tells what was resolved
         out = dict(state)
         out.pop("legacy", None)
@@ -430,18 +431,23 @@ def evaluate(
     return Decision(None, quiet, dict(quiet))
 
 
-def _level(level: Callable, c: Check) -> str:
+def _level(level: Callable[..., Any], c: Check) -> str:
     lvl = level(c)
     if lvl not in LEVELS:
         raise ValueError(f"level({c.key!r}) must be one of {LEVELS}, not {lvl!r}")
     return lvl
 
 
-def _dict(x) -> dict:
+def _dict(x) -> dict[str, Any]:
     return dict(x) if isinstance(x, dict) else {}
 
 
-def _migrate_alerted(alerted: dict, levels: dict, by_key: dict, level: Callable) -> dict:
+def _migrate_alerted(
+    alerted: dict[str, Any],
+    levels: dict[str, Any],
+    by_key: dict[str, Any],
+    level: Callable[..., Any],
+) -> dict[str, Any]:
     """The record of what was told as ``{key: level}``, from any format a state held.
 
     Older states held the check's alert part (``"key:status"``, ``"key:status:cause"``
