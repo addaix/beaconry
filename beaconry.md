@@ -1,4 +1,4 @@
-> built 2026-12-06 20:18 UTC from e5c759a (main) · beaconry 0.0.4. Details: build_info.json
+> built 2026-12-06 23:05 UTC from e1d82c0 (main) · beaconry 0.0.5. Details: build_info.json
 
 # index.html.md
 
@@ -1925,7 +1925,7 @@ End the silence `id` of `source` now; returns it, marked ended.
 
 # About this build
 
-This documentation was built on **2026-12-06 20:18 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/e5c759a61d65ade5c9f7a9737199a5aaba9404f6"><code>e5c759a</code></a> on branch <code>main</code>, for **beaconry 0.0.4** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-06 23:05 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/e1d82c0378ecfd3b0a401a200c5a05b6999ffc3d"><code>e1d82c0</code></a> on branch <code>main</code>, for **beaconry 0.0.5** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1934,7 +1934,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/beaconry/commit/e5c759a61d65ade5c9f7a9737199a5aaba9404f6"><code>e5c759a61d65ade5c9f7a9737199a5aaba9404f6</code></a> |
+| Commit              | <a href="https://github.com/addaix/beaconry/commit/e1d82c0378ecfd3b0a401a200c5a05b6999ffc3d"><code>e1d82c0378ecfd3b0a401a200c5a05b6999ffc3d</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -1945,9 +1945,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/beaconry</code>                                                               |
-| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/47696659626">47696659626</a>      |
+| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/47713898476">47713898476</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>e5c759a61d65ade5c9f7a9737199a5aaba9404f6</code> (in the history of the built commit) |
+| Event commit | <code>e1d82c0378ecfd3b0a401a200c5a05b6999ffc3d</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1972,13 +1972,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/beaconry/0.0.4/">0.0.4</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/beaconry/0.0.5/">0.0.5</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout e5c759a61d65ade5c9f7a9737199a5aaba9404f6
+git checkout e1d82c0378ecfd3b0a401a200c5a05b6999ffc3d
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
