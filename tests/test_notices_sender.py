@@ -70,6 +70,8 @@ def test_the_notice_reaches_the_channel_as_before():
         ("default", "normal"),
         ("max", "urgent"),
         ("urgent", "urgent"),
+        ("5", "urgent"),
+        ("1", "min"),
         ("bogus", "normal"),
     ],
 )
@@ -159,3 +161,74 @@ def test_notify_records_the_notices_delivery_in_the_history():
         )
     assert n.delivery == {"ok": True, "channel": "notices", "error": ""}
     assert History(history).latest("box").title == "box: 1 issue(s)"
+
+
+def test_a_partial_delivery_is_ok_and_the_failed_channel_is_reported(capsys):
+    good, bad = RecordingChannel("good"), Broken("bad")
+    nf = Notifier(
+        {"default": ["good", "bad"]}, ledger={}, channels={"good": good, "bad": bad}
+    )
+    with no_network():
+        assert notices_sender(notifier=nf)(_alert()) == (True, "")
+    assert len(_sent(good)) == 1
+    err = capsys.readouterr().err
+    assert "partly delivered" in err and "bad" in err and "relay down" in err
+
+
+def test_every_channel_failing_is_a_failed_delivery():
+    nf = Notifier(
+        {"default": ["a", "b"]}, ledger={}, channels={"a": Broken("a"), "b": Broken("b")}
+    )
+    ok, err = notices_sender(notifier=nf)(_alert())
+    assert ok is False and "a: " in err and "b: " in err
+
+
+def test_the_default_notifier_keeps_no_ledger_on_disk(tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTICES_HOME", str(tmp_path))
+    built = []
+
+    class Spy(Notifier):
+        def __init__(self, settings=None, **kw):
+            built.append(kw)
+            super().__init__(settings, channels={"rec": RecordingChannel("rec")}, **kw)
+
+    monkeypatch.setattr("notices.Notifier", Spy)
+    with no_network():
+        assert notices_sender(settings={"default": ["rec"]})(_alert())[0] is True
+    [kw] = built
+    assert list(kw) == ["ledger"] and type(kw["ledger"]) is dict  # in memory
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_secrets_are_the_resolved_topics_and_tokens(monkeypatch):
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic-123")
+    monkeypatch.setenv("SLACK_TOK", "xoxb-secret")
+    settings = {
+        "channels": {
+            "phone": {"plugin": "ntfy", "topic": "my-topic-456"},
+            "chat": {"plugin": "slack", "token": "env:SLACK_TOK"},
+            "gone": {"plugin": "ntfy", "topic": "env:NOT_SET_ANYWHERE"},
+        },
+        "inbox": {"topic": "inbox-789"},
+    }
+    send = notices_sender(settings=settings)
+    assert set(send.secrets()) == {
+        "my-topic-456",
+        "xoxb-secret",
+        "inbox-789",
+        "env-topic-123",
+    }
+
+
+def test_notify_scrubs_the_topic_from_what_it_sends_and_records(monkeypatch):
+    monkeypatch.setenv("NTFY_TOPIC", "my-secret-topic-xyz")
+    rec, history = RecordingChannel("rec"), {}
+    send = notices_sender(notifier=_notifier(rec))
+    with no_network():
+        notify(
+            _alert(body="curl ntfy.sh/my-secret-topic-xyz failed"),
+            send=send,
+            history=history,
+        )
+    assert "my-secret-topic-xyz" not in _sent(rec)[0].description
+    assert "my-secret-topic-xyz" not in History(history).latest("box").body

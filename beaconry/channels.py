@@ -17,6 +17,7 @@ as the ntfy topic).
 from __future__ import annotations
 
 import os
+import sys
 import urllib.request
 import uuid
 from collections.abc import Callable
@@ -148,9 +149,19 @@ _NOTICES_URGENCY = {
     "high": "high",
     "max": "urgent",
     "urgent": "urgent",
+    # ntfy's numeric priorities, which ntfy_sender passes through as they are
+    "1": "min",
+    "2": "low",
+    "3": "normal",
+    "4": "high",
+    "5": "urgent",
 }
-#: Receipt statuses that mean the notice is out, or will go out at its time.
-_NOTICES_DELIVERED = ("sent", "scheduled", "deferred")
+#: Receipt statuses that mean the notice is out, or is held by the channel for its time.
+#: ``deferred`` is not one: the facade sends those from ``notices tick``, which beaconry
+#: does not run.
+_NOTICES_DELIVERED = ("sent", "scheduled")
+#: The channel settings (and inbox settings) whose resolved values are secrets.
+_NOTICES_SECRET_KEYS = ("topic", "token")
 
 
 def notices_id(notice: Notice, *, prefix: str = "beaconry") -> str:
@@ -190,15 +201,49 @@ def to_notices_notice(notice: Notice, *, reveal: bool = False, prefix: str = "be
 
 
 def _delivery(receipts) -> tuple[bool, str]:
-    """``(ok, error)`` from the facade's receipts: ok when any copy is out (or due)."""
+    """``(ok, failures)`` from the facade's receipts: ok when any copy is out.
+
+    ``failures`` describes the copies that are not out, also when ``ok`` (a partial
+    delivery), so the caller can report them.
+    """
     receipts = list(receipts or ())
     if not receipts:
         return False, "notices routed this notice to no channel"
-    if any(r.status in _NOTICES_DELIVERED for r in receipts):
-        return True, ""
-    return False, "; ".join(
-        f"{r.channel}: {r.error or ', '.join(r.notes) or r.status}" for r in receipts
+    failures = "; ".join(
+        f"{r.channel}: {r.error or ', '.join(r.notes) or r.status}"
+        for r in receipts
+        if r.status not in _NOTICES_DELIVERED
     )
+    return any(r.status in _NOTICES_DELIVERED for r in receipts), failures
+
+
+def _notices_secrets(nf) -> tuple:
+    """The resolved topics and tokens of a notifier's channels and inbox, and
+    ``$NTFY_TOPIC`` (the default ntfy channel's topic): literal values to scrub.
+
+    A reference that does not resolve is skipped; this never raises.
+    """
+    from notices.secrets import resolve
+
+    sections = [*nf.settings.get("channels", {}).values(), nf.settings.get("inbox", {})]
+    refs = [
+        sec.get(k)
+        for sec in sections
+        if isinstance(sec, dict)
+        for k in _NOTICES_SECRET_KEYS
+    ]
+    refs.append("env:NTFY_TOPIC")
+    out = []
+    for ref in refs:
+        if not isinstance(ref, str) or not ref:
+            continue
+        try:
+            value = resolve(ref, required=False)
+        except Exception:  # noqa: BLE001 - a missing secret is nothing to scrub
+            continue
+        if value and value not in out:
+            out.append(value)
+    return tuple(out)
 
 
 def notices_sender(
@@ -221,8 +266,12 @@ def notices_sender(
     notice. :func:`ntfy_sender`, the default ``send=``, still sends everything as before.
 
     Each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives
-    as a new push, as with :func:`ntfy_sender`. A copy the facade holds (a test run) is
-    not a delivery.
+    as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the
+    default notifier keeps its ledger in memory: one file per beaconry notice in the
+    shared notices ledger would never be pruned (beaconry never retracts). A copy the
+    facade holds (a test run) is not a delivery; when some channels fail and others
+    deliver, the failures are written to stderr. ``send.secrets()`` returns the resolved
+    topics and tokens, so the scrubber keeps them out of what is sent and recorded.
     """
     made = []
 
@@ -232,18 +281,31 @@ def notices_sender(
         if not made:
             from notices import Notifier
 
-            made.append(Notifier(settings))
+            made.append(Notifier(settings, ledger={}))
         return made[0]
 
     def send(notice: Notice) -> tuple[bool, str]:
         try:
             note = to_notices_notice(notice, reveal=reveal, prefix=id_prefix)
-        except ImportError:
-            return False, "notices is not installed: pip install beaconry[notices]"
+        except ImportError as e:
+            return False, (
+                f"notices is not installed or cannot be imported ({e}): "
+                "pip install beaconry[notices] (Python 3.11+)"
+            )
         try:
-            return _delivery(get_notifier().send(note))
+            ok, failures = _delivery(get_notifier().send(note))
         except Exception as e:  # noqa: BLE001 - bad settings are a failed delivery
             return False, f"{type(e).__name__}: {e}"
+        if ok and failures:
+            print(f"beaconry: partly delivered; {failures}", file=sys.stderr, flush=True)
+        return ok, "" if ok else failures
+
+    def secrets() -> tuple:
+        try:
+            return _notices_secrets(get_notifier())
+        except Exception:  # noqa: BLE001 - no notices, no secrets of its own
+            return ()
 
     send.channel = "notices"
+    send.secrets = secrets
     return send

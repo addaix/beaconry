@@ -94,7 +94,7 @@ Each step of `tick` is a keyword argument with a working default:
 | `history=`, `state_store=` | JSON files under `~/.local/share/beaconry/{history,state}/` (`$BEACONRY_HOME` moves the root) | any `MutableMapping` (a dict, an S3 store) |
 | `send=` | `ntfy_sender()`: a stdlib POST, topic from `$NTFY_TOPIC` or `ntfy_sender(topic_file=...)` | `notices_sender()` (the `notices` extra, Python 3.11+: see below), `correspond_sender("ntfy:")` (`pip install beaconry[correspond]`), or any `notice -> (ok, error)` callable |
 | `gather=` | the recent journal (`journalctl`) of the units a check names in `evidence_units`, skipped off Linux | any `checks -> dict` callable |
-| `scrub=` | regex scrubber (token shapes, PEM blocks, `name=value` secrets, long hex/base64) plus the literal `secrets=` you pass and the sender's topic | any `(obj, *, secrets) -> obj` callable |
+| `scrub=` | regex scrubber (token shapes, PEM blocks, `name=value` secrets, long hex/base64) plus the literal `secrets=` you pass and the sender's `secrets()` (its topic; for `notices_sender`, every configured topic and token) | any `(obj, *, secrets) -> obj` callable |
 | `policy=` | `Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30, group_minutes=60)`, under the source's stored settings | a `Policy`, or settings data with per-source overrides: `{"renotify_hours": 12, "sources": {"myserver": {"recover_ticks": 1}}}` |
 | `settings_store=` | JSON files under `~/.local/share/beaconry/settings/`: declared knobs, overrides, silences, acknowledgements, the audit | any `MutableMapping` |
 | `level=` | `default_level`: a check's own `level`, else crit is critical, warn needs-action | any `check -> "info" \| "needs-action" \| "critical"` callable |
