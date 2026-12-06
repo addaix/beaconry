@@ -79,7 +79,7 @@ Unknown keys are ignored, so a richer record from another monitor is accepted.
 The check as a JSON-ready dict.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.model.INFO *= 'info'*
 
@@ -126,7 +126,7 @@ A [`Notice`](#beaconry.model.Notice) from a dict (unknown keys ignored) or a [`N
 The notice as a JSON-ready dict.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### *class* beaconry.model.Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30, group_minutes=60)
 

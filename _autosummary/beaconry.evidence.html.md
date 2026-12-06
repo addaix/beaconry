@@ -19,7 +19,7 @@ missing, it gathers nothing rather than failing.
 `{"journal": {unit: text}}` for the units the `checks` name, or `{}`.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.evidence.journal(unit, , lines=50, since='30 min ago', timeout=15)
 

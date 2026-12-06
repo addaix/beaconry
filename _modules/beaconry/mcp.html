@@ -264,6 +264,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">READ_TOOLS</span><span class="p">,</span> <span class="n">WRITE_TOOLS</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"INSTRUCTIONS"</span><span class="p">,</span> <span class="s2">"annotations"</span><span class="p">,</span> <span class="s2">"main"</span><span class="p">,</span> <span class="s2">"mk_server"</span><span class="p">,</span> <span class="s2">"refs"</span><span class="p">]</span>
@@ -297,7 +298,7 @@
 
 <div class="viewcode-block" id="annotations">
 <a class="viewcode-back" href="../../_autosummary/beaconry.mcp.html#beaconry.mcp.annotations">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">annotations</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">annotations</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""MCP tool annotations: reads are read-only; writes change state but delete nothing."""</span>
     <span class="n">out</span> <span class="o">=</span> <span class="p">{</span><span class="n">f</span><span class="o">.</span><span class="vm">__name__</span><span class="p">:</span> <span class="p">{</span><span class="s2">"readOnlyHint"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">READ_TOOLS</span><span class="p">}</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">read_only</span><span class="p">:</span>
@@ -313,7 +314,7 @@
 
 <div class="viewcode-block" id="mk_server">
 <a class="viewcode-back" href="../../_autosummary/beaconry.mcp.html#beaconry.mcp.mk_server">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">mk_server</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">instructions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">INSTRUCTIONS</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">mk_server</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">read_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">instructions</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">INSTRUCTIONS</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A FastMCP server over the exposed tools (not started)."""</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">py2mcp</span><span class="w"> </span><span class="kn">import</span> <span class="n">mk_mcp_from_refs</span>
 
@@ -378,7 +379,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=3dab1201"></script>
+</div><script src="../../_static/documentation_options.js?v=1d1a88ea"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

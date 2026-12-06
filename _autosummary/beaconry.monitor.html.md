@@ -40,7 +40,7 @@ alert that is already out. Does nothing when `source` already has a state, unles
 `replace`. Returns the state now held.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.monitor.notify(notice, , send=None, history=None, scrub=None, secrets=())
 

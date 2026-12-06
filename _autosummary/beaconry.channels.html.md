@@ -106,3 +106,6 @@ The `notices.Notice` a beaconry [`Notice`](beaconry.model.html.md#beaconry.model
 
 The kind (`alert`, `reminder`, `resolved`, …) is the notices `kind` and the
 source is the `project` (`beaconry:<source>`), so notices routes can match on them.
+
+* **Return type:**
+  [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)

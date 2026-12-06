@@ -98,7 +98,7 @@ Unknown keys are ignored, so a richer record from another monitor is accepted.
 The check as a JSON-ready dict.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### *class* beaconry.Decision(notice, on_sent, on_failed)
 
@@ -181,7 +181,7 @@ A [`Notice`](#beaconry.Notice) from a dict (unknown keys ignored) or a [`Notice`
 The notice as a JSON-ready dict.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### *class* beaconry.Policy(renotify_hours=6, renotify_max_hours=24, recover_ticks=3, retry_minutes=30, group_minutes=60)
 
@@ -215,7 +215,7 @@ then falls back to reminders, and if it turns critical again later it repeats ag
 Returns the acknowledgement (recorded in the audit).
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.adopt_state(raw, , source, state_store=None, replace=False)
 
@@ -227,7 +227,7 @@ alert that is already out. Does nothing when `source` already has a state, unles
 `replace`. Returns the state now held.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.alert_part(c)
 
@@ -259,7 +259,7 @@ Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 `since` is a duration (`"2d"`) or an ISO time.
 
 * **Return type:**
-  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.beaconry_home()
 
@@ -289,7 +289,7 @@ it. It replaces the previous declaration: a knob no longer declared keeps its st
 value, unused, until it is declared again. A monitor calls this on every run.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.default_level(c)
 
@@ -340,7 +340,7 @@ acknowledgement records ([`beaconry.settings.silence()`](beaconry.settings.html.
 `{"journal": {unit: text}}` for the units the `checks` name, or `{}`.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.journal(unit, , lines=50, since='30 min ago', timeout=15)
 
@@ -357,18 +357,21 @@ Keys may contain `/` (subfolders are created on write). Files that are not
 `.json` are ignored.
 
 * **Return type:**
-  [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)
+  [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.knob(source, name, , store=None)
 
 The current value of a declared knob (or policy field) of `source`.
+
+* **Return type:**
+  [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
 ### beaconry.knobs(source, , store=None)
 
 The current value of every declared knob of `source` (override or default).
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.notice_level(notice)
 
@@ -452,7 +455,7 @@ An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.
 ```
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.resolve_policy(policy=None, source='', , base=None)
 
@@ -496,6 +499,9 @@ is redacted whole. Other scalars are returned as they are.
 {'env': {'API_KEY': '[REDACTED]'}, 'n': 3, 'lines': ['ok', 'Bearer [REDACTED]']}
 ```
 
+* **Return type:**
+  [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
+
 ### beaconry.send_test(source, , history=None, send=None, scrub=None, now=None, secrets=(), label=None)
 
 Send and record a “monitoring is live” test notice for `source`.
@@ -513,7 +519,7 @@ Setting a knob to its default removes the override. `by` says who made the
 change, `reason` why; both go to the audit.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.signature(parts)
 
@@ -548,7 +554,7 @@ its expiry while the check still fails is news); recorded notices list it under
 The silences of `source` (each with `active`), oldest first.
 
 * **Return type:**
-  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.source_policy(source, , store=None)
 
@@ -581,7 +587,7 @@ active silences keep matching failing checks out of what is sent.
 End silence `id` of `source` now; returns it. It stays listed, as ended.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### Modules
 

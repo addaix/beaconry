@@ -55,7 +55,7 @@ repeating on every run and falls back to slow reminders until it clears. If it
 turns critical again later, it repeats again. Returns the acknowledgement.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.tools.audit(source=None, , since=None, limit=50, on=None)
 
@@ -64,7 +64,7 @@ Settings changes newest first: ts, source, what, name, old, new, by, reason.
 `since` is a duration (`2d`, `6h`) or an ISO time.
 
 * **Return type:**
-  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.tools.check_host(host)
 
@@ -90,6 +90,9 @@ One call answers “what did the <source> monitor last say, and why”: the noti
 title and body, each check that fired (value, detail, remedy), the evidence
 gathered when it was sent, and whether it was delivered. `None` if there is none.
 
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### beaconry.tools.list_notices(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50, on=None)
 
 Notices newest first, one summary each (id, source, ts, kind, level, title,
@@ -102,7 +105,7 @@ notices, so the last id of a page fetches the next. Use [`show()`](#beaconry.too
 for the full record.
 
 * **Return type:**
-  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.tools.set_knob(source, name, value, , by, reason=None, on=None)
 
@@ -115,7 +118,7 @@ else is refused. `by` names who is changing it, `reason` why. Undo by setting
 the old value back (the record holds it).
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.tools.settings(source=None, , on=None)
 
@@ -125,12 +128,15 @@ For each knob and policy field: the current `value`, the `default`, whether it
 is `overridden`, and its declaration (type, min, max, help, unit). Without
 `source`, one such view per source that has notices or settings.
 
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)] | [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
+
 ### beaconry.tools.show(id, , on=None)
 
 The full notice with this `id` (as [`list_notices()`](#beaconry.tools.list_notices) gives it).
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.tools.silence(source, match, , for_=None, until=None, reason, by, on=None)
 
@@ -143,18 +149,18 @@ meanwhile; when the silence ends and it still fails, it is pushed again. Returns
 the silence (its `id` is what [`unsilence()`](#beaconry.tools.unsilence) takes).
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.tools.sources(, on=None)
 
 The sources that have notices.
 
 * **Return type:**
-  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.tools.unsilence(source, id, , by, reason=None, on=None)
 
 End the silence `id` of `source` now; returns it, marked ended.
 
 * **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

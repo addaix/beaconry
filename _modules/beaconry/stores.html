@@ -260,6 +260,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -280,7 +281,7 @@
 
 <div class="viewcode-block" id="json_store">
 <a class="viewcode-back" href="../../_autosummary/beaconry.stores.html#beaconry.json_store">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">json_store</span><span class="p">(</span><span class="n">rootdir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">json_store</span><span class="p">(</span><span class="n">rootdir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""A ``MutableMapping`` of JSON-serialisable values stored as ``&lt;key&gt;.json`` files.</span>
 
 <span class="sd">    Keys may contain ``/`` (subfolders are created on write). Files that are not</span>
@@ -301,7 +302,7 @@
 
 <div class="viewcode-block" id="default_store">
 <a class="viewcode-back" href="../../_autosummary/beaconry.stores.html#beaconry.default_store">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">default_store</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">default_store</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The default store for ``kind`` (``"history"`` or ``"state"``) under the data root."""</span>
     <span class="k">return</span> <span class="n">json_store</span><span class="p">(</span><span class="n">beaconry_home</span><span class="p">()</span> <span class="o">/</span> <span class="n">kind</span><span class="p">)</span></div>
 
@@ -333,7 +334,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=3dab1201"></script>
+</div><script src="../../_static/documentation_options.js?v=1d1a88ea"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
