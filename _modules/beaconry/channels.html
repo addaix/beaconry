@@ -425,9 +425,16 @@
 <span class="n">_NOTICES_SECRET_KEYS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"topic"</span><span class="p">,</span> <span class="s2">"token"</span><span class="p">)</span>
 
 
+<span class="c1">#: The kinds that end an alert: with ``thread=True`` they withdraw its push. ``resolved``</span>
+<span class="c1">#: is one issue fixed while others fail, so it only updates it; ``test`` is never threaded.</span>
+<span class="n">_ENDING_KINDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"recovered"</span><span class="p">,)</span>
+
+
 <div class="viewcode-block" id="notices_id">
 <a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.notices_id">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">notices_id</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">notices_id</span><span class="p">(</span>
+    <span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">,</span> <span class="n">thread</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A fresh notices id for one beaconry notice: ``&lt;prefix&gt;/&lt;source&gt;/&lt;kind&gt;/&lt;ts&gt;/&lt;rand&gt;``.</span>
 
 <span class="sd">    beaconry decides when to speak (reminders, retries), so every send is a new notice</span>
@@ -438,7 +445,18 @@
 <span class="sd">    True</span>
 <span class="sd">    &gt;&gt;&gt; notices_id(Notice(source="box")) != notices_id(Notice(source="box"))</span>
 <span class="sd">    True</span>
+
+<span class="sd">    With ``thread=True`` the id is the same for every notice of one source, so the facade</span>
+<span class="sd">    treats them as one notice that is updated, and withdrawn when the alert ends:</span>
+
+<span class="sd">    &gt;&gt;&gt; a = notices_id(Notice(source="box", kind="alert"), prefix="b", thread=True)</span>
+<span class="sd">    &gt;&gt;&gt; a == notices_id(Notice(source="box", kind="reminder", ts="t"), prefix="b", thread=True)</span>
+<span class="sd">    True</span>
+<span class="sd">    &gt;&gt;&gt; a != notices_id(Notice(source="web"), prefix="b", thread=True)</span>
+<span class="sd">    True</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">thread</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="n">prefix</span><span class="p">,</span> <span class="s2">"thread"</span><span class="p">,</span> <span class="n">notice</span><span class="o">.</span><span class="n">source</span> <span class="ow">or</span> <span class="s2">"-"</span><span class="p">))</span>
     <span class="n">parts</span> <span class="o">=</span> <span class="p">(</span><span class="n">prefix</span><span class="p">,</span> <span class="n">notice</span><span class="o">.</span><span class="n">source</span> <span class="ow">or</span> <span class="s2">"-"</span><span class="p">,</span> <span class="n">notice</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">notice</span><span class="o">.</span><span class="n">ts</span> <span class="ow">or</span> <span class="s2">"-"</span><span class="p">)</span>
     <span class="k">return</span> <span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="o">*</span><span class="n">parts</span><span class="p">,</span> <span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">[:</span><span class="mi">8</span><span class="p">]))</span></div>
 
@@ -447,7 +465,11 @@
 <div class="viewcode-block" id="to_notices_notice">
 <a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.to_notices_notice">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">to_notices_notice</span><span class="p">(</span>
-    <span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">reveal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span>
+    <span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">reveal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">,</span>
+    <span class="n">thread</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The ``notices.Notice`` a beaconry :class:`~beaconry.model.Notice` becomes.</span>
 
@@ -457,7 +479,7 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">notices</span><span class="w"> </span><span class="kn">import</span> <span class="n">Notice</span> <span class="k">as</span> <span class="n">NoticesNotice</span>
 
     <span class="k">return</span> <span class="n">NoticesNotice</span><span class="p">(</span>
-        <span class="nb">id</span><span class="o">=</span><span class="n">notices_id</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">),</span>
+        <span class="nb">id</span><span class="o">=</span><span class="n">notices_id</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">prefix</span><span class="p">,</span> <span class="n">thread</span><span class="o">=</span><span class="n">thread</span><span class="p">),</span>
         <span class="n">title</span><span class="o">=</span><span class="n">notice</span><span class="o">.</span><span class="n">title</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">notice</span><span class="o">.</span><span class="n">source</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'beaconry'</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">notice</span><span class="o">.</span><span class="n">kind</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
         <span class="n">description</span><span class="o">=</span><span class="n">notice</span><span class="o">.</span><span class="n">body</span><span class="p">,</span>
         <span class="n">urgency</span><span class="o">=</span><span class="n">_NOTICES_URGENCY</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">notice</span><span class="o">.</span><span class="n">priority</span><span class="p">,</span> <span class="s2">"normal"</span><span class="p">),</span>
@@ -546,6 +568,7 @@
     <span class="n">settings</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
     <span class="n">reveal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">id_prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">,</span>
+    <span class="n">thread</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A sender that delivers through the ``notices`` facade (``beaconry[notices]``).</span>
 
@@ -559,7 +582,20 @@
 <span class="sd">    Apple Reminders, macOS, a self-hosted ntfy with ``exposure = "private"``) get the full</span>
 <span class="sd">    notice. :func:`ntfy_sender` still sends everything as before.</span>
 
-<span class="sd">    Each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives</span>
+<span class="sd">    ``thread=True`` makes one source's alert one notice for its whole life: a reminder</span>
+<span class="sd">    *updates* the push already on the phone (so does ``resolved``, one issue fixed while</span>
+<span class="sd">    others still fail), and a ``recovered`` notice *withdraws* it. Where nothing could be</span>
+<span class="sd">    withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a</span>
+<span class="sd">    new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.</span>
+<span class="sd">    A ``test`` notice is never threaded, so it cannot overwrite a live alert. Limit: the</span>
+<span class="sd">    notices routes judge a known id at its first send, so a time-of-day route is decided</span>
+<span class="sd">    once per source until notices prunes the record. The id is then ``&lt;prefix&gt;/thread/&lt;source&gt;``,</span>
+<span class="sd">    so two sources never share one, and the default notifier keeps its ledger in the</span>
+<span class="sd">    shared notices ledger, since a withdrawal in a later run must find the push an</span>
+<span class="sd">    earlier run sent (one record per source, reused, and pruned by notices). It is off by</span>
+<span class="sd">    default: it changes what is seen on the phone.</span>
+
+<span class="sd">    Without it, each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives</span>
 <span class="sd">    as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the</span>
 <span class="sd">    default notifier keeps its ledger in memory: one file per beaconry notice in the</span>
 <span class="sd">    shared notices ledger would never be pruned (beaconry never retracts). A copy the</span>
@@ -575,16 +611,34 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">made</span><span class="p">:</span>
             <span class="kn">from</span><span class="w"> </span><span class="nn">notices</span><span class="w"> </span><span class="kn">import</span> <span class="n">Notifier</span>
 
-            <span class="n">made</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Notifier</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="n">ledger</span><span class="o">=</span><span class="p">{}))</span>
+            <span class="n">made</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Notifier</span><span class="p">(</span><span class="n">settings</span><span class="p">)</span> <span class="k">if</span> <span class="n">thread</span> <span class="k">else</span> <span class="n">Notifier</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="n">ledger</span><span class="o">=</span><span class="p">{}))</span>
         <span class="k">return</span> <span class="n">made</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+        <span class="n">threaded</span> <span class="o">=</span> <span class="n">thread</span> <span class="ow">and</span> <span class="n">notice</span><span class="o">.</span><span class="n">kind</span> <span class="o">!=</span> <span class="s2">"test"</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">note</span> <span class="o">=</span> <span class="n">to_notices_notice</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">reveal</span><span class="o">=</span><span class="n">reveal</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">id_prefix</span><span class="p">)</span>
+            <span class="n">note</span> <span class="o">=</span> <span class="n">to_notices_notice</span><span class="p">(</span>
+                <span class="n">notice</span><span class="p">,</span> <span class="n">reveal</span><span class="o">=</span><span class="n">reveal</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">id_prefix</span><span class="p">,</span> <span class="n">thread</span><span class="o">=</span><span class="n">threaded</span>
+            <span class="p">)</span>
         <span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"notices is not installed or cannot be imported (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">): "</span>
                 <span class="s2">"pip install beaconry[notices] (Python 3.11+)"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">threaded</span> <span class="ow">and</span> <span class="n">notice</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="n">_ENDING_KINDS</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>  <span class="c1"># the alert is over: take its push away</span>
+                <span class="n">receipts</span> <span class="o">=</span> <span class="n">get_notifier</span><span class="p">()</span><span class="o">.</span><span class="n">retract</span><span class="p">(</span><span class="n">note</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">notice</span><span class="o">.</span><span class="n">kind</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a failed withdrawal is a failed delivery</span>
+                <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
+            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"withdrawing"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span><span class="p">):</span>
+                <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"could not withdraw the push: "</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">channel</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">error</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span>
+                <span class="p">)</span>
+            <span class="k">if</span> <span class="n">receipts</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"retracted"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span><span class="p">):</span>
+                <span class="k">return</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">""</span>
+            <span class="c1"># nothing was out, or a channel cannot withdraw: say it as a new notice</span>
+            <span class="n">note</span> <span class="o">=</span> <span class="n">to_notices_notice</span><span class="p">(</span>
+                <span class="n">notice</span><span class="p">,</span> <span class="n">reveal</span><span class="o">=</span><span class="n">reveal</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="n">id_prefix</span><span class="p">,</span> <span class="n">thread</span><span class="o">=</span><span class="kc">False</span>
             <span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">ok</span><span class="p">,</span> <span class="n">failures</span> <span class="o">=</span> <span class="n">_delivery</span><span class="p">(</span><span class="n">get_notifier</span><span class="p">()</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">note</span><span class="p">))</span>
@@ -632,7 +686,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=b45afc8c"></script>
+</div><script src="../../_static/documentation_options.js?v=162d0dcb"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

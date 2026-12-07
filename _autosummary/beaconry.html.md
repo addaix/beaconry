@@ -406,7 +406,7 @@ A notice about cleared checks only (`resolved`, `recovered`) is `info`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry')
+### beaconry.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry', thread=False)
 
 A sender that delivers through the `notices` facade (`beaconry[notices]`).
 
@@ -420,7 +420,20 @@ off: a public relay then gets only a generic line, while private channels (Slack
 Apple Reminders, macOS, a self-hosted ntfy with `exposure = "private"`) get the full
 notice. [`ntfy_sender()`](#beaconry.ntfy_sender) still sends everything as before.
 
-Each beaconry notice is a new notices id (`notices_id()`), so a reminder arrives
+`thread=True` makes one source’s alert one notice for its whole life: a reminder
+*updates* the push already on the phone (so does `resolved`, one issue fixed while
+others still fail), and a `recovered` notice *withdraws* it. Where nothing could be
+withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
+new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+A `test` notice is never threaded, so it cannot overwrite a live alert. Limit: the
+notices routes judge a known id at its first send, so a time-of-day route is decided
+once per source until notices prunes the record. The id is then `<prefix>/thread/<source>`,
+so two sources never share one, and the default notifier keeps its ledger in the
+shared notices ledger, since a withdrawal in a later run must find the push an
+earlier run sent (one record per source, reused, and pruned by notices). It is off by
+default: it changes what is seen on the phone.
+
+Without it, each beaconry notice is a new notices id (`notices_id()`), so a reminder arrives
 as a new push, as with [`ntfy_sender()`](#beaconry.ntfy_sender). beaconry’s history is the record, so the
 default notifier keeps its ledger in memory: one file per beaconry notice in the
 shared notices ledger would never be pruned (beaconry never retracts). A copy the

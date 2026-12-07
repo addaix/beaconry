@@ -839,7 +839,7 @@ acknowledgement records (<a class="reference internal" href="beaconry.settings.h
 
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.notices_sender">
-<span class="sig-prename descclassname"><span class="pre">beaconry.</span></span><span class="sig-name descname"><span class="pre">notices_sender</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">notifier</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reveal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">id_prefix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'beaconry'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/channels.html#notices_sender"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.notices_sender" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">beaconry.</span></span><span class="sig-name descname"><span class="pre">notices_sender</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">notifier</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reveal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">id_prefix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'beaconry'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thread</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/channels.html#notices_sender"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.notices_sender" title="Link to this definition">¶</a></dt>
 <dd><p>A sender that delivers through the <code class="docutils literal notranslate"><span class="pre">notices</span></code> facade (<code class="docutils literal notranslate"><span class="pre">beaconry[notices]</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">notifier</span></code> is a ready <code class="docutils literal notranslate"><span class="pre">notices.Notifier</span></code>; by default one is made on first send
 from <code class="docutils literal notranslate"><span class="pre">settings</span></code> (a path or mapping, see <code class="docutils literal notranslate"><span class="pre">notices.config</span></code>; default: the notices
@@ -849,7 +849,19 @@ ones the notices routes pick for the notice’s kind and source.</p>
 off: a public relay then gets only a generic line, while private channels (Slack,
 Apple Reminders, macOS, a self-hosted ntfy with <code class="docutils literal notranslate"><span class="pre">exposure</span> <span class="pre">=</span> <span class="pre">&quot;private&quot;</span></code>) get the full
 notice. <a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">ntfy_sender()</span></code></a> still sends everything as before.</p>
-<p>Each beaconry notice is a new notices id (<code class="xref py py-func docutils literal notranslate"><span class="pre">notices_id()</span></code>), so a reminder arrives
+<p><code class="docutils literal notranslate"><span class="pre">thread=True</span></code> makes one source’s alert one notice for its whole life: a reminder
+<em>updates</em> the push already on the phone (so does <code class="docutils literal notranslate"><span class="pre">resolved</span></code>, one issue fixed while
+others still fail), and a <code class="docutils literal notranslate"><span class="pre">recovered</span></code> notice <em>withdraws</em> it. Where nothing could be
+withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
+new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+A <code class="docutils literal notranslate"><span class="pre">test</span></code> notice is never threaded, so it cannot overwrite a live alert. Limit: the
+notices routes judge a known id at its first send, so a time-of-day route is decided
+once per source until notices prunes the record. The id is then <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/thread/&lt;source&gt;</span></code>,
+so two sources never share one, and the default notifier keeps its ledger in the
+shared notices ledger, since a withdrawal in a later run must find the push an
+earlier run sent (one record per source, reused, and pruned by notices). It is off by
+default: it changes what is seen on the phone.</p>
+<p>Without it, each beaconry notice is a new notices id (<code class="xref py py-func docutils literal notranslate"><span class="pre">notices_id()</span></code>), so a reminder arrives
 as a new push, as with <a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">ntfy_sender()</span></code></a>. beaconry’s history is the record, so the
 default notifier keeps its ledger in memory: one file per beaconry notice in the
 shared notices ledger would never be pruned (beaconry never retracts). A copy the
@@ -1232,7 +1244,7 @@ active silences keep matching failing checks out of what is sent.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=b45afc8c"></script>
+</div><script src="../_static/documentation_options.js?v=162d0dcb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

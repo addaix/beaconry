@@ -17,14 +17,14 @@ as the ntfy topic).
 
 ### Functions
 
-| [`correspond_sender`](#beaconry.channels.correspond_sender)([ref])                        | A sender that delivers through `correspond.send(ref, ...)`.                                                            |
-|--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
-| [`default_sender`](#beaconry.channels.default_sender)()                                | The sender used when `send=` is not given: notices when it is installed, else ntfy.                                    |
-| [`notices_id`](#beaconry.channels.notices_id)(notice, \*[, prefix])                | A fresh notices id for one beaconry notice: `<prefix>/<source>/<kind>/<ts>/<rand>`.                                    |
-| [`notices_sender`](#beaconry.channels.notices_sender)(\*[, notifier, settings, ...])   | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                             |
-| [`ntfy_sender`](#beaconry.channels.ntfy_sender)(\*[, topic, topic_file, ...])       | A sender that POSTs a notice to an ntfy topic.                                                                         |
-| [`read_topic`](#beaconry.channels.read_topic)(\*[, topic, topic_file])             | The ntfy topic: `topic`, else `$NTFY_TOPIC`, else read from `topic_file`.                                              |
-| [`to_notices_notice`](#beaconry.channels.to_notices_notice)(notice, \*[, reveal, prefix]) | The `notices.Notice` a beaconry [`Notice`](beaconry.model.html.md#beaconry.model.Notice) becomes. |
+| [`correspond_sender`](#beaconry.channels.correspond_sender)([ref])                      | A sender that delivers through `correspond.send(ref, ...)`.                                                            |
+|------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| [`default_sender`](#beaconry.channels.default_sender)()                              | The sender used when `send=` is not given: notices when it is installed, else ntfy.                                    |
+| [`notices_id`](#beaconry.channels.notices_id)(notice, \*[, prefix, thread])      | A fresh notices id for one beaconry notice: `<prefix>/<source>/<kind>/<ts>/<rand>`.                                    |
+| [`notices_sender`](#beaconry.channels.notices_sender)(\*[, notifier, settings, ...]) | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                             |
+| [`ntfy_sender`](#beaconry.channels.ntfy_sender)(\*[, topic, topic_file, ...])     | A sender that POSTs a notice to an ntfy topic.                                                                         |
+| [`read_topic`](#beaconry.channels.read_topic)(\*[, topic, topic_file])           | The ntfy topic: `topic`, else `$NTFY_TOPIC`, else read from `topic_file`.                                              |
+| [`to_notices_notice`](#beaconry.channels.to_notices_notice)(notice, \*[, reveal, ...])  | The `notices.Notice` a beaconry [`Notice`](beaconry.model.html.md#beaconry.model.Notice) becomes. |
 
 ### beaconry.channels.correspond_sender(ref='ntfy:')
 
@@ -51,7 +51,7 @@ a self-hosted server would go to the public relay instead.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### beaconry.channels.notices_id(notice, , prefix='beaconry')
+### beaconry.channels.notices_id(notice, , prefix='beaconry', thread=False)
 
 A fresh notices id for one beaconry notice: `<prefix>/<source>/<kind>/<ts>/<rand>`.
 
@@ -66,10 +66,21 @@ True
 True
 ```
 
+With `thread=True` the id is the same for every notice of one source, so the facade
+treats them as one notice that is updated, and withdrawn when the alert ends:
+
+```pycon
+>>> a = notices_id(Notice(source="box", kind="alert"), prefix="b", thread=True)
+>>> a == notices_id(Notice(source="box", kind="reminder", ts="t"), prefix="b", thread=True)
+True
+>>> a != notices_id(Notice(source="web"), prefix="b", thread=True)
+True
+```
+
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.channels.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry')
+### beaconry.channels.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry', thread=False)
 
 A sender that delivers through the `notices` facade (`beaconry[notices]`).
 
@@ -83,7 +94,20 @@ off: a public relay then gets only a generic line, while private channels (Slack
 Apple Reminders, macOS, a self-hosted ntfy with `exposure = "private"`) get the full
 notice. [`ntfy_sender()`](#beaconry.channels.ntfy_sender) still sends everything as before.
 
-Each beaconry notice is a new notices id ([`notices_id()`](#beaconry.channels.notices_id)), so a reminder arrives
+`thread=True` makes one source’s alert one notice for its whole life: a reminder
+*updates* the push already on the phone (so does `resolved`, one issue fixed while
+others still fail), and a `recovered` notice *withdraws* it. Where nothing could be
+withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
+new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+A `test` notice is never threaded, so it cannot overwrite a live alert. Limit: the
+notices routes judge a known id at its first send, so a time-of-day route is decided
+once per source until notices prunes the record. The id is then `<prefix>/thread/<source>`,
+so two sources never share one, and the default notifier keeps its ledger in the
+shared notices ledger, since a withdrawal in a later run must find the push an
+earlier run sent (one record per source, reused, and pruned by notices). It is off by
+default: it changes what is seen on the phone.
+
+Without it, each beaconry notice is a new notices id ([`notices_id()`](#beaconry.channels.notices_id)), so a reminder arrives
 as a new push, as with [`ntfy_sender()`](#beaconry.channels.ntfy_sender). beaconry’s history is the record, so the
 default notifier keeps its ledger in memory: one file per beaconry notice in the
 shared notices ledger would never be pruned (beaconry never retracts). A copy the
@@ -116,7 +140,7 @@ topic on its first line. Returns `""` when none is configured.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.channels.to_notices_notice(notice, , reveal=False, prefix='beaconry')
+### beaconry.channels.to_notices_notice(notice, , reveal=False, prefix='beaconry', thread=False)
 
 The `notices.Notice` a beaconry [`Notice`](beaconry.model.html.md#beaconry.model.Notice) becomes.
 
