@@ -6,7 +6,7 @@ keyword argument with a working default:
 ======================  ==================================================================
 ``history=``            where notices are recorded (default: JSON files on disk)
 ``state_store=``        where the alert state lives, keyed by source (default: JSON files)
-``send=``               how a notice is delivered (default: :func:`~beaconry.channels.ntfy_sender`)
+``send=``               how a notice is delivered (default: :func:`~beaconry.channels.default_sender`: notices when installed, else ntfy)
 ``gather=``             what evidence is gathered (default: :func:`~beaconry.evidence.gather_default`)
 ``scrub=``              how secrets are removed (default: :func:`~beaconry.scrub.scrub`)
 ``policy=``             alert policy or settings data, over the source's stored settings
@@ -71,9 +71,9 @@ def _warn(msg: str) -> None:
 
 def _defaults(send, gather, scrub):
     if send is None:
-        from beaconry.channels import ntfy_sender
+        from beaconry.channels import default_sender
 
-        send = ntfy_sender()
+        send = default_sender()
     if gather is None:
         from beaconry.evidence import gather_default as gather
     if scrub is None:

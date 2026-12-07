@@ -23,7 +23,12 @@ reads who changed what (:func:`audit`).
 ('box CRITICAL: Disk /', True, ['box CRITICAL: Disk /'])
 """
 
-from beaconry.channels import correspond_sender, notices_sender, ntfy_sender
+from beaconry.channels import (
+    correspond_sender,
+    default_sender,
+    notices_sender,
+    ntfy_sender,
+)
 from beaconry.evaluate import (
     Decision,
     alert_part,
@@ -95,6 +100,7 @@ __all__ = [
     "knobs",
     "notice_level",
     "notify",
+    "default_sender",
     "notices_sender",
     "ntfy_sender",
     "parse_state",
