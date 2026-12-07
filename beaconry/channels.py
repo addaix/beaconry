@@ -170,9 +170,7 @@ _NOTICES_SECRET_KEYS = ("topic", "token")
 _ENDING_KINDS = ("recovered",)
 
 
-def notices_id(
-    notice: Notice, *, prefix: str = "beaconry", thread: bool = False
-) -> str:
+def notices_id(notice: Notice, *, prefix: str = "beaconry", thread: bool = False) -> str:
     """A fresh notices id for one beaconry notice: ``<prefix>/<source>/<kind>/<ts>/<rand>``.
 
     beaconry decides when to speak (reminders, retries), so every send is a new notice
