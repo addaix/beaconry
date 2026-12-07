@@ -432,9 +432,7 @@
 
 <div class="viewcode-block" id="notices_id">
 <a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.notices_id">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">notices_id</span><span class="p">(</span>
-    <span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">,</span> <span class="n">thread</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">notices_id</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">,</span> <span class="n">thread</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""A fresh notices id for one beaconry notice: ``&lt;prefix&gt;/&lt;source&gt;/&lt;kind&gt;/&lt;ts&gt;/&lt;rand&gt;``.</span>
 
 <span class="sd">    beaconry decides when to speak (reminders, retries), so every send is a new notice</span>
@@ -560,6 +558,18 @@
 
 
 
+<span class="c1">#: How notices notes a copy that a channel could not withdraw: its receipt still reads</span>
+<span class="c1">#: ``retracted`` (notices' ``_try_retract``), but the push stays on screen.</span>
+<span class="n">_CANNOT_WITHDRAW</span> <span class="o">=</span> <span class="s2">"cannot withdraw"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_withdrawn</span><span class="p">(</span><span class="n">receipt</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a retract receipt took the push away (not merely marked it done, #14)."""</span>
+    <span class="k">return</span> <span class="n">receipt</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"retracted"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span>
+        <span class="n">_CANNOT_WITHDRAW</span> <span class="ow">in</span> <span class="nb">str</span><span class="p">(</span><span class="n">note</span><span class="p">)</span> <span class="k">for</span> <span class="n">note</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">receipt</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">,</span> <span class="p">())</span> <span class="ow">or</span> <span class="p">())</span>
+    <span class="p">)</span>
+
+
 <div class="viewcode-block" id="notices_sender">
 <a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.notices_sender">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">notices_sender</span><span class="p">(</span>
@@ -634,7 +644,7 @@
                 <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"could not withdraw the push: "</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">channel</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">error</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span>
                 <span class="p">)</span>
-            <span class="k">if</span> <span class="n">receipts</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="o">==</span> <span class="s2">"retracted"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">receipts</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">_withdrawn</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span><span class="p">):</span>
                 <span class="k">return</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">""</span>
             <span class="c1"># nothing was out, or a channel cannot withdraw: say it as a new notice</span>
             <span class="n">note</span> <span class="o">=</span> <span class="n">to_notices_notice</span><span class="p">(</span>
@@ -686,7 +696,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=162d0dcb"></script>
+</div><script src="../../_static/documentation_options.js?v=bf6d79ad"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
