@@ -249,6 +249,22 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
     return tuple(out)
 
 
+def default_sender() -> Sender:
+    """The sender used when ``send=`` is not given: notices when it is installed, else ntfy.
+
+    With the ``notices`` extra (Python 3.11+) a notice goes through the notices routes.
+    A relay configured the old way (``$NTFY_TOPIC``) keeps showing the title and text
+    (``reveal=True``), as :func:`ntfy_sender` always did; with no such topic, a public
+    relay gets only a generic line (see :func:`notices_sender`). Without notices, or
+    when it cannot be imported, the stdlib :func:`ntfy_sender` is used, as before.
+    """
+    try:
+        import notices  # noqa: F401
+    except Exception:  # noqa: BLE001 - not installed (or Python 3.10): the plain sender
+        return ntfy_sender()
+    return notices_sender(reveal=bool(os.environ.get("NTFY_TOPIC")))
+
+
 def notices_sender(
     *,
     notifier=None,
@@ -266,7 +282,7 @@ def notices_sender(
     ``reveal`` is whether a *public* relay (ntfy.sh) may show the title and text. It is
     off: a public relay then gets only a generic line, while private channels (Slack,
     Apple Reminders, macOS, a self-hosted ntfy with ``exposure = "private"``) get the full
-    notice. :func:`ntfy_sender`, the default ``send=``, still sends everything as before.
+    notice. :func:`ntfy_sender` still sends everything as before.
 
     Each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives
     as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the
