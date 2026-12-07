@@ -165,8 +165,9 @@ _NOTICES_DELIVERED = ("sent", "scheduled")
 _NOTICES_SECRET_KEYS = ("topic", "token")
 
 
-#: The kinds that end an alert: with ``thread=True`` they withdraw its push.
-_ENDING_KINDS = ("resolved", "recovered")
+#: The kinds that end an alert: with ``thread=True`` they withdraw its push. ``resolved``
+#: is one issue fixed while others fail, so it only updates it; ``test`` is never threaded.
+_ENDING_KINDS = ("recovered",)
 
 
 def notices_id(
@@ -311,8 +312,13 @@ def notices_sender(
     notice. :func:`ntfy_sender` still sends everything as before.
 
     ``thread=True`` makes one source's alert one notice for its whole life: a reminder
-    *updates* the push already on the phone, and a ``resolved`` or ``recovered`` notice
-    *withdraws* it (nothing new is pushed). The id is then ``<prefix>/thread/<source>``,
+    *updates* the push already on the phone (so does ``resolved``, one issue fixed while
+    others still fail), and a ``recovered`` notice *withdraws* it. Where nothing could be
+    withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
+    new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+    A ``test`` notice is never threaded, so it cannot overwrite a live alert. Limit: the
+    notices routes judge a known id at its first send, so a time-of-day route is decided
+    once per source until notices prunes the record. The id is then ``<prefix>/thread/<source>``,
     so two sources never share one, and the default notifier keeps its ledger in the
     shared notices ledger, since a withdrawal in a later run must find the push an
     earlier run sent (one record per source, reused, and pruned by notices). It is off by
@@ -338,21 +344,31 @@ def notices_sender(
         return made[0]
 
     def send(notice: Notice) -> tuple[bool, str]:
+        threaded = thread and notice.kind != "test"
         try:
             note = to_notices_notice(
-                notice, reveal=reveal, prefix=id_prefix, thread=thread
+                notice, reveal=reveal, prefix=id_prefix, thread=threaded
             )
         except ImportError as e:
             return False, (
                 f"notices is not installed or cannot be imported ({e}): "
                 "pip install beaconry[notices] (Python 3.11+)"
             )
-        if thread and notice.kind in _ENDING_KINDS:
-            try:  # the alert is over: take its push away; there is nothing new to say
-                get_notifier().retract(note.id, reason=notice.kind)
+        if threaded and notice.kind in _ENDING_KINDS:
+            try:  # the alert is over: take its push away
+                receipts = get_notifier().retract(note.id, reason=notice.kind)
             except Exception as e:  # noqa: BLE001 - a failed withdrawal is a failed delivery
                 return False, f"{type(e).__name__}: {e}"
-            return True, ""
+            if any(r.status == "withdrawing" for r in receipts):
+                return False, "could not withdraw the push: " + "; ".join(
+                    f"{r.channel}: {r.error or r.status}" for r in receipts
+                )
+            if receipts and all(r.status == "retracted" for r in receipts):
+                return True, ""
+            # nothing was out, or a channel cannot withdraw: say it as a new notice
+            note = to_notices_notice(
+                notice, reveal=reveal, prefix=id_prefix, thread=False
+            )
         try:
             ok, failures = _delivery(get_notifier().send(note))
         except Exception as e:  # noqa: BLE001 - bad settings are a failed delivery
