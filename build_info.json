@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-06T23:07:06Z",
+  "built_at": "2026-12-07T01:44:44Z",
   "package": {
     "name": "beaconry",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "display_name": "beaconry",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "5d34e0bbb031d216fe1259d032ef0f09d34311a8",
-    "short_commit": "5d34e0b",
+    "commit": "380231fa095132f274fde004f594d168504544b2",
+    "short_commit": "380231f",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/beaconry",
-    "commit_url": "https://github.com/addaix/beaconry/commit/5d34e0bbb031d216fe1259d032ef0f09d34311a8",
+    "commit_url": "https://github.com/addaix/beaconry/commit/380231fa095132f274fde004f594d168504544b2",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/beaconry",
-    "sha": "5d34e0bbb031d216fe1259d032ef0f09d34311a8",
+    "sha": "380231fa095132f274fde004f594d168504544b2",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "47714079189",
-    "run_url": "https://github.com/addaix/beaconry/actions/runs/47714079189",
+    "run_id": "47730824377",
+    "run_url": "https://github.com/addaix/beaconry/actions/runs/47730824377",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,15 +56,15 @@
   },
   "site": {
     "modules_documented": 11,
-    "objects_documented": 128
+    "objects_documented": 130
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.6",
+    "latest": "0.0.7",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 5d34e0bbb031d216fe1259d032ef0f09d34311a8\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 380231fa095132f274fde004f594d168504544b2\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

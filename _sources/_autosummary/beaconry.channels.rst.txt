@@ -9,6 +9,7 @@ beaconry.channels
    .. autosummary::
    
       correspond_sender
+      default_sender
       notices_id
       notices_sender
       ntfy_sender

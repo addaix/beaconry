@@ -8,7 +8,7 @@ keyword argument with a working default:
 | `history=`        | where notices are recorded (default: JSON files on disk)                                                                                                                      |
 |-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `state_store=`    | where the alert state lives, keyed by source (default: JSON files)                                                                                                            |
-| `send=`           | how a notice is delivered (default: [`ntfy_sender()`](beaconry.channels.html.md#beaconry.channels.ntfy_sender))                                             |
+| `send=`           | how a notice is delivered (default: [`default_sender()`](beaconry.channels.html.md#beaconry.channels.default_sender): notices when installed, else ntfy)    |
 | `gather=`         | what evidence is gathered (default: [`gather_default()`](beaconry.evidence.html.md#beaconry.evidence.gather_default))                                       |
 | `scrub=`          | how secrets are removed (default: `scrub()`)                                                                                                                                  |
 | `policy=`         | alert policy or settings data, over the source’s stored settings                                                                                                              |

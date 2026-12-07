@@ -333,43 +333,46 @@ reads who changed what (<a class="reference internal" href="#beaconry.audit" tit
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.notify" title="beaconry.notify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notify</span></code></a>(notice, *[, send, history, scrub, ...])</p></td>
 <td><p>Scrub, send and record one notice; return it with its <code class="docutils literal notranslate"><span class="pre">id</span></code> and <code class="docutils literal notranslate"><span class="pre">delivery</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.notices_sender" title="beaconry.notices_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notices_sender</span></code></a>(*[, notifier, settings, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.default_sender" title="beaconry.default_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">default_sender</span></code></a>()</p></td>
+<td><p>The sender used when <code class="docutils literal notranslate"><span class="pre">send=</span></code> is not given: notices when it is installed, else ntfy.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.notices_sender" title="beaconry.notices_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notices_sender</span></code></a>(*[, notifier, settings, ...])</p></td>
 <td><p>A sender that delivers through the <code class="docutils literal notranslate"><span class="pre">notices</span></code> facade (<code class="docutils literal notranslate"><span class="pre">beaconry[notices]</span></code>).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ntfy_sender</span></code></a>(*[, topic, topic_file, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ntfy_sender</span></code></a>(*[, topic, topic_file, ...])</p></td>
 <td><p>A sender that POSTs a notice to an ntfy topic.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.parse_state" title="beaconry.parse_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_state</span></code></a>(raw)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.parse_state" title="beaconry.parse_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_state</span></code></a>(raw)</p></td>
 <td><p>An alert state as a dict, from <code class="docutils literal notranslate"><span class="pre">None</span></code>, a dict, JSON text, or the legacy line.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.resolve_policy" title="beaconry.resolve_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_policy</span></code></a>([policy, source, base])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.resolve_policy" title="beaconry.resolve_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_policy</span></code></a>([policy, source, base])</p></td>
 <td><p>The <a class="reference internal" href="#beaconry.Policy" title="beaconry.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> for <code class="docutils literal notranslate"><span class="pre">source</span></code>, from a policy, settings data, or nothing.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.scrub" title="beaconry.scrub"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scrub</span></code></a>(obj, *[, secrets])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.scrub" title="beaconry.scrub"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scrub</span></code></a>(obj, *[, secrets])</p></td>
 <td><p>A copy of <code class="docutils literal notranslate"><span class="pre">obj</span></code> (str, mapping, list/tuple, or scalar) with secrets redacted.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.send_test" title="beaconry.send_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">send_test</span></code></a>(source, *[, history, send, scrub, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.send_test" title="beaconry.send_test"><code class="xref py py-obj docutils literal notranslate"><span class="pre">send_test</span></code></a>(source, *[, history, send, scrub, ...])</p></td>
 <td><p>Send and record a &quot;monitoring is live&quot; test notice for <code class="docutils literal notranslate"><span class="pre">source</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.set_knob" title="beaconry.set_knob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_knob</span></code></a>(source, name, value, *, by[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.set_knob" title="beaconry.set_knob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_knob</span></code></a>(source, name, value, *, by[, ...])</p></td>
 <td><p>Set a declared knob (or a policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>; returns the audit record.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.signature" title="beaconry.signature"><code class="xref py py-obj docutils literal notranslate"><span class="pre">signature</span></code></a>(parts)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.signature" title="beaconry.signature"><code class="xref py py-obj docutils literal notranslate"><span class="pre">signature</span></code></a>(parts)</p></td>
 <td><p>A short hash naming the SET of <code class="docutils literal notranslate"><span class="pre">parts</span></code> (order-independent).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.silence" title="beaconry.silence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">silence</span></code></a>(source, match, *[, until, for_, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.silence" title="beaconry.silence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">silence</span></code></a>(source, match, *[, until, for_, ...])</p></td>
 <td><p>Silence the failing checks of <code class="docutils literal notranslate"><span class="pre">source</span></code> that <code class="docutils literal notranslate"><span class="pre">match</span></code> covers; returns its id.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.silences" title="beaconry.silences"><code class="xref py py-obj docutils literal notranslate"><span class="pre">silences</span></code></a>(source, *[, active_only, store, now])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.silences" title="beaconry.silences"><code class="xref py py-obj docutils literal notranslate"><span class="pre">silences</span></code></a>(source, *[, active_only, store, now])</p></td>
 <td><p>The silences of <code class="docutils literal notranslate"><span class="pre">source</span></code> (each with <code class="docutils literal notranslate"><span class="pre">active</span></code>), oldest first.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.source_policy" title="beaconry.source_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_policy</span></code></a>(source, *[, store])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.source_policy" title="beaconry.source_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_policy</span></code></a>(source, *[, store])</p></td>
 <td><p>The <a class="reference internal" href="beaconry.model.html#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> of <code class="docutils literal notranslate"><span class="pre">source</span></code>: code defaults &lt; stored settings.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.tick" title="beaconry.tick"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tick</span></code></a>(checks, *, source[, history, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.tick" title="beaconry.tick"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tick</span></code></a>(checks, *, source[, history, ...])</p></td>
 <td><p>Evaluate <code class="docutils literal notranslate"><span class="pre">checks</span></code> for <code class="docutils literal notranslate"><span class="pre">source</span></code>; send, record and return the notice due, if any.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.unsilence" title="beaconry.unsilence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unsilence</span></code></a>(source, id, *, by[, reason, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.unsilence" title="beaconry.unsilence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">unsilence</span></code></a>(source, id, *, by[, reason, ...])</p></td>
 <td><p>End silence <code class="docutils literal notranslate"><span class="pre">id</span></code> of <code class="docutils literal notranslate"><span class="pre">source</span></code> now; returns it.</p></td>
 </tr>
 </tbody>
@@ -712,6 +715,24 @@ needs-action (and ok is info).</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="beaconry.default_sender">
+<span class="sig-prename descclassname"><span class="pre">beaconry.</span></span><span class="sig-name descname"><span class="pre">default_sender</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/channels.html#default_sender"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.default_sender" title="Link to this definition">¶</a></dt>
+<dd><p>The sender used when <code class="docutils literal notranslate"><span class="pre">send=</span></code> is not given: notices when it is installed, else ntfy.</p>
+<p>With the <code class="docutils literal notranslate"><span class="pre">notices</span></code> extra (Python 3.11+) a notice goes through the notices routes.
+A relay configured the old way (<code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code>) keeps showing the title and text
+(<code class="docutils literal notranslate"><span class="pre">reveal=True</span></code>), as <a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">ntfy_sender()</span></code></a> always did; with no such topic, a public
+relay gets only a generic line (see <a class="reference internal" href="#beaconry.notices_sender" title="beaconry.notices_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">notices_sender()</span></code></a>). Without notices, or
+when it cannot be imported, the stdlib <a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">ntfy_sender()</span></code></a> is used, as before. So it
+is when <code class="docutils literal notranslate"><span class="pre">$NTFY_URL</span></code> is set: notices’ ntfy channel does not read it, and an alert for
+a self-hosted server would go to the public relay instead.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="beaconry.model.html#beaconry.model.Notice" title="beaconry.model.Notice"><code class="xref py py-class docutils literal notranslate"><span class="pre">Notice</span></code></a>], <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="beaconry.evaluate">
 <span class="sig-prename descclassname"><span class="pre">beaconry.</span></span><span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">checks</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">policy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">silences</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">acks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">level</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/evaluate.html#evaluate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.evaluate" title="Link to this definition">¶</a></dt>
 <dd><p>Decide what to notify about <code class="docutils literal notranslate"><span class="pre">checks</span></code>, given the last <code class="docutils literal notranslate"><span class="pre">state</span></code>, at time <code class="docutils literal notranslate"><span class="pre">now</span></code>.</p>
@@ -827,7 +848,7 @@ ones the notices routes pick for the notice’s kind and source.</p>
 <p><code class="docutils literal notranslate"><span class="pre">reveal</span></code> is whether a <em>public</em> relay (ntfy.sh) may show the title and text. It is
 off: a public relay then gets only a generic line, while private channels (Slack,
 Apple Reminders, macOS, a self-hosted ntfy with <code class="docutils literal notranslate"><span class="pre">exposure</span> <span class="pre">=</span> <span class="pre">&quot;private&quot;</span></code>) get the full
-notice. <a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">ntfy_sender()</span></code></a>, the default <code class="docutils literal notranslate"><span class="pre">send=</span></code>, still sends everything as before.</p>
+notice. <a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">ntfy_sender()</span></code></a> still sends everything as before.</p>
 <p>Each beaconry notice is a new notices id (<code class="xref py py-func docutils literal notranslate"><span class="pre">notices_id()</span></code>), so a reminder arrives
 as a new push, as with <a class="reference internal" href="#beaconry.ntfy_sender" title="beaconry.ntfy_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">ntfy_sender()</span></code></a>. beaconry’s history is the record, so the
 default notifier keeps its ledger in memory: one file per beaconry notice in the
@@ -1178,6 +1199,7 @@ active silences keep matching failing checks out of what is sent.</p>
 <li><a class="reference internal" href="#beaconry.correspond_sender"><code class="docutils literal notranslate"><span class="pre">correspond_sender()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.declare"><code class="docutils literal notranslate"><span class="pre">declare()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.default_level"><code class="docutils literal notranslate"><span class="pre">default_level()</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.default_sender"><code class="docutils literal notranslate"><span class="pre">default_sender()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.evaluate"><code class="docutils literal notranslate"><span class="pre">evaluate()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.gather_default"><code class="docutils literal notranslate"><span class="pre">gather_default()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.journal"><code class="docutils literal notranslate"><span class="pre">journal()</span></code></a></li>
@@ -1210,7 +1232,7 @@ active silences keep matching failing checks out of what is sent.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=1d1a88ea"></script>
+</div><script src="../_static/documentation_options.js?v=b45afc8c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

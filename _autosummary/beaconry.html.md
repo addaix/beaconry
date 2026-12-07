@@ -45,6 +45,7 @@ reads who changed what ([`audit()`](#beaconry.audit)).
 | [`knobs`](#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default).                                                     |
 | [`notice_level`](#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](#beaconry.default_level) among its checks.           |
 | [`notify`](#beaconry.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.                                                      |
+| [`default_sender`](#beaconry.default_sender)()                                   | The sender used when `send=` is not given: notices when it is installed, else ntfy.                                             |
 | [`notices_sender`](#beaconry.notices_sender)(\*[, notifier, settings, ...])      | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                                      |
 | [`ntfy_sender`](#beaconry.ntfy_sender)(\*[, topic, topic_file, ...])          | A sender that POSTs a notice to an ntfy topic.                                                                                  |
 | [`parse_state`](#beaconry.parse_state)(raw)                                   | An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.                                                   |
@@ -308,6 +309,21 @@ needs-action (and ok is info).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### beaconry.default_sender()
+
+The sender used when `send=` is not given: notices when it is installed, else ntfy.
+
+With the `notices` extra (Python 3.11+) a notice goes through the notices routes.
+A relay configured the old way (`$NTFY_TOPIC`) keeps showing the title and text
+(`reveal=True`), as [`ntfy_sender()`](#beaconry.ntfy_sender) always did; with no such topic, a public
+relay gets only a generic line (see [`notices_sender()`](#beaconry.notices_sender)). Without notices, or
+when it cannot be imported, the stdlib [`ntfy_sender()`](#beaconry.ntfy_sender) is used, as before. So it
+is when `$NTFY_URL` is set: notices’ ntfy channel does not read it, and an alert for
+a self-hosted server would go to the public relay instead.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
+
 ### beaconry.evaluate(checks, state=None, , now, policy=None, source='', label=None, silences=(), acks=(), level=None)
 
 Decide what to notify about `checks`, given the last `state`, at time `now`.
@@ -402,7 +418,7 @@ ones the notices routes pick for the notice’s kind and source.
 `reveal` is whether a *public* relay (ntfy.sh) may show the title and text. It is
 off: a public relay then gets only a generic line, while private channels (Slack,
 Apple Reminders, macOS, a self-hosted ntfy with `exposure = "private"`) get the full
-notice. [`ntfy_sender()`](#beaconry.ntfy_sender), the default `send=`, still sends everything as before.
+notice. [`ntfy_sender()`](#beaconry.ntfy_sender) still sends everything as before.
 
 Each beaconry notice is a new notices id (`notices_id()`), so a reminder arrives
 as a new push, as with [`ntfy_sender()`](#beaconry.ntfy_sender). beaconry’s history is the record, so the

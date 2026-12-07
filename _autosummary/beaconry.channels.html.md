@@ -19,6 +19,7 @@ as the ntfy topic).
 
 | [`correspond_sender`](#beaconry.channels.correspond_sender)([ref])                        | A sender that delivers through `correspond.send(ref, ...)`.                                                            |
 |--------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| [`default_sender`](#beaconry.channels.default_sender)()                                | The sender used when `send=` is not given: notices when it is installed, else ntfy.                                    |
 | [`notices_id`](#beaconry.channels.notices_id)(notice, \*[, prefix])                | A fresh notices id for one beaconry notice: `<prefix>/<source>/<kind>/<ts>/<rand>`.                                    |
 | [`notices_sender`](#beaconry.channels.notices_sender)(\*[, notifier, settings, ...])   | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                             |
 | [`ntfy_sender`](#beaconry.channels.ntfy_sender)(\*[, topic, topic_file, ...])       | A sender that POSTs a notice to an ntfy topic.                                                                         |
@@ -31,6 +32,21 @@ A sender that delivers through `correspond.send(ref, ...)`.
 
 `ref` is a correspond conversation reference (`"ntfy:"` for its configured
 topic, an Apprise URL reference, …). correspond is imported on first send.
+
+* **Return type:**
+  [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
+
+### beaconry.channels.default_sender()
+
+The sender used when `send=` is not given: notices when it is installed, else ntfy.
+
+With the `notices` extra (Python 3.11+) a notice goes through the notices routes.
+A relay configured the old way (`$NTFY_TOPIC`) keeps showing the title and text
+(`reveal=True`), as [`ntfy_sender()`](#beaconry.channels.ntfy_sender) always did; with no such topic, a public
+relay gets only a generic line (see [`notices_sender()`](#beaconry.channels.notices_sender)). Without notices, or
+when it cannot be imported, the stdlib [`ntfy_sender()`](#beaconry.channels.ntfy_sender) is used, as before. So it
+is when `$NTFY_URL` is set: notices’ ntfy channel does not read it, and an alert for
+a self-hosted server would go to the public relay instead.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
@@ -65,7 +81,7 @@ ones the notices routes pick for the notice’s kind and source.
 `reveal` is whether a *public* relay (ntfy.sh) may show the title and text. It is
 off: a public relay then gets only a generic line, while private channels (Slack,
 Apple Reminders, macOS, a self-hosted ntfy with `exposure = "private"`) get the full
-notice. [`ntfy_sender()`](#beaconry.channels.ntfy_sender), the default `send=`, still sends everything as before.
+notice. [`ntfy_sender()`](#beaconry.channels.ntfy_sender) still sends everything as before.
 
 Each beaconry notice is a new notices id ([`notices_id()`](#beaconry.channels.notices_id)), so a reminder arrives
 as a new push, as with [`ntfy_sender()`](#beaconry.channels.ntfy_sender). beaconry’s history is the record, so the

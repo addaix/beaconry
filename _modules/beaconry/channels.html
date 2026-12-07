@@ -515,6 +515,29 @@
     <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="default_sender">
+<a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.default_sender">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">default_sender</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The sender used when ``send=`` is not given: notices when it is installed, else ntfy.</span>
+
+<span class="sd">    With the ``notices`` extra (Python 3.11+) a notice goes through the notices routes.</span>
+<span class="sd">    A relay configured the old way (``$NTFY_TOPIC``) keeps showing the title and text</span>
+<span class="sd">    (``reveal=True``), as :func:`ntfy_sender` always did; with no such topic, a public</span>
+<span class="sd">    relay gets only a generic line (see :func:`notices_sender`). Without notices, or</span>
+<span class="sd">    when it cannot be imported, the stdlib :func:`ntfy_sender` is used, as before. So it</span>
+<span class="sd">    is when ``$NTFY_URL`` is set: notices' ntfy channel does not read it, and an alert for</span>
+<span class="sd">    a self-hosted server would go to the public relay instead.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_URL"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">ntfy_sender</span><span class="p">()</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">notices</span>  <span class="c1"># noqa: F401</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - not installed (or Python 3.10): the plain sender</span>
+        <span class="k">return</span> <span class="n">ntfy_sender</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">notices_sender</span><span class="p">(</span><span class="n">reveal</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_TOPIC"</span><span class="p">)))</span></div>
+
+
+
 <div class="viewcode-block" id="notices_sender">
 <a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.notices_sender">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">notices_sender</span><span class="p">(</span>
@@ -534,7 +557,7 @@
 <span class="sd">    ``reveal`` is whether a *public* relay (ntfy.sh) may show the title and text. It is</span>
 <span class="sd">    off: a public relay then gets only a generic line, while private channels (Slack,</span>
 <span class="sd">    Apple Reminders, macOS, a self-hosted ntfy with ``exposure = "private"``) get the full</span>
-<span class="sd">    notice. :func:`ntfy_sender`, the default ``send=``, still sends everything as before.</span>
+<span class="sd">    notice. :func:`ntfy_sender` still sends everything as before.</span>
 
 <span class="sd">    Each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives</span>
 <span class="sd">    as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the</span>
@@ -609,7 +632,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=1d1a88ea"></script>
+</div><script src="../../_static/documentation_options.js?v=b45afc8c"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
