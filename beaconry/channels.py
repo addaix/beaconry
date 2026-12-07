@@ -256,8 +256,12 @@ def default_sender() -> Sender:
     A relay configured the old way (``$NTFY_TOPIC``) keeps showing the title and text
     (``reveal=True``), as :func:`ntfy_sender` always did; with no such topic, a public
     relay gets only a generic line (see :func:`notices_sender`). Without notices, or
-    when it cannot be imported, the stdlib :func:`ntfy_sender` is used, as before.
+    when it cannot be imported, the stdlib :func:`ntfy_sender` is used, as before. So it
+    is when ``$NTFY_URL`` is set: notices' ntfy channel does not read it, and an alert for
+    a self-hosted server would go to the public relay instead.
     """
+    if os.environ.get("NTFY_URL"):
+        return ntfy_sender()
     try:
         import notices  # noqa: F401
     except Exception:  # noqa: BLE001 - not installed (or Python 3.10): the plain sender
