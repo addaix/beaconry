@@ -165,7 +165,13 @@ _NOTICES_DELIVERED = ("sent", "scheduled")
 _NOTICES_SECRET_KEYS = ("topic", "token")
 
 
-def notices_id(notice: Notice, *, prefix: str = "beaconry") -> str:
+#: The kinds that end an alert: with ``thread=True`` they withdraw its push.
+_ENDING_KINDS = ("resolved", "recovered")
+
+
+def notices_id(
+    notice: Notice, *, prefix: str = "beaconry", thread: bool = False
+) -> str:
     """A fresh notices id for one beaconry notice: ``<prefix>/<source>/<kind>/<ts>/<rand>``.
 
     beaconry decides when to speak (reminders, retries), so every send is a new notice
@@ -176,13 +182,28 @@ def notices_id(notice: Notice, *, prefix: str = "beaconry") -> str:
     True
     >>> notices_id(Notice(source="box")) != notices_id(Notice(source="box"))
     True
+
+    With ``thread=True`` the id is the same for every notice of one source, so the facade
+    treats them as one notice that is updated, and withdrawn when the alert ends:
+
+    >>> a = notices_id(Notice(source="box", kind="alert"), prefix="b", thread=True)
+    >>> a == notices_id(Notice(source="box", kind="reminder", ts="t"), prefix="b", thread=True)
+    True
+    >>> a != notices_id(Notice(source="web"), prefix="b", thread=True)
+    True
     """
+    if thread:
+        return "/".join((prefix, "thread", notice.source or "-"))
     parts = (prefix, notice.source or "-", notice.kind, notice.ts or "-")
     return "/".join((*parts, uuid.uuid4().hex[:8]))
 
 
 def to_notices_notice(
-    notice: Notice, *, reveal: bool = False, prefix: str = "beaconry"
+    notice: Notice,
+    *,
+    reveal: bool = False,
+    prefix: str = "beaconry",
+    thread: bool = False,
 ) -> Any:
     """The ``notices.Notice`` a beaconry :class:`~beaconry.model.Notice` becomes.
 
@@ -192,7 +213,7 @@ def to_notices_notice(
     from notices import Notice as NoticesNotice
 
     return NoticesNotice(
-        id=notices_id(notice, prefix=prefix),
+        id=notices_id(notice, prefix=prefix, thread=thread),
         title=notice.title or f"{notice.source or 'beaconry'}: {notice.kind}",
         description=notice.body,
         urgency=_NOTICES_URGENCY.get(notice.priority, "normal"),
@@ -275,6 +296,7 @@ def notices_sender(
     settings=None,
     reveal: bool = False,
     id_prefix: str = "beaconry",
+    thread: bool = False,
 ) -> Sender:
     """A sender that delivers through the ``notices`` facade (``beaconry[notices]``).
 
@@ -288,7 +310,15 @@ def notices_sender(
     Apple Reminders, macOS, a self-hosted ntfy with ``exposure = "private"``) get the full
     notice. :func:`ntfy_sender` still sends everything as before.
 
-    Each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives
+    ``thread=True`` makes one source's alert one notice for its whole life: a reminder
+    *updates* the push already on the phone, and a ``resolved`` or ``recovered`` notice
+    *withdraws* it (nothing new is pushed). The id is then ``<prefix>/thread/<source>``,
+    so two sources never share one, and the default notifier keeps its ledger in the
+    shared notices ledger, since a withdrawal in a later run must find the push an
+    earlier run sent (one record per source, reused, and pruned by notices). It is off by
+    default: it changes what is seen on the phone.
+
+    Without it, each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives
     as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the
     default notifier keeps its ledger in memory: one file per beaconry notice in the
     shared notices ledger would never be pruned (beaconry never retracts). A copy the
@@ -304,17 +334,25 @@ def notices_sender(
         if not made:
             from notices import Notifier
 
-            made.append(Notifier(settings, ledger={}))
+            made.append(Notifier(settings) if thread else Notifier(settings, ledger={}))
         return made[0]
 
     def send(notice: Notice) -> tuple[bool, str]:
         try:
-            note = to_notices_notice(notice, reveal=reveal, prefix=id_prefix)
+            note = to_notices_notice(
+                notice, reveal=reveal, prefix=id_prefix, thread=thread
+            )
         except ImportError as e:
             return False, (
                 f"notices is not installed or cannot be imported ({e}): "
                 "pip install beaconry[notices] (Python 3.11+)"
             )
+        if thread and notice.kind in _ENDING_KINDS:
+            try:  # the alert is over: take its push away; there is nothing new to say
+                get_notifier().retract(note.id, reason=notice.kind)
+            except Exception as e:  # noqa: BLE001 - a failed withdrawal is a failed delivery
+                return False, f"{type(e).__name__}: {e}"
+            return True, ""
         try:
             ok, failures = _delivery(get_notifier().send(note))
         except Exception as e:  # noqa: BLE001 - bad settings are a failed delivery
