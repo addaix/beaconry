@@ -232,3 +232,95 @@ def test_notify_scrubs_the_topic_from_what_it_sends_and_records(monkeypatch):
         )
     assert "my-secret-topic-xyz" not in _sent(rec)[0].description
     assert "my-secret-topic-xyz" not in History(history).latest("box").body
+
+
+# ----- thread=True: one notice for an alert's whole life (#8)
+
+
+def _threaded(rec, tmp_path):
+    return notices_sender(  # a dict stands for the shared ledger that outlives a run
+        notifier=Notifier({"default": ["rec"]}, ledger={}, channels={"rec": rec}),
+        thread=True,
+    )
+
+
+def test_a_threaded_alert_keeps_one_id_and_a_resolution_withdraws_it(tmp_path):
+    rec = RecordingChannel("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        assert send(_alert())[0] is True
+        assert send(_alert(kind="reminder", ts="2026-12-05T00:00:00Z", body="still 91%"))[0] is True
+        ids = {e["notice"].id for e in rec.outbox if e["op"] in ("send", "update")}
+        assert ids == {"beaconry/thread/box"}
+        assert send(_alert(kind="recovered", title="box: ok", body="ok"))[0] is True
+    # one push, updated by the reminder, withdrawn by the recovery (nothing new pushed)
+    assert [e["op"] for e in rec.outbox] == ["send", "update", "retract"]
+
+
+def test_a_partial_resolution_updates_the_push_and_does_not_withdraw_it(tmp_path):
+    rec = RecordingChannel("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        send(_alert())
+        send(_alert(kind="resolved", title="box: 1 fixed", body="disk ok; helpers still failing"))
+    assert [e["op"] for e in rec.outbox] == ["send", "update"]
+
+
+def test_a_test_notice_does_not_overwrite_the_live_alert(tmp_path):
+    rec = RecordingChannel("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        send(_alert())
+        send(_alert(kind="test", title="box: test"))
+    ids = [e["notice"].id for e in rec.outbox]
+    assert ids[0] == "beaconry/thread/box" and ids[1] != ids[0]
+    assert [e["op"] for e in rec.outbox] == ["send", "send"]
+
+
+class CannotRetract(RecordingChannel):
+    def retract(self, *a, **k):
+        raise ConnectionError("cannot withdraw")
+
+
+def test_a_withdrawal_that_fails_is_a_failed_delivery(tmp_path):
+    rec = CannotRetract("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        send(_alert())
+        ok, why = send(_alert(kind="recovered", title="box: ok"))
+    assert ok is False and "withdraw" in why
+
+
+def test_a_recovery_with_nothing_to_withdraw_is_pushed(tmp_path):
+    rec = RecordingChannel("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        assert send(_alert(kind="recovered", title="box: ok")) == (True, "")
+    assert [e["op"] for e in rec.outbox] == ["send"]
+
+
+def test_two_sources_never_share_a_thread(tmp_path):
+    rec = RecordingChannel("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        send(_alert(source="a"))
+        send(_alert(source="b"))
+    assert {e["notice"].id for e in rec.outbox if e["op"] == "send"} == {
+        "beaconry/thread/a",
+        "beaconry/thread/b",
+    }
+
+
+def test_a_resolution_with_no_push_to_withdraw_is_still_fine(tmp_path):
+    send = _threaded(RecordingChannel("rec"), tmp_path)
+    with no_network():
+        assert send(_alert(kind="recovered")) == (True, "")
+
+
+def test_without_thread_every_notice_is_new_and_a_resolution_is_pushed():
+    rec = RecordingChannel("rec")
+    send = notices_sender(notifier=_notifier(rec))
+    with no_network():
+        send(_alert())
+        send(_alert(kind="resolved", title="box: resolved"))
+    assert len({e["notice"].id for e in rec.outbox if e["op"] == "send"}) == 2
