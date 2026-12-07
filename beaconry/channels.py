@@ -289,6 +289,18 @@ def default_sender() -> Sender:
     return notices_sender(reveal=bool(os.environ.get("NTFY_TOPIC")))
 
 
+#: How notices notes a copy that a channel could not withdraw: its receipt still reads
+#: ``retracted`` (notices' ``_try_retract``), but the push stays on screen.
+_CANNOT_WITHDRAW = "cannot withdraw"
+
+
+def _withdrawn(receipt: Any) -> bool:
+    """Whether a retract receipt took the push away (not merely marked it done, #14)."""
+    return receipt.status == "retracted" and not any(
+        _CANNOT_WITHDRAW in str(note) for note in (getattr(receipt, "notes", ()) or ())
+    )
+
+
 def notices_sender(
     *,
     notifier=None,
@@ -361,7 +373,7 @@ def notices_sender(
                 return False, "could not withdraw the push: " + "; ".join(
                     f"{r.channel}: {r.error or r.status}" for r in receipts
                 )
-            if receipts and all(r.status == "retracted" for r in receipts):
+            if receipts and all(_withdrawn(r) for r in receipts):
                 return True, ""
             # nothing was out, or a channel cannot withdraw: say it as a new notice
             note = to_notices_notice(

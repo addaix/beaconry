@@ -291,6 +291,25 @@ def test_a_withdrawal_that_fails_is_a_failed_delivery(tmp_path):
     assert ok is False and "withdraw" in why
 
 
+class NoRetract(RecordingChannel):
+    """A channel with no ``retract`` feature (as notices' macos one): its copy stays."""
+
+    capabilities = Capabilities(
+        features=frozenset(FEATURES) - {"retract"}, exposure="public"
+    )
+
+
+def test_a_recovery_is_pushed_when_a_channel_cannot_withdraw_the_alert(tmp_path):
+    rec = NoRetract("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        send(_alert())
+        assert send(_alert(kind="recovered", title="box: ok", body="ok")) == (True, "")
+    # the alert's push stays on screen, so the recovery goes out as a new notice (#14)
+    assert [e["op"] for e in rec.outbox] == ["send", "send"]
+    assert rec.outbox[1]["notice"].id != rec.outbox[0]["notice"].id
+
+
 def test_a_recovery_with_nothing_to_withdraw_is_pushed(tmp_path):
     rec = RecordingChannel("rec")
     send = _threaded(rec, tmp_path)
