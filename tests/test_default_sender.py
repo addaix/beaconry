@@ -2,7 +2,18 @@
 
 import json
 
+import pytest
+
 from beaconry import channels
+
+
+@pytest.fixture(autouse=True)
+def notices_home(monkeypatch, tmp_path):
+    """Each test sees its own notices home: no user settings file unless it writes one."""
+    home = tmp_path / "notices-home"
+    home.mkdir()
+    monkeypatch.setenv("NOTICES_HOME", str(home))
+    return home
 
 
 def _spy(monkeypatch):
@@ -82,15 +93,13 @@ def _post_to_ntfy(monkeypatch, seen, home):
 
     monkeypatch.setattr(ntfy, "http", http)
     monkeypatch.setenv("NOTICES_ALLOW_UNDER_TEST", "1")  # this test fakes the transport
-    monkeypatch.setenv(
-        "NOTICES_HOME", "/nonexistent-notices-home"
-    )  # no user settings file
+    monkeypatch.setenv("NOTICES_HOME", str(home))  # no user settings file unless written
     return channels.Notice(source="box", title="box: 1 issue(s)", body="Disk / 91% used")
 
 
-def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch, tmp_path):
+def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch, notices_home):
     seen = []
-    notice = _post_to_ntfy(monkeypatch, seen, tmp_path)
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
     monkeypatch.delenv("NTFY_URL", raising=False)
     monkeypatch.setenv("NTFY_TOPIC", "old-topic")
     assert channels.default_sender()(notice) == (True, "")
@@ -99,12 +108,66 @@ def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch,
     assert body["title"] == "box: 1 issue(s)" and body["message"] == "Disk / 91% used"
 
 
-def test_a_self_hosted_server_gets_the_full_text_at_its_own_url(monkeypatch, tmp_path):
+def test_a_self_hosted_server_gets_the_full_text_at_its_own_url(monkeypatch, notices_home):
     seen = []
-    notice = _post_to_ntfy(monkeypatch, seen, tmp_path)
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
     monkeypatch.setenv("NTFY_URL", "https://ntfy.example.org")
     monkeypatch.setenv("NTFY_TOPIC", "t")
     assert channels.default_sender()(notice) == (True, "")
     (_, url, body), *_ = seen
     assert url.startswith("https://ntfy.example.org") and body["topic"] == "t"
     assert body["title"] == "box: 1 issue(s)" and body["message"] == "Disk / 91% used"
+
+
+def _settings_file(home, text):
+    (home / "config.toml").write_text(text)
+
+
+_PHONE = """default = ["phone"]
+[channels.phone]
+plugin = "ntfy"
+topic = "file-topic"
+"""
+
+
+def test_a_settings_file_decides_and_an_env_topic_does_not_reveal(monkeypatch, notices_home):
+    seen = _spy(monkeypatch)
+    _settings_file(notices_home, _PHONE)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.sh")
+    channels.default_sender()
+    channels.default_sender(reveal=True)
+    assert seen == [{"reveal": False}, {"reveal": True}]  # no settings mapping over the file
+
+
+def test_reveal_overrides_the_old_topic_without_a_settings_file(monkeypatch):
+    seen = _spy(monkeypatch)
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    monkeypatch.setenv("NTFY_TOPIC", "old-topic")
+    channels.default_sender(reveal=False)
+    assert seen == [{"reveal": False}]
+
+
+def test_an_env_topic_does_not_reveal_the_text_on_a_settings_file_relay(
+    monkeypatch, notices_home
+):
+    """The env var names one topic; the file sends elsewhere: keep the text off it."""
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
+    _settings_file(notices_home, _PHONE)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.sh")
+    assert channels.default_sender()(notice) == (True, "")
+    (_, url, body), *_ = seen
+    assert url.startswith("https://ntfy.sh") and body["topic"] == "file-topic"
+    assert "Disk" not in json.dumps(body) and "1 issue" not in json.dumps(body)
+
+
+def test_an_unusable_settings_file_still_scrubs_the_env_topic(monkeypatch, notices_home):
+    _settings_file(notices_home, "default = [\n")
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    send = channels.default_sender()
+    assert send.secrets() == ("env-topic",)
+    ok, detail = send(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and detail

@@ -191,16 +191,41 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
     return tuple(out)
 
 
-def default_sender() -> Sender:
+def _notices_settings_file():
+    """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``)."""
+    try:
+        from notices import config
+
+        path = config.config_path()
+    except Exception:  # noqa: BLE001 - notices unusable: the sender reports it at send time
+        return None
+    return path if path.is_file() else None
+
+
+def _env_topic() -> tuple[str, ...]:
+    """``$NTFY_TOPIC`` as a literal to scrub, read without notices."""
+    topic = os.environ.get("NTFY_TOPIC")
+    return (topic,) if topic else ()
+
+
+def default_sender(*, reveal: bool | None = None) -> Sender:
     """The sender used when ``send=`` is not given: :func:`notices_sender`.
 
-    A relay configured the old way keeps working: with ``$NTFY_TOPIC`` the title and text
-    are shown (``reveal=True``), as the plain ntfy POST always did; with ``$NTFY_URL`` set
-    (your own ntfy server) the notice goes to that server through notices' ``ntfy`` channel,
-    marked private so it is shown in full too. That one settings mapping stands in for the
-    notices settings file while ``$NTFY_URL`` is set. With neither, a public relay gets only
-    a generic line (see :func:`notices_sender`).
+    When a notices settings file exists, it decides everything: its channels, routes and
+    ``exposure`` labels. ``$NTFY_TOPIC`` and ``$NTFY_URL`` are then not consulted by
+    beaconry (notices' own ``ntfy`` channel still reads ``$NTFY_TOPIC`` as its default
+    topic), and a public relay gets only a generic line unless ``reveal=True``: an env var
+    naming one topic must not reveal the text on every public channel the file holds.
+
+    With no settings file, a relay configured the old way keeps working: with
+    ``$NTFY_TOPIC`` the title and text are shown, as the plain ntfy POST always did; with
+    ``$NTFY_URL`` also set (your own ntfy server) the notice goes to that server, marked
+    private so it is shown in full too.
+
+    ``reveal`` overrides whether a public relay shows the title and text, in both cases.
     """
+    if _notices_settings_file() is not None:
+        return notices_sender(reveal=bool(reveal))
     url = os.environ.get("NTFY_URL")
     settings = (
         {
@@ -212,10 +237,9 @@ def default_sender() -> Sender:
         if url
         else None
     )
-    return notices_sender(
-        reveal=bool(os.environ.get("NTFY_TOPIC")),
-        **({"settings": settings} if settings else {}),
-    )
+    if reveal is None:
+        reveal = bool(os.environ.get("NTFY_TOPIC"))
+    return notices_sender(reveal=reveal, **({"settings": settings} if settings else {}))
 
 
 #: How notices notes a copy that a channel could not withdraw: its receipt still reads
@@ -238,7 +262,7 @@ def notices_sender(
     id_prefix: str = "beaconry",
     thread: bool = False,
 ) -> Sender:
-    """A sender that delivers through the ``notices`` facade (``beaconry[notices]``).
+    """A sender that delivers through the ``notices`` facade.
 
     ``notifier`` is a ready ``notices.Notifier``; by default one is made on first send
     from ``settings`` (a path or mapping, see ``notices.config``; default: the notices
@@ -291,7 +315,7 @@ def notices_sender(
         except ImportError as e:
             return False, (
                 f"notices is not installed or cannot be imported ({e}): "
-                "pip install beaconry[notices]"
+                "reinstall beaconry (notices is one of its dependencies)"
             )
         if threaded and notice.kind in _ENDING_KINDS:
             try:  # the alert is over: take its push away
@@ -319,8 +343,8 @@ def notices_sender(
     def secrets() -> tuple[Any, ...]:
         try:
             return _notices_secrets(get_notifier())
-        except Exception:  # noqa: BLE001 - no notices, no secrets of its own
-            return ()
+        except Exception:  # noqa: BLE001 - settings that cannot be used: scrub what we can
+            return _env_topic()
 
     send.channel = "notices"
     send.secrets = secrets

@@ -148,7 +148,7 @@ def test_a_settings_error_is_a_failed_delivery_not_a_crash():
 def test_without_notices_installed_the_sender_says_how_to_get_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "notices", None)
     ok, err = notices_sender()(_alert())
-    assert ok is False and "beaconry[notices]" in err
+    assert ok is False and "reinstall beaconry" in err
 
 
 def test_notify_records_the_notices_delivery_in_the_history():
