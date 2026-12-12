@@ -45,8 +45,8 @@ reads who changed what ([`audit()`](#beaconry.audit)).
 | [`knobs`](#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default).                                                     |
 | [`notice_level`](#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](#beaconry.default_level) among its checks.           |
 | [`notify`](#beaconry.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.                                                      |
-| [`default_sender`](#beaconry.default_sender)()                                   | The sender used when `send=` is not given: [`notices_sender()`](#beaconry.notices_sender).                   |
-| [`notices_sender`](#beaconry.notices_sender)(\*[, notifier, settings, ...])      | A sender that delivers through the `notices` facade (`beaconry[notices]`).                                                      |
+| [`default_sender`](#beaconry.default_sender)(\*[, reveal])                       | The sender used when `send=` is not given: [`notices_sender()`](#beaconry.notices_sender).                   |
+| [`notices_sender`](#beaconry.notices_sender)(\*[, notifier, settings, ...])      | A sender that delivers through the `notices` facade.                                                                            |
 | [`parse_state`](#beaconry.parse_state)(raw)                                   | An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.                                                   |
 | [`resolve_policy`](#beaconry.resolve_policy)([policy, source, base])             | The [`Policy`](#beaconry.Policy) for `source`, from a policy, settings data, or nothing.             |
 | [`scrub`](#beaconry.scrub)(obj, \*[, secrets])                          | A copy of `obj` (str, mapping, list/tuple, or scalar) with secrets redacted.                                                    |
@@ -308,16 +308,20 @@ needs-action (and ok is info).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.default_sender()
+### beaconry.default_sender(, reveal=None)
 
 The sender used when `send=` is not given: [`notices_sender()`](#beaconry.notices_sender).
 
-A relay configured the old way keeps working: with `$NTFY_TOPIC` the title and text
-are shown (`reveal=True`), as the plain ntfy POST always did; with `$NTFY_URL` set
-(your own ntfy server) the notice goes to that server through notices’ `ntfy` channel,
-marked private so it is shown in full too. That one settings mapping stands in for the
-notices settings file while `$NTFY_URL` is set. With neither, a public relay gets only
-a generic line (see [`notices_sender()`](#beaconry.notices_sender)).
+The settings are decided here, once: the notices settings file when it exists
+(`$NOTICES_HOME/config.toml`), else notices’ default `ntfy` channel. Either way
+`$NTFY_TOPIC` is the ntfy topic where a channel names none (notices’ own default), and
+`$NTFY_URL` (your own ntfy server) is the server where a ntfy channel names none, marked
+private so it shows the full text (not when it names the public `https://ntfy.sh`).
+A settings file that cannot be loaded makes every send fail, saying why.
+
+`reveal` is whether a *public* relay shows the title and text. Without a settings file
+it defaults to on when `$NTFY_TOPIC` is set, as the plain ntfy POST always did. With a
+file it defaults to off: the file’s channels may send to topics the env var never named.
 
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
@@ -406,7 +410,7 @@ A notice about cleared checks only (`resolved`, `recovered`) is `info`.
 
 ### beaconry.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry', thread=False)
 
-A sender that delivers through the `notices` facade (`beaconry[notices]`).
+A sender that delivers through the `notices` facade.
 
 `notifier` is a ready `notices.Notifier`; by default one is made on first send
 from `settings` (a path or mapping, see `notices.config`; default: the notices

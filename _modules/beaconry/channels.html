@@ -451,33 +451,100 @@
     <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_notices_settings_file</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``)."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">notices</span><span class="w"> </span><span class="kn">import</span> <span class="n">config</span>
+
+        <span class="n">path</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">config_path</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - notices unusable: the sender reports it at send time</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">path</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_env_topic</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``$NTFY_TOPIC`` as a literal to scrub, read without notices."""</span>
+    <span class="n">topic</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_TOPIC"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span><span class="n">topic</span><span class="p">,)</span> <span class="k">if</span> <span class="n">topic</span> <span class="k">else</span> <span class="p">()</span>
+
+
+<span class="c1">#: ntfy's public relay (host): a server ``$NTFY_URL`` names here is not the user's own.</span>
+<span class="n">_PUBLIC_NTFY</span> <span class="o">=</span> <span class="s2">"ntfy.sh"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_load_settings</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The settings file as a mapping, loaded once (raises when it cannot be used)."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">notices</span><span class="w"> </span><span class="kn">import</span> <span class="n">config</span>
+
+    <span class="k">return</span> <span class="n">config</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_with_ntfy_server</span><span class="p">(</span><span class="n">settings</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``$NTFY_URL`` fills in the server of every ntfy channel that names none.</span>
+
+<span class="sd">    It only fills in, never overrides: a channel with its own ``server`` keeps it, and an</span>
+<span class="sd">    entry that is not a table is left for notices to reject at send. A server filled in this</span>
+<span class="sd">    way is the user's own, so the channel is ``private`` unless it says otherwise; the public</span>
+<span class="sd">    relay (``https://ntfy.sh``) never is. The implicit ``ntfy`` channel (no</span>
+<span class="sd">    ``[channels.ntfy]``) is made explicit so it gets the server too.</span>
+<span class="sd">    """</span>
+    <span class="n">private</span> <span class="o">=</span> <span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"://"</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">!=</span> <span class="n">_PUBLIC_NTFY</span>
+    <span class="n">channels</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"ntfy"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"plugin"</span><span class="p">:</span> <span class="s2">"ntfy"</span><span class="p">},</span> <span class="o">**</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channels"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})}</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">cfg</span> <span class="ow">in</span> <span class="n">channels</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"plugin"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">name</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"ntfy"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"server"</span><span class="p">):</span>
+            <span class="n">channels</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="o">**</span><span class="p">({</span><span class="s2">"exposure"</span><span class="p">:</span> <span class="s2">"private"</span><span class="p">}</span> <span class="k">if</span> <span class="n">private</span> <span class="k">else</span> <span class="p">{}),</span>
+                <span class="o">**</span><span class="n">cfg</span><span class="p">,</span>
+                <span class="s2">"server"</span><span class="p">:</span> <span class="n">url</span><span class="p">,</span>
+            <span class="p">}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">settings</span><span class="p">,</span> <span class="s2">"channels"</span><span class="p">:</span> <span class="n">channels</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_failing_sender</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A sender for settings that cannot be used: every send fails, saying why."""</span>
+    <span class="n">detail</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"notices settings </span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="n">detail</span>
+
+    <span class="n">send</span><span class="o">.</span><span class="n">channel</span> <span class="o">=</span> <span class="s2">"notices"</span>
+    <span class="n">send</span><span class="o">.</span><span class="n">secrets</span> <span class="o">=</span> <span class="n">_env_topic</span>
+    <span class="k">return</span> <span class="n">send</span>
+
+
 <div class="viewcode-block" id="default_sender">
 <a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.default_sender">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">default_sender</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">default_sender</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">reveal</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The sender used when ``send=`` is not given: :func:`notices_sender`.</span>
 
-<span class="sd">    A relay configured the old way keeps working: with ``$NTFY_TOPIC`` the title and text</span>
-<span class="sd">    are shown (``reveal=True``), as the plain ntfy POST always did; with ``$NTFY_URL`` set</span>
-<span class="sd">    (your own ntfy server) the notice goes to that server through notices' ``ntfy`` channel,</span>
-<span class="sd">    marked private so it is shown in full too. That one settings mapping stands in for the</span>
-<span class="sd">    notices settings file while ``$NTFY_URL`` is set. With neither, a public relay gets only</span>
-<span class="sd">    a generic line (see :func:`notices_sender`).</span>
+<span class="sd">    The settings are decided here, once: the notices settings file when it exists</span>
+<span class="sd">    (``$NOTICES_HOME/config.toml``), else notices' default ``ntfy`` channel. Either way</span>
+<span class="sd">    ``$NTFY_TOPIC`` is the ntfy topic where a channel names none (notices' own default), and</span>
+<span class="sd">    ``$NTFY_URL`` (your own ntfy server) is the server where a ntfy channel names none, marked</span>
+<span class="sd">    private so it shows the full text (not when it names the public ``https://ntfy.sh``).</span>
+<span class="sd">    A settings file that cannot be loaded makes every send fail, saying why.</span>
+
+<span class="sd">    ``reveal`` is whether a *public* relay shows the title and text. Without a settings file</span>
+<span class="sd">    it defaults to on when ``$NTFY_TOPIC`` is set, as the plain ntfy POST always did. With a</span>
+<span class="sd">    file it defaults to off: the file's channels may send to topics the env var never named.</span>
 <span class="sd">    """</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">_notices_settings_file</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">settings</span> <span class="o">=</span> <span class="n">_load_settings</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a broken file fails each send, not the tick</span>
+            <span class="k">return</span> <span class="n">_failing_sender</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="n">path</span><span class="p">)</span>
+        <span class="n">reveal</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">reveal</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">settings</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">if</span> <span class="n">reveal</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">reveal</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_TOPIC"</span><span class="p">))</span>
     <span class="n">url</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_URL"</span><span class="p">)</span>
-    <span class="n">settings</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="p">{</span>
-            <span class="s2">"default"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"ntfy"</span><span class="p">],</span>
-            <span class="s2">"channels"</span><span class="p">:</span> <span class="p">{</span>
-                <span class="s2">"ntfy"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"plugin"</span><span class="p">:</span> <span class="s2">"ntfy"</span><span class="p">,</span> <span class="s2">"server"</span><span class="p">:</span> <span class="n">url</span><span class="p">,</span> <span class="s2">"exposure"</span><span class="p">:</span> <span class="s2">"private"</span><span class="p">}</span>
-            <span class="p">},</span>
-        <span class="p">}</span>
-        <span class="k">if</span> <span class="n">url</span>
-        <span class="k">else</span> <span class="kc">None</span>
-    <span class="p">)</span>
-    <span class="k">return</span> <span class="n">notices_sender</span><span class="p">(</span>
-        <span class="n">reveal</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_TOPIC"</span><span class="p">)),</span>
-        <span class="o">**</span><span class="p">({</span><span class="s2">"settings"</span><span class="p">:</span> <span class="n">settings</span><span class="p">}</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="p">{}),</span>
-    <span class="p">)</span></div>
+    <span class="k">if</span> <span class="n">url</span><span class="p">:</span>
+        <span class="n">settings</span> <span class="o">=</span> <span class="n">_with_ntfy_server</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="n">url</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">notices_sender</span><span class="p">(</span><span class="n">reveal</span><span class="o">=</span><span class="n">reveal</span><span class="p">,</span> <span class="n">settings</span><span class="o">=</span><span class="n">settings</span><span class="p">)</span></div>
 
 
 
@@ -503,7 +570,7 @@
     <span class="n">id_prefix</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"beaconry"</span><span class="p">,</span>
     <span class="n">thread</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A sender that delivers through the ``notices`` facade (``beaconry[notices]``).</span>
+<span class="w">    </span><span class="sd">"""A sender that delivers through the ``notices`` facade.</span>
 
 <span class="sd">    ``notifier`` is a ready ``notices.Notifier``; by default one is made on first send</span>
 <span class="sd">    from ``settings`` (a path or mapping, see ``notices.config``; default: the notices</span>
@@ -556,7 +623,7 @@
         <span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"notices is not installed or cannot be imported (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">): "</span>
-                <span class="s2">"pip install beaconry[notices]"</span>
+                <span class="s2">"reinstall beaconry (notices is one of its dependencies)"</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">threaded</span> <span class="ow">and</span> <span class="n">notice</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="n">_ENDING_KINDS</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>  <span class="c1"># the alert is over: take its push away</span>
@@ -584,8 +651,8 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">secrets</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">_notices_secrets</span><span class="p">(</span><span class="n">get_notifier</span><span class="p">())</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - no notices, no secrets of its own</span>
-            <span class="k">return</span> <span class="p">()</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - settings that cannot be used: scrub what we can</span>
+            <span class="k">return</span> <span class="n">_env_topic</span><span class="p">()</span>
 
     <span class="n">send</span><span class="o">.</span><span class="n">channel</span> <span class="o">=</span> <span class="s2">"notices"</span>
     <span class="n">send</span><span class="o">.</span><span class="n">secrets</span> <span class="o">=</span> <span class="n">secrets</span>
@@ -619,7 +686,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=e2f847f2"></script>
+</div><script src="../../_static/documentation_options.js?v=c249dd19"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

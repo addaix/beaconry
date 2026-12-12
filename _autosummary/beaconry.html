@@ -333,11 +333,11 @@ reads who changed what (<a class="reference internal" href="#beaconry.audit" tit
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.notify" title="beaconry.notify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notify</span></code></a>(notice, *[, send, history, scrub, ...])</p></td>
 <td><p>Scrub, send and record one notice; return it with its <code class="docutils literal notranslate"><span class="pre">id</span></code> and <code class="docutils literal notranslate"><span class="pre">delivery</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.default_sender" title="beaconry.default_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">default_sender</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.default_sender" title="beaconry.default_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">default_sender</span></code></a>(*[, reveal])</p></td>
 <td><p>The sender used when <code class="docutils literal notranslate"><span class="pre">send=</span></code> is not given: <a class="reference internal" href="#beaconry.notices_sender" title="beaconry.notices_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">notices_sender()</span></code></a>.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.notices_sender" title="beaconry.notices_sender"><code class="xref py py-obj docutils literal notranslate"><span class="pre">notices_sender</span></code></a>(*[, notifier, settings, ...])</p></td>
-<td><p>A sender that delivers through the <code class="docutils literal notranslate"><span class="pre">notices</span></code> facade (<code class="docutils literal notranslate"><span class="pre">beaconry[notices]</span></code>).</p></td>
+<td><p>A sender that delivers through the <code class="docutils literal notranslate"><span class="pre">notices</span></code> facade.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.parse_state" title="beaconry.parse_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_state</span></code></a>(raw)</p></td>
 <td><p>An alert state as a dict, from <code class="docutils literal notranslate"><span class="pre">None</span></code>, a dict, JSON text, or the legacy line.</p></td>
@@ -713,14 +713,17 @@ needs-action (and ok is info).</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.default_sender">
-<span class="sig-prename descclassname"><span class="pre">beaconry.</span></span><span class="sig-name descname"><span class="pre">default_sender</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/channels.html#default_sender"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.default_sender" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">beaconry.</span></span><span class="sig-name descname"><span class="pre">default_sender</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">reveal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/channels.html#default_sender"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.default_sender" title="Link to this definition">¶</a></dt>
 <dd><p>The sender used when <code class="docutils literal notranslate"><span class="pre">send=</span></code> is not given: <a class="reference internal" href="#beaconry.notices_sender" title="beaconry.notices_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">notices_sender()</span></code></a>.</p>
-<p>A relay configured the old way keeps working: with <code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code> the title and text
-are shown (<code class="docutils literal notranslate"><span class="pre">reveal=True</span></code>), as the plain ntfy POST always did; with <code class="docutils literal notranslate"><span class="pre">$NTFY_URL</span></code> set
-(your own ntfy server) the notice goes to that server through notices’ <code class="docutils literal notranslate"><span class="pre">ntfy</span></code> channel,
-marked private so it is shown in full too. That one settings mapping stands in for the
-notices settings file while <code class="docutils literal notranslate"><span class="pre">$NTFY_URL</span></code> is set. With neither, a public relay gets only
-a generic line (see <a class="reference internal" href="#beaconry.notices_sender" title="beaconry.notices_sender"><code class="xref py py-func docutils literal notranslate"><span class="pre">notices_sender()</span></code></a>).</p>
+<p>The settings are decided here, once: the notices settings file when it exists
+(<code class="docutils literal notranslate"><span class="pre">$NOTICES_HOME/config.toml</span></code>), else notices’ default <code class="docutils literal notranslate"><span class="pre">ntfy</span></code> channel. Either way
+<code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code> is the ntfy topic where a channel names none (notices’ own default), and
+<code class="docutils literal notranslate"><span class="pre">$NTFY_URL</span></code> (your own ntfy server) is the server where a ntfy channel names none, marked
+private so it shows the full text (not when it names the public <code class="docutils literal notranslate"><span class="pre">https://ntfy.sh</span></code>).
+A settings file that cannot be loaded makes every send fail, saying why.</p>
+<p><code class="docutils literal notranslate"><span class="pre">reveal</span></code> is whether a <em>public</em> relay shows the title and text. Without a settings file
+it defaults to on when <code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code> is set, as the plain ntfy POST always did. With a
+file it defaults to off: the file’s channels may send to topics the env var never named.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Callable</span></code></a>[[<a class="reference internal" href="beaconry.model.html#beaconry.model.Notice" title="beaconry.model.Notice"><code class="xref py py-class docutils literal notranslate"><span class="pre">Notice</span></code></a>], <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]]</span></p>
@@ -836,7 +839,7 @@ acknowledgement records (<a class="reference internal" href="beaconry.settings.h
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.notices_sender">
 <span class="sig-prename descclassname"><span class="pre">beaconry.</span></span><span class="sig-name descname"><span class="pre">notices_sender</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">notifier</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">settings</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reveal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">id_prefix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'beaconry'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thread</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/channels.html#notices_sender"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.notices_sender" title="Link to this definition">¶</a></dt>
-<dd><p>A sender that delivers through the <code class="docutils literal notranslate"><span class="pre">notices</span></code> facade (<code class="docutils literal notranslate"><span class="pre">beaconry[notices]</span></code>).</p>
+<dd><p>A sender that delivers through the <code class="docutils literal notranslate"><span class="pre">notices</span></code> facade.</p>
 <p><code class="docutils literal notranslate"><span class="pre">notifier</span></code> is a ready <code class="docutils literal notranslate"><span class="pre">notices.Notifier</span></code>; by default one is made on first send
 from <code class="docutils literal notranslate"><span class="pre">settings</span></code> (a path or mapping, see <code class="docutils literal notranslate"><span class="pre">notices.config</span></code>; default: the notices
 settings file, else the <code class="docutils literal notranslate"><span class="pre">ntfy</span></code> channel with <code class="docutils literal notranslate"><span class="pre">$NTFY_TOPIC</span></code>). The channels are the
@@ -1224,7 +1227,7 @@ active silences keep matching failing checks out of what is sent.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=e2f847f2"></script>
+</div><script src="../_static/documentation_options.js?v=c249dd19"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
