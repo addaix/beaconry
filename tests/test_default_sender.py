@@ -219,7 +219,20 @@ def test_settings_are_decided_once_a_file_written_later_is_not_read(
     assert body["topic"] == "env-topic"
 
 
-@pytest.mark.parametrize("url", ["https://ntfy.sh", "https://ntfy.sh/", "HTTP://NTFY.SH"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://ntfy.sh",
+        "https://ntfy.sh/",
+        "HTTP://NTFY.SH",
+        "https://ntfy.sh:443",
+        "https://ntfy.sh.",
+        "https://ntfy.sh?",
+        "https://ntfy.sh/#",
+        "https://www.ntfy.sh",
+        " https://ntfy.sh ",
+    ],
+)
 def test_ntfy_url_naming_the_public_relay_does_not_make_a_file_channel_private(
     monkeypatch, notices_home, url
 ):
@@ -248,3 +261,44 @@ def test_a_channel_that_is_not_a_table_fails_at_send_not_when_made(monkeypatch, 
     monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")
     send = channels.default_sender()  # no exception here: the tick goes on
     assert callable(send)
+
+
+def test_a_settings_folder_that_cannot_be_read_fails_the_send_not_the_tick(
+    monkeypatch, notices_home
+):
+    from beaconry import monitor
+
+    def denied():
+        raise PermissionError(13, "Permission denied", str(notices_home))
+
+    monkeypatch.setattr(channels, "_notices_settings_file", denied)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    send, _gather, _scrub = monitor._defaults(None, None, None)
+    ok, detail = send(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "PermissionError" in detail and "env-topic" in send.secrets()
+    assert str(notices_home) not in detail
+
+
+def test_a_file_that_loads_but_cannot_make_a_notifier_still_scrubs_the_env_topic(
+    monkeypatch, notices_home
+):
+    _settings_file(notices_home, '[demote]\nafter = "abc"\n')
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    send = channels.default_sender()
+    assert send.secrets() == ("env-topic",)
+    ok, _detail = send(channels.Notice(source="box", title="t", body="b"))
+    assert not ok
+
+
+def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home):
+    _settings_file(notices_home, "default = [\n")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "config.toml" in detail and str(notices_home) not in detail
+
+
+def test_public_relay_detection():
+    public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
+    own = ["https://ntfy.example.org", "https://notntfy.sh", "https://ntfy.sh.example.org"]
+    assert all(channels._is_public_ntfy(u) for u in public)
+    assert not any(channels._is_public_ntfy(u) for u in own)
