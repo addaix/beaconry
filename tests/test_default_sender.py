@@ -1,8 +1,21 @@
-"""default_sender: always notices; an old $NTFY_TOPIC keeps the text visible, $NTFY_URL keeps a self-hosted server (#7)."""
+"""default_sender: always notices. Settings are decided once (the notices file, else the default
+ntfy channel); $NTFY_TOPIC and $NTFY_URL fill in what a ntfy channel leaves out; $NTFY_TOPIC
+reveals the text only when there is no settings file (#7, #18)."""
 
 import json
 
+import pytest
+
 from beaconry import channels
+
+
+@pytest.fixture(autouse=True)
+def notices_home(monkeypatch, tmp_path):
+    """Each test sees its own notices home: no user settings file unless it writes one."""
+    home = tmp_path / "notices-home"
+    home.mkdir()
+    monkeypatch.setenv("NOTICES_HOME", str(home))
+    return home
 
 
 def _spy(monkeypatch):
@@ -23,7 +36,7 @@ def test_it_delivers_through_notices_and_keeps_an_old_topic_visible(monkeypatch)
     channels.default_sender()
     monkeypatch.delenv("NTFY_TOPIC")
     channels.default_sender()
-    assert seen == [{"reveal": True}, {"reveal": False}]
+    assert seen == [{"reveal": True, "settings": {}}, {"reveal": False, "settings": {}}]
 
 
 def test_a_self_hosted_ntfy_server_goes_through_notices_as_a_private_channel(monkeypatch):
@@ -34,7 +47,6 @@ def test_a_self_hosted_ntfy_server_goes_through_notices_as_a_private_channel(mon
     (kw,) = seen
     assert kw["reveal"] is True
     assert kw["settings"] == {
-        "default": ["ntfy"],
         "channels": {
             "ntfy": {
                 "plugin": "ntfy",
@@ -82,15 +94,13 @@ def _post_to_ntfy(monkeypatch, seen, home):
 
     monkeypatch.setattr(ntfy, "http", http)
     monkeypatch.setenv("NOTICES_ALLOW_UNDER_TEST", "1")  # this test fakes the transport
-    monkeypatch.setenv(
-        "NOTICES_HOME", "/nonexistent-notices-home"
-    )  # no user settings file
+    monkeypatch.setenv("NOTICES_HOME", str(home))  # no user settings file unless written
     return channels.Notice(source="box", title="box: 1 issue(s)", body="Disk / 91% used")
 
 
-def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch, tmp_path):
+def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch, notices_home):
     seen = []
-    notice = _post_to_ntfy(monkeypatch, seen, tmp_path)
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
     monkeypatch.delenv("NTFY_URL", raising=False)
     monkeypatch.setenv("NTFY_TOPIC", "old-topic")
     assert channels.default_sender()(notice) == (True, "")
@@ -99,12 +109,142 @@ def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch,
     assert body["title"] == "box: 1 issue(s)" and body["message"] == "Disk / 91% used"
 
 
-def test_a_self_hosted_server_gets_the_full_text_at_its_own_url(monkeypatch, tmp_path):
+def test_a_self_hosted_server_gets_the_full_text_at_its_own_url(monkeypatch, notices_home):
     seen = []
-    notice = _post_to_ntfy(monkeypatch, seen, tmp_path)
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
     monkeypatch.setenv("NTFY_URL", "https://ntfy.example.org")
     monkeypatch.setenv("NTFY_TOPIC", "t")
     assert channels.default_sender()(notice) == (True, "")
     (_, url, body), *_ = seen
     assert url.startswith("https://ntfy.example.org") and body["topic"] == "t"
     assert body["title"] == "box: 1 issue(s)" and body["message"] == "Disk / 91% used"
+
+
+def _settings_file(home, text):
+    (home / "config.toml").write_text(text)
+
+
+_PHONE = """default = ["phone"]
+[channels.phone]
+plugin = "ntfy"
+topic = "file-topic"
+"""
+
+
+def test_a_settings_file_decides_and_an_env_topic_does_not_reveal(monkeypatch, notices_home):
+    seen = _spy(monkeypatch)
+    _settings_file(notices_home, _PHONE)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.sh")
+    channels.default_sender()
+    channels.default_sender(reveal=True)
+    assert [kw["reveal"] for kw in seen] == [False, True]
+    phone = seen[0]["settings"]["channels"]["phone"]
+    assert phone["topic"] == "file-topic" and phone["server"] == "https://ntfy.sh"
+
+
+def test_reveal_overrides_the_old_topic_without_a_settings_file(monkeypatch):
+    seen = _spy(monkeypatch)
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    monkeypatch.setenv("NTFY_TOPIC", "old-topic")
+    channels.default_sender(reveal=False)
+    assert seen == [{"reveal": False, "settings": {}}]
+
+
+def test_an_env_topic_does_not_reveal_the_text_on_a_settings_file_relay(
+    monkeypatch, notices_home
+):
+    """The env var names one topic; the file sends elsewhere: keep the text off it."""
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
+    _settings_file(notices_home, _PHONE)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    assert channels.default_sender()(notice) == (True, "")
+    (_, url, body), *_ = seen
+    assert url.startswith("https://ntfy.sh") and body["topic"] == "file-topic"
+    assert "Disk" not in json.dumps(body) and "1 issue" not in json.dumps(body)
+
+
+def test_an_unusable_settings_file_still_scrubs_the_env_topic(monkeypatch, notices_home):
+    _settings_file(notices_home, "default = [\n")
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")  # must not crash the tick
+    send = channels.default_sender()
+    assert send.secrets() == ("env-topic",)
+    ok, detail = send(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "config.toml" in detail and "Error" in detail
+
+
+@pytest.mark.parametrize("text", ["", "[demote]\n", '[inbox]\ntopic = "in"\n'])
+def test_a_self_hosted_server_is_kept_when_a_settings_file_names_no_server(
+    monkeypatch, notices_home, text
+):
+    """A file that leaves the ntfy server out must not send a private topic to ntfy.sh."""
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
+    _settings_file(notices_home, text)
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")
+    monkeypatch.setenv("NTFY_TOPIC", "my-private-topic")
+    assert channels.default_sender()(notice) == (True, "")
+    (_, url, body), *_ = seen
+    assert url.startswith("https://ntfy.self.example")
+    assert body["topic"] == "my-private-topic" and body["title"] == "box: 1 issue(s)"
+
+
+def test_a_server_the_file_names_is_kept_over_ntfy_url(monkeypatch, notices_home):
+    seen = _spy(monkeypatch)
+    _settings_file(
+        notices_home,
+        '[channels.ntfy]\nplugin = "ntfy"\nserver = "https://mine.example"\n',
+    )
+    monkeypatch.setenv("NTFY_URL", "https://other.example")
+    channels.default_sender()
+    assert seen[0]["settings"]["channels"]["ntfy"]["server"] == "https://mine.example"
+
+
+def test_settings_are_decided_once_a_file_written_later_is_not_read(
+    monkeypatch, notices_home
+):
+    """No file when the sender is made: a file that appears later must not get the text."""
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    send = channels.default_sender()
+    _settings_file(notices_home, _PHONE)
+    assert send(notice) == (True, "")
+    (_, _url, body), *_ = seen
+    assert body["topic"] == "env-topic"
+
+
+@pytest.mark.parametrize("url", ["https://ntfy.sh", "https://ntfy.sh/", "HTTP://NTFY.SH"])
+def test_ntfy_url_naming_the_public_relay_does_not_make_a_file_channel_private(
+    monkeypatch, notices_home, url
+):
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
+    _settings_file(notices_home, _PHONE)
+    monkeypatch.setenv("NTFY_URL", url)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    assert channels.default_sender()(notice) == (True, "")
+    (_, _url, body), *_ = seen
+    assert body["topic"] == "file-topic"
+    assert "Disk" not in json.dumps(body) and "1 issue" not in json.dumps(body)
+
+
+def test_a_channel_s_own_exposure_wins_over_the_filled_in_private(monkeypatch, notices_home):
+    seen = _spy(monkeypatch)
+    _settings_file(notices_home, _PHONE + 'exposure = "public"\n')
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")
+    channels.default_sender()
+    phone = seen[0]["settings"]["channels"]["phone"]
+    assert phone["exposure"] == "public" and phone["server"] == "https://ntfy.self.example"
+
+
+def test_a_channel_that_is_not_a_table_fails_at_send_not_when_made(monkeypatch, notices_home):
+    _settings_file(notices_home, '[channels]\nphone = "ntfy"\n')
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")
+    send = channels.default_sender()  # no exception here: the tick goes on
+    assert callable(send)

@@ -191,31 +191,98 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
     return tuple(out)
 
 
-def default_sender() -> Sender:
+def _notices_settings_file():
+    """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``)."""
+    try:
+        from notices import config
+
+        path = config.config_path()
+    except Exception:  # noqa: BLE001 - notices unusable: the sender reports it at send time
+        return None
+    return path if path.is_file() else None
+
+
+def _env_topic() -> tuple[str, ...]:
+    """``$NTFY_TOPIC`` as a literal to scrub, read without notices."""
+    topic = os.environ.get("NTFY_TOPIC")
+    return (topic,) if topic else ()
+
+
+#: ntfy's public relay (host): a server ``$NTFY_URL`` names here is not the user's own.
+_PUBLIC_NTFY = "ntfy.sh"
+
+
+def _load_settings(path) -> dict:
+    """The settings file as a mapping, loaded once (raises when it cannot be used)."""
+    from notices import config
+
+    return config.load(path)
+
+
+def _with_ntfy_server(settings: dict, url: str) -> dict:
+    """``$NTFY_URL`` fills in the server of every ntfy channel that names none.
+
+    It only fills in, never overrides: a channel with its own ``server`` keeps it, and an
+    entry that is not a table is left for notices to reject at send. A server filled in this
+    way is the user's own, so the channel is ``private`` unless it says otherwise; the public
+    relay (``https://ntfy.sh``) never is. The implicit ``ntfy`` channel (no
+    ``[channels.ntfy]``) is made explicit so it gets the server too.
+    """
+    private = url.strip().rstrip("/").lower().split("://")[-1] != _PUBLIC_NTFY
+    channels = {"ntfy": {"plugin": "ntfy"}, **(settings.get("channels") or {})}
+    for name, cfg in channels.items():
+        if not isinstance(cfg, dict):
+            continue
+        if (cfg.get("plugin") or name) == "ntfy" and not cfg.get("server"):
+            channels[name] = {
+                **({"exposure": "private"} if private else {}),
+                **cfg,
+                "server": url,
+            }
+    return {**settings, "channels": channels}
+
+
+def _failing_sender(error: Exception, *, where) -> Sender:
+    """A sender for settings that cannot be used: every send fails, saying why."""
+    detail = f"notices settings {where}: {type(error).__name__}: {error}"
+
+    def send(notice: Notice) -> tuple[bool, str]:
+        return False, detail
+
+    send.channel = "notices"
+    send.secrets = _env_topic
+    return send
+
+
+def default_sender(*, reveal: bool | None = None) -> Sender:
     """The sender used when ``send=`` is not given: :func:`notices_sender`.
 
-    A relay configured the old way keeps working: with ``$NTFY_TOPIC`` the title and text
-    are shown (``reveal=True``), as the plain ntfy POST always did; with ``$NTFY_URL`` set
-    (your own ntfy server) the notice goes to that server through notices' ``ntfy`` channel,
-    marked private so it is shown in full too. That one settings mapping stands in for the
-    notices settings file while ``$NTFY_URL`` is set. With neither, a public relay gets only
-    a generic line (see :func:`notices_sender`).
+    The settings are decided here, once: the notices settings file when it exists
+    (``$NOTICES_HOME/config.toml``), else notices' default ``ntfy`` channel. Either way
+    ``$NTFY_TOPIC`` is the ntfy topic where a channel names none (notices' own default), and
+    ``$NTFY_URL`` (your own ntfy server) is the server where a ntfy channel names none, marked
+    private so it shows the full text (not when it names the public ``https://ntfy.sh``).
+    A settings file that cannot be loaded makes every send fail, saying why.
+
+    ``reveal`` is whether a *public* relay shows the title and text. Without a settings file
+    it defaults to on when ``$NTFY_TOPIC`` is set, as the plain ntfy POST always did. With a
+    file it defaults to off: the file's channels may send to topics the env var never named.
     """
+    path = _notices_settings_file()
+    if path is not None:
+        try:
+            settings = _load_settings(path)
+        except Exception as e:  # noqa: BLE001 - a broken file fails each send, not the tick
+            return _failing_sender(e, where=path)
+        reveal = bool(reveal)
+    else:
+        settings = {}
+        if reveal is None:
+            reveal = bool(os.environ.get("NTFY_TOPIC"))
     url = os.environ.get("NTFY_URL")
-    settings = (
-        {
-            "default": ["ntfy"],
-            "channels": {
-                "ntfy": {"plugin": "ntfy", "server": url, "exposure": "private"}
-            },
-        }
-        if url
-        else None
-    )
-    return notices_sender(
-        reveal=bool(os.environ.get("NTFY_TOPIC")),
-        **({"settings": settings} if settings else {}),
-    )
+    if url:
+        settings = _with_ntfy_server(settings, url)
+    return notices_sender(reveal=reveal, settings=settings)
 
 
 #: How notices notes a copy that a channel could not withdraw: its receipt still reads
@@ -238,7 +305,7 @@ def notices_sender(
     id_prefix: str = "beaconry",
     thread: bool = False,
 ) -> Sender:
-    """A sender that delivers through the ``notices`` facade (``beaconry[notices]``).
+    """A sender that delivers through the ``notices`` facade.
 
     ``notifier`` is a ready ``notices.Notifier``; by default one is made on first send
     from ``settings`` (a path or mapping, see ``notices.config``; default: the notices
@@ -291,7 +358,7 @@ def notices_sender(
         except ImportError as e:
             return False, (
                 f"notices is not installed or cannot be imported ({e}): "
-                "pip install beaconry[notices]"
+                "reinstall beaconry (notices is one of its dependencies)"
             )
         if threaded and notice.kind in _ENDING_KINDS:
             try:  # the alert is over: take its push away
@@ -319,8 +386,8 @@ def notices_sender(
     def secrets() -> tuple[Any, ...]:
         try:
             return _notices_secrets(get_notifier())
-        except Exception:  # noqa: BLE001 - no notices, no secrets of its own
-            return ()
+        except Exception:  # noqa: BLE001 - settings that cannot be used: scrub what we can
+            return _env_topic()
 
     send.channel = "notices"
     send.secrets = secrets
