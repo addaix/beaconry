@@ -256,13 +256,12 @@
 <span class="sd">history) and a ``secrets()`` method (literal values to scrub from what is recorded, such</span>
 <span class="sd">as the ntfy topic).</span>
 
-<span class="sd">- :func:`ntfy_sender` posts to an ntfy topic with the standard library alone.</span>
+<span class="sd">- :func:`notices_sender` sends through the ``notices`` facade (ntfy, Apple Reminders,</span>
+<span class="sd">  macOS, Slack, ... routed by the notices settings). It is the default</span>
+<span class="sd">  (:func:`default_sender`) and keeps the title and text off public relays unless</span>
+<span class="sd">  ``reveal=True``.</span>
 <span class="sd">- :func:`correspond_sender` sends through the ``correspond`` package (ntfy, and some 150</span>
 <span class="sd">  services through Apprise), installed with ``pip install beaconry[correspond]``.</span>
-<span class="sd">- :func:`notices_sender` sends through the ``notices`` facade (ntfy, Apple Reminders,</span>
-<span class="sd">  macOS, Slack, ... routed by the notices settings), installed with</span>
-<span class="sd">  ``pip install beaconry[notices]`` (Python 3.11+). Unlike :func:`ntfy_sender`, it keeps</span>
-<span class="sd">  the title and text off public relays unless ``reveal=True``.</span>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
@@ -270,95 +269,12 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">urllib.request</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Notice</span>
 
 <span class="n">Sender</span> <span class="o">=</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Notice</span><span class="p">],</span> <span class="s2">"tuple[bool, str]"</span><span class="p">]</span>
-
-
-<span class="k">def</span><span class="w"> </span><span class="nf">_ascii</span><span class="p">(</span><span class="n">s</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""HTTP header values are latin-1: keep them ASCII so a header can never fail to encode."""</span>
-    <span class="k">return</span> <span class="n">s</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">,</span> <span class="s2">"ignore"</span><span class="p">)</span><span class="o">.</span><span class="n">decode</span><span class="p">()</span>
-
-
-<div class="viewcode-block" id="read_topic">
-<a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.read_topic">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">read_topic</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">topic</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">topic_file</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The ntfy topic: ``topic``, else ``$NTFY_TOPIC``, else read from ``topic_file``.</span>
-
-<span class="sd">    ``topic_file`` holds either a ``NTFY_TOPIC=&lt;topic&gt;`` line (an env file) or the bare</span>
-<span class="sd">    topic on its first line. Returns ``""`` when none is configured.</span>
-<span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">topic</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">topic</span>
-    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_TOPIC"</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"NTFY_TOPIC"</span><span class="p">]</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">topic_file</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">""</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">topic_file</span><span class="p">)))</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-            <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span>
-                <span class="n">ln</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">ln</span> <span class="ow">in</span> <span class="n">f</span> <span class="k">if</span> <span class="n">ln</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">ln</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)</span>
-            <span class="p">]</span>
-    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
-        <span class="k">return</span> <span class="s2">""</span>
-    <span class="k">for</span> <span class="n">ln</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">ln</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"NTFY_TOPIC="</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">ln</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"="</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"'</span><span class="se">\"</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">lines</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">lines</span> <span class="ow">and</span> <span class="s2">"="</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">lines</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">else</span> <span class="s2">""</span></div>
-
-
-
-<div class="viewcode-block" id="ntfy_sender">
-<a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.ntfy_sender">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">ntfy_sender</span><span class="p">(</span>
-    <span class="o">*</span><span class="p">,</span>
-    <span class="n">topic</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">topic_file</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-    <span class="n">base_url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">timeout</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">20</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""A sender that POSTs a notice to an ntfy topic.</span>
-
-<span class="sd">    ``base_url`` defaults to ``$NTFY_URL``, else ``https://ntfy.sh``. The topic is</span>
-<span class="sd">    resolved at each send (see :func:`read_topic`), so a topic file edited</span>
-<span class="sd">    later is picked up. The title, priority and tags travel as ASCII headers (ntfy</span>
-<span class="sd">    renders emoji from tags); the body is sent as UTF-8.</span>
-<span class="sd">    """</span>
-
-    <span class="n">base_url</span> <span class="o">=</span> <span class="n">base_url</span> <span class="ow">or</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_URL"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">"https://ntfy.sh"</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">topic_now</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">read_topic</span><span class="p">(</span><span class="n">topic</span><span class="o">=</span><span class="n">topic</span><span class="p">,</span> <span class="n">topic_file</span><span class="o">=</span><span class="n">topic_file</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">send</span><span class="p">(</span><span class="n">notice</span><span class="p">:</span> <span class="n">Notice</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
-        <span class="n">t</span> <span class="o">=</span> <span class="n">topic_now</span><span class="p">()</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">t</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">"no ntfy topic configured"</span>
-        <span class="n">req</span> <span class="o">=</span> <span class="n">urllib</span><span class="o">.</span><span class="n">request</span><span class="o">.</span><span class="n">Request</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base_url</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">t</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="n">data</span><span class="o">=</span><span class="n">notice</span><span class="o">.</span><span class="n">body</span><span class="o">.</span><span class="n">encode</span><span class="p">(),</span>
-            <span class="n">headers</span><span class="o">=</span><span class="p">{</span>
-                <span class="s2">"Title"</span><span class="p">:</span> <span class="n">_ascii</span><span class="p">(</span><span class="n">notice</span><span class="o">.</span><span class="n">title</span><span class="p">),</span>
-                <span class="s2">"Priority"</span><span class="p">:</span> <span class="n">notice</span><span class="o">.</span><span class="n">priority</span> <span class="ow">or</span> <span class="s2">"default"</span><span class="p">,</span>
-                <span class="s2">"Tags"</span><span class="p">:</span> <span class="n">_ascii</span><span class="p">(</span><span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">notice</span><span class="o">.</span><span class="n">tags</span><span class="p">)),</span>
-            <span class="p">},</span>
-            <span class="n">method</span><span class="o">=</span><span class="s2">"POST"</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">with</span> <span class="n">urllib</span><span class="o">.</span><span class="n">request</span><span class="o">.</span><span class="n">urlopen</span><span class="p">(</span><span class="n">req</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="n">timeout</span><span class="p">)</span> <span class="k">as</span> <span class="n">resp</span><span class="p">:</span>
-                <span class="n">resp</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
-            <span class="k">return</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">""</span>
-        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - any failure is a failed delivery</span>
-            <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
-
-    <span class="n">send</span><span class="o">.</span><span class="n">channel</span> <span class="o">=</span> <span class="s2">"ntfy"</span>
-    <span class="n">send</span><span class="o">.</span><span class="n">secrets</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="p">(</span><span class="n">topic_now</span><span class="p">(),)</span>
-    <span class="k">return</span> <span class="n">send</span></div>
-
 
 
 <span class="c1">#: beaconry's (ntfy-style) priorities, in correspond's vocabulary.</span>
@@ -410,7 +326,7 @@
     <span class="s2">"high"</span><span class="p">:</span> <span class="s2">"high"</span><span class="p">,</span>
     <span class="s2">"max"</span><span class="p">:</span> <span class="s2">"urgent"</span><span class="p">,</span>
     <span class="s2">"urgent"</span><span class="p">:</span> <span class="s2">"urgent"</span><span class="p">,</span>
-    <span class="c1"># ntfy's numeric priorities, which ntfy_sender passes through as they are</span>
+    <span class="c1"># ntfy's numeric priorities, as an older notice may carry them</span>
     <span class="s2">"1"</span><span class="p">:</span> <span class="s2">"min"</span><span class="p">,</span>
     <span class="s2">"2"</span><span class="p">:</span> <span class="s2">"low"</span><span class="p">,</span>
     <span class="s2">"3"</span><span class="p">:</span> <span class="s2">"normal"</span><span class="p">,</span>
@@ -538,23 +454,30 @@
 <div class="viewcode-block" id="default_sender">
 <a class="viewcode-back" href="../../_autosummary/beaconry.channels.html#beaconry.default_sender">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">default_sender</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Sender</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The sender used when ``send=`` is not given: notices when it is installed, else ntfy.</span>
+<span class="w">    </span><span class="sd">"""The sender used when ``send=`` is not given: :func:`notices_sender`.</span>
 
-<span class="sd">    With the ``notices`` extra (Python 3.11+) a notice goes through the notices routes.</span>
-<span class="sd">    A relay configured the old way (``$NTFY_TOPIC``) keeps showing the title and text</span>
-<span class="sd">    (``reveal=True``), as :func:`ntfy_sender` always did; with no such topic, a public</span>
-<span class="sd">    relay gets only a generic line (see :func:`notices_sender`). Without notices, or</span>
-<span class="sd">    when it cannot be imported, the stdlib :func:`ntfy_sender` is used, as before. So it</span>
-<span class="sd">    is when ``$NTFY_URL`` is set: notices' ntfy channel does not read it, and an alert for</span>
-<span class="sd">    a self-hosted server would go to the public relay instead.</span>
+<span class="sd">    A relay configured the old way keeps working: with ``$NTFY_TOPIC`` the title and text</span>
+<span class="sd">    are shown (``reveal=True``), as the plain ntfy POST always did; with ``$NTFY_URL`` set</span>
+<span class="sd">    (your own ntfy server) the notice goes to that server through notices' ``ntfy`` channel,</span>
+<span class="sd">    marked private so it is shown in full too. That one settings mapping stands in for the</span>
+<span class="sd">    notices settings file while ``$NTFY_URL`` is set. With neither, a public relay gets only</span>
+<span class="sd">    a generic line (see :func:`notices_sender`).</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_URL"</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">ntfy_sender</span><span class="p">()</span>
-    <span class="k">try</span><span class="p">:</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">notices</span>  <span class="c1"># noqa: F401</span>
-    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - not installed (or Python 3.10): the plain sender</span>
-        <span class="k">return</span> <span class="n">ntfy_sender</span><span class="p">()</span>
-    <span class="k">return</span> <span class="n">notices_sender</span><span class="p">(</span><span class="n">reveal</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_TOPIC"</span><span class="p">)))</span></div>
+    <span class="n">url</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_URL"</span><span class="p">)</span>
+    <span class="n">settings</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="p">{</span>
+            <span class="s2">"default"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"ntfy"</span><span class="p">],</span>
+            <span class="s2">"channels"</span><span class="p">:</span> <span class="p">{</span>
+                <span class="s2">"ntfy"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"plugin"</span><span class="p">:</span> <span class="s2">"ntfy"</span><span class="p">,</span> <span class="s2">"server"</span><span class="p">:</span> <span class="n">url</span><span class="p">,</span> <span class="s2">"exposure"</span><span class="p">:</span> <span class="s2">"private"</span><span class="p">}</span>
+            <span class="p">},</span>
+        <span class="p">}</span>
+        <span class="k">if</span> <span class="n">url</span>
+        <span class="k">else</span> <span class="kc">None</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">notices_sender</span><span class="p">(</span>
+        <span class="n">reveal</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NTFY_TOPIC"</span><span class="p">)),</span>
+        <span class="o">**</span><span class="p">({</span><span class="s2">"settings"</span><span class="p">:</span> <span class="n">settings</span><span class="p">}</span> <span class="k">if</span> <span class="n">settings</span> <span class="k">else</span> <span class="p">{}),</span>
+    <span class="p">)</span></div>
 
 
 
@@ -590,7 +513,7 @@
 <span class="sd">    ``reveal`` is whether a *public* relay (ntfy.sh) may show the title and text. It is</span>
 <span class="sd">    off: a public relay then gets only a generic line, while private channels (Slack,</span>
 <span class="sd">    Apple Reminders, macOS, a self-hosted ntfy with ``exposure = "private"``) get the full</span>
-<span class="sd">    notice. :func:`ntfy_sender` still sends everything as before.</span>
+<span class="sd">    notice.</span>
 
 <span class="sd">    ``thread=True`` makes one source's alert one notice for its whole life: a reminder</span>
 <span class="sd">    *updates* the push already on the phone (so does ``resolved``, one issue fixed while</span>
@@ -606,7 +529,7 @@
 <span class="sd">    default: it changes what is seen on the phone.</span>
 
 <span class="sd">    Without it, each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives</span>
-<span class="sd">    as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the</span>
+<span class="sd">    as a new push. beaconry's history is the record, so the</span>
 <span class="sd">    default notifier keeps its ledger in memory: one file per beaconry notice in the</span>
 <span class="sd">    shared notices ledger would never be pruned (beaconry never retracts). A copy the</span>
 <span class="sd">    facade holds (a test run) is not a delivery; when some channels fail and others</span>
@@ -633,7 +556,7 @@
         <span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span><span class="p">,</span> <span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"notices is not installed or cannot be imported (</span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">): "</span>
-                <span class="s2">"pip install beaconry[notices] (Python 3.11+)"</span>
+                <span class="s2">"pip install beaconry[notices]"</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">threaded</span> <span class="ow">and</span> <span class="n">notice</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="n">_ENDING_KINDS</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>  <span class="c1"># the alert is over: take its push away</span>
@@ -696,7 +619,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=4bb83394"></script>
+</div><script src="../../_static/documentation_options.js?v=e2f847f2"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
