@@ -208,30 +208,50 @@ def _env_topic() -> tuple[str, ...]:
     return (topic,) if topic else ()
 
 
-def _load_settings(path):
-    """The settings file as a mapping, or its path when it cannot be loaded (the send fails)."""
-    try:
-        from notices import config
+#: ntfy's public relay (host): a server ``$NTFY_URL`` names here is not the user's own.
+_PUBLIC_NTFY = "ntfy.sh"
 
-        return config.load(path)
-    except Exception:  # noqa: BLE001 - a broken file is reported by the send, not here
-        return str(path)
+
+def _load_settings(path) -> dict:
+    """The settings file as a mapping, loaded once (raises when it cannot be used)."""
+    from notices import config
+
+    return config.load(path)
 
 
 def _with_ntfy_server(settings: dict, url: str) -> dict:
     """``$NTFY_URL`` fills in the server of every ntfy channel that names none.
 
-    It only fills in, never overrides: a channel with its own ``server`` keeps it. A server
-    filled in this way is the user's own, so the channel is ``private`` unless it says
-    otherwise. The implicit ``ntfy`` channel (no ``[channels.ntfy]``) is made explicit so it
-    gets the server too.
+    It only fills in, never overrides: a channel with its own ``server`` keeps it, and an
+    entry that is not a table is left for notices to reject at send. A server filled in this
+    way is the user's own, so the channel is ``private`` unless it says otherwise; the public
+    relay (``https://ntfy.sh``) never is. The implicit ``ntfy`` channel (no
+    ``[channels.ntfy]``) is made explicit so it gets the server too.
     """
+    private = url.strip().rstrip("/").lower().split("://")[-1] != _PUBLIC_NTFY
     channels = {"ntfy": {"plugin": "ntfy"}, **(settings.get("channels") or {})}
     for name, cfg in channels.items():
-        cfg = dict(cfg or {})
+        if not isinstance(cfg, dict):
+            continue
         if (cfg.get("plugin") or name) == "ntfy" and not cfg.get("server"):
-            channels[name] = {"exposure": "private", **cfg, "server": url}
+            channels[name] = {
+                **({"exposure": "private"} if private else {}),
+                **cfg,
+                "server": url,
+            }
     return {**settings, "channels": channels}
+
+
+def _failing_sender(error: Exception, *, where) -> Sender:
+    """A sender for settings that cannot be used: every send fails, saying why."""
+    detail = f"notices settings {where}: {type(error).__name__}: {error}"
+
+    def send(notice: Notice) -> tuple[bool, str]:
+        return False, detail
+
+    send.channel = "notices"
+    send.secrets = _env_topic
+    return send
 
 
 def default_sender(*, reveal: bool | None = None) -> Sender:
@@ -241,7 +261,8 @@ def default_sender(*, reveal: bool | None = None) -> Sender:
     (``$NOTICES_HOME/config.toml``), else notices' default ``ntfy`` channel. Either way
     ``$NTFY_TOPIC`` is the ntfy topic where a channel names none (notices' own default), and
     ``$NTFY_URL`` (your own ntfy server) is the server where a ntfy channel names none, marked
-    private so it shows the full text.
+    private so it shows the full text (not when it names the public ``https://ntfy.sh``).
+    A settings file that cannot be loaded makes every send fail, saying why.
 
     ``reveal`` is whether a *public* relay shows the title and text. Without a settings file
     it defaults to on when ``$NTFY_TOPIC`` is set, as the plain ntfy POST always did. With a
@@ -249,14 +270,17 @@ def default_sender(*, reveal: bool | None = None) -> Sender:
     """
     path = _notices_settings_file()
     if path is not None:
-        settings = _load_settings(path)
+        try:
+            settings = _load_settings(path)
+        except Exception as e:  # noqa: BLE001 - a broken file fails each send, not the tick
+            return _failing_sender(e, where=path)
         reveal = bool(reveal)
     else:
         settings = {}
         if reveal is None:
             reveal = bool(os.environ.get("NTFY_TOPIC"))
     url = os.environ.get("NTFY_URL")
-    if url and isinstance(settings, dict):
+    if url:
         settings = _with_ntfy_server(settings, url)
     return notices_sender(reveal=reveal, settings=settings)
 

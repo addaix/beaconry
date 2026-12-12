@@ -170,10 +170,11 @@ def test_an_unusable_settings_file_still_scrubs_the_env_topic(monkeypatch, notic
     _settings_file(notices_home, "default = [\n")
     monkeypatch.setenv("NTFY_TOPIC", "env-topic")
     monkeypatch.delenv("NTFY_URL", raising=False)
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")  # must not crash the tick
     send = channels.default_sender()
     assert send.secrets() == ("env-topic",)
     ok, detail = send(channels.Notice(source="box", title="t", body="b"))
-    assert not ok and detail
+    assert not ok and "config.toml" in detail and "Error" in detail
 
 
 @pytest.mark.parametrize("text", ["", "[demote]\n", '[inbox]\ntopic = "in"\n'])
@@ -216,3 +217,34 @@ def test_settings_are_decided_once_a_file_written_later_is_not_read(
     assert send(notice) == (True, "")
     (_, _url, body), *_ = seen
     assert body["topic"] == "env-topic"
+
+
+@pytest.mark.parametrize("url", ["https://ntfy.sh", "https://ntfy.sh/", "HTTP://NTFY.SH"])
+def test_ntfy_url_naming_the_public_relay_does_not_make_a_file_channel_private(
+    monkeypatch, notices_home, url
+):
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
+    _settings_file(notices_home, _PHONE)
+    monkeypatch.setenv("NTFY_URL", url)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    assert channels.default_sender()(notice) == (True, "")
+    (_, _url, body), *_ = seen
+    assert body["topic"] == "file-topic"
+    assert "Disk" not in json.dumps(body) and "1 issue" not in json.dumps(body)
+
+
+def test_a_channel_s_own_exposure_wins_over_the_filled_in_private(monkeypatch, notices_home):
+    seen = _spy(monkeypatch)
+    _settings_file(notices_home, _PHONE + 'exposure = "public"\n')
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")
+    channels.default_sender()
+    phone = seen[0]["settings"]["channels"]["phone"]
+    assert phone["exposure"] == "public" and phone["server"] == "https://ntfy.self.example"
+
+
+def test_a_channel_that_is_not_a_table_fails_at_send_not_when_made(monkeypatch, notices_home):
+    _settings_file(notices_home, '[channels]\nphone = "ntfy"\n')
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.self.example")
+    send = channels.default_sender()  # no exception here: the tick goes on
+    assert callable(send)
