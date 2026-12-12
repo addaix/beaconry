@@ -73,7 +73,7 @@ def test_with_the_real_notices_the_default_is_the_notices_sender(monkeypatch):
     assert channels.default_sender().channel == "notices"
 
 
-def _post_to_ntfy(monkeypatch, seen):
+def _post_to_ntfy(monkeypatch, seen, home):
     from notices.channels import ntfy
 
     def http(method, url, *, data=None, headers=None, **kw):
@@ -88,9 +88,9 @@ def _post_to_ntfy(monkeypatch, seen):
     return channels.Notice(source="box", title="box: 1 issue(s)", body="Disk / 91% used")
 
 
-def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch):
+def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch, tmp_path):
     seen = []
-    notice = _post_to_ntfy(monkeypatch, seen)
+    notice = _post_to_ntfy(monkeypatch, seen, tmp_path)
     monkeypatch.delenv("NTFY_URL", raising=False)
     monkeypatch.setenv("NTFY_TOPIC", "old-topic")
     assert channels.default_sender()(notice) == (True, "")
@@ -99,9 +99,9 @@ def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch)
     assert body["title"] == "box: 1 issue(s)" and body["message"] == "Disk / 91% used"
 
 
-def test_a_self_hosted_server_gets_the_full_text_at_its_own_url(monkeypatch):
+def test_a_self_hosted_server_gets_the_full_text_at_its_own_url(monkeypatch, tmp_path):
     seen = []
-    notice = _post_to_ntfy(monkeypatch, seen)
+    notice = _post_to_ntfy(monkeypatch, seen, tmp_path)
     monkeypatch.setenv("NTFY_URL", "https://ntfy.example.org")
     monkeypatch.setenv("NTFY_TOPIC", "t")
     assert channels.default_sender()(notice) == (True, "")
