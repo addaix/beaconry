@@ -291,7 +291,7 @@ def notices_sender(
         except ImportError as e:
             return False, (
                 f"notices is not installed or cannot be imported ({e}): "
-                "reinstall beaconry (Python 3.11+)"
+                "pip install beaconry[notices] (Python 3.11+)"
             )
         if threaded and notice.kind in _ENDING_KINDS:
             try:  # the alert is over: take its push away
