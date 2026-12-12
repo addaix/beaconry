@@ -19,6 +19,7 @@ from typing import Any
 import os
 import sys
 import uuid
+from urllib.parse import urlsplit
 from collections.abc import Callable
 
 from beaconry.model import Notice
@@ -192,7 +193,11 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
 
 
 def _notices_settings_file():
-    """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``)."""
+    """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``).
+
+    Raises :class:`OSError` when it cannot tell (a folder on the path denies access):
+    guessing "no file" would let ``$NTFY_TOPIC`` reveal the text while a file may exist.
+    """
     try:
         from notices import config
 
@@ -208,8 +213,18 @@ def _env_topic() -> tuple[str, ...]:
     return (topic,) if topic else ()
 
 
-#: ntfy's public relay (host): a server ``$NTFY_URL`` names here is not the user's own.
+#: ntfy's public relay (host): a server ``$NTFY_URL`` names on it is not the user's own.
 _PUBLIC_NTFY = "ntfy.sh"
+
+
+def _is_public_ntfy(url: str) -> bool:
+    """Whether ``url`` is on ntfy's public relay (``ntfy.sh`` or a subdomain), however spelled."""
+    raw = url.strip()
+    try:
+        host = (urlsplit(raw if "://" in raw else f"//{raw}").hostname or "").rstrip(".")
+    except ValueError:  # unparseable: never assume it is the user's own server
+        return True
+    return host == _PUBLIC_NTFY or host.endswith(f".{_PUBLIC_NTFY}")
 
 
 def _load_settings(path) -> dict:
@@ -228,7 +243,8 @@ def _with_ntfy_server(settings: dict, url: str) -> dict:
     relay (``https://ntfy.sh``) never is. The implicit ``ntfy`` channel (no
     ``[channels.ntfy]``) is made explicit so it gets the server too.
     """
-    private = url.strip().rstrip("/").lower().split("://")[-1] != _PUBLIC_NTFY
+    url = url.strip()
+    private = not _is_public_ntfy(url)
     channels = {"ntfy": {"plugin": "ntfy"}, **(settings.get("channels") or {})}
     for name, cfg in channels.items():
         if not isinstance(cfg, dict):
@@ -244,7 +260,9 @@ def _with_ntfy_server(settings: dict, url: str) -> dict:
 
 def _failing_sender(error: Exception, *, where) -> Sender:
     """A sender for settings that cannot be used: every send fails, saying why."""
-    detail = f"notices settings {where}: {type(error).__name__}: {error}"
+    # an OSError's text carries the full path (the home folder in it): say only its reason
+    reason = getattr(error, "strerror", None) or error
+    detail = f"notices settings {where}: {type(error).__name__}: {reason}"
 
     def send(notice: Notice) -> tuple[bool, str]:
         return False, detail
@@ -268,12 +286,17 @@ def default_sender(*, reveal: bool | None = None) -> Sender:
     it defaults to on when ``$NTFY_TOPIC`` is set, as the plain ntfy POST always did. With a
     file it defaults to off: the file's channels may send to topics the env var never named.
     """
-    path = _notices_settings_file()
+    try:
+        path = _notices_settings_file()
+    except (
+        OSError
+    ) as e:  # cannot tell whether a file exists: fail each send, not the tick
+        return _failing_sender(e, where="file")
     if path is not None:
         try:
             settings = _load_settings(path)
         except Exception as e:  # noqa: BLE001 - a broken file fails each send, not the tick
-            return _failing_sender(e, where=path)
+            return _failing_sender(e, where=path.name)
         reveal = bool(reveal)
     else:
         settings = {}
