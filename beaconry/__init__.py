@@ -27,7 +27,6 @@ from beaconry.channels import (
     correspond_sender,
     default_sender,
     notices_sender,
-    ntfy_sender,
 )
 from beaconry.evaluate import (
     Decision,
@@ -102,7 +101,6 @@ __all__ = [
     "notify",
     "default_sender",
     "notices_sender",
-    "ntfy_sender",
     "parse_state",
     "resolve_policy",
     "scrub",

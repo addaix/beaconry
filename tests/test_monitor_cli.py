@@ -16,13 +16,12 @@ from beaconry import (
     History,
     adopt_state,
     notify,
-    ntfy_sender,
     send_test,
     tick,
     tools,
 )
 from beaconry import __main__ as cli
-from beaconry.channels import correspond_sender, read_topic
+from beaconry.channels import correspond_sender
 from beaconry.scrub import REDACTED
 
 T0 = 1_800_000_000
@@ -137,57 +136,10 @@ def test_send_test_records_a_test_notice():
 # --------------------------------------------------------------------------- #
 
 
-def test_ntfy_sender_without_a_topic_fails_cleanly(monkeypatch):
-    monkeypatch.delenv("NTFY_TOPIC", raising=False)
-    ok, err = ntfy_sender()(_dummy_notice())
-    assert ok is False and "no ntfy topic" in err
-
-
 def _dummy_notice():
     from beaconry import Notice
 
     return Notice(source="box", ts="2026-12-04T00:00:00Z", title="t", body="b")
-
-
-def test_ntfy_sender_posts_title_priority_tags_and_body(monkeypatch):
-    seen = {}
-
-    class Resp:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-        def read(self):
-            return b"{}"
-
-    def urlopen(req, timeout):
-        seen.update(url=req.full_url, data=req.data, headers=dict(req.header_items()))
-        return Resp()
-
-    monkeypatch.setattr("urllib.request.urlopen", urlopen)
-    n = _dummy_notice()
-    n.title, n.tags, n.priority = "box: 1 issue(s) ⚠", ("warning",), "high"
-    send = ntfy_sender(topic="t0pic", base_url="https://example.invalid")
-    assert send(n) == (True, "")
-    assert seen["url"] == "https://example.invalid/t0pic" and seen["data"] == b"b"
-    assert (
-        seen["headers"]["Title"] == "box: 1 issue(s) "
-        and seen["headers"]["Tags"] == "warning"
-    )
-    assert send.secrets() == ("t0pic",)
-
-
-def test_read_topic_from_an_env_file_or_a_bare_file(tmp_path, monkeypatch):
-    monkeypatch.delenv("NTFY_TOPIC", raising=False)
-    env = tmp_path / "monitor.env"
-    env.write_text("# config\nOTHER=1\nNTFY_TOPIC=abc\n")
-    assert read_topic(topic_file=env) == "abc"
-    bare = tmp_path / "topic"
-    bare.write_text("xyz\n")
-    assert read_topic(topic_file=bare) == "xyz"
-    assert read_topic(topic_file=tmp_path / "missing") == ""
 
 
 def test_correspond_sender_uses_correspond_send(monkeypatch):

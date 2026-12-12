@@ -5,13 +5,12 @@ worked and, if not, why. It may carry a ``channel`` attribute (its name in the
 history) and a ``secrets()`` method (literal values to scrub from what is recorded, such
 as the ntfy topic).
 
-- :func:`ntfy_sender` posts to an ntfy topic with the standard library alone.
+- :func:`notices_sender` sends through the ``notices`` facade (ntfy, Apple Reminders,
+  macOS, Slack, ... routed by the notices settings). It is the default
+  (:func:`default_sender`) and keeps the title and text off public relays unless
+  ``reveal=True``.
 - :func:`correspond_sender` sends through the ``correspond`` package (ntfy, and some 150
   services through Apprise), installed with ``pip install beaconry[correspond]``.
-- :func:`notices_sender` sends through the ``notices`` facade (ntfy, Apple Reminders,
-  macOS, Slack, ... routed by the notices settings), installed with
-  ``pip install beaconry[notices]`` (Python 3.11+). Unlike :func:`ntfy_sender`, it keeps
-  the title and text off public relays unless ``reveal=True``.
 """
 
 from __future__ import annotations
@@ -19,89 +18,12 @@ from __future__ import annotations
 from typing import Any
 import os
 import sys
-import urllib.request
 import uuid
 from collections.abc import Callable
 
 from beaconry.model import Notice
 
 Sender = Callable[[Notice], "tuple[bool, str]"]
-
-
-def _ascii(s: str) -> str:
-    """HTTP header values are latin-1: keep them ASCII so a header can never fail to encode."""
-    return s.encode("ascii", "ignore").decode()
-
-
-def read_topic(*, topic: str | None = None, topic_file=None) -> str:
-    """The ntfy topic: ``topic``, else ``$NTFY_TOPIC``, else read from ``topic_file``.
-
-    ``topic_file`` holds either a ``NTFY_TOPIC=<topic>`` line (an env file) or the bare
-    topic on its first line. Returns ``""`` when none is configured.
-    """
-    if topic:
-        return topic
-    if os.environ.get("NTFY_TOPIC"):
-        return os.environ["NTFY_TOPIC"]
-    if not topic_file:
-        return ""
-    try:
-        with open(os.path.expanduser(str(topic_file))) as f:
-            lines = [
-                ln.strip() for ln in f if ln.strip() and not ln.lstrip().startswith("#")
-            ]
-    except OSError:
-        return ""
-    for ln in lines:
-        if ln.startswith("NTFY_TOPIC="):
-            return ln.split("=", 1)[1].strip().strip("'\"")
-    return lines[0] if lines and "=" not in lines[0] else ""
-
-
-def ntfy_sender(
-    *,
-    topic: str | None = None,
-    topic_file=None,
-    base_url: str | None = None,
-    timeout: float = 20,
-) -> Sender:
-    """A sender that POSTs a notice to an ntfy topic.
-
-    ``base_url`` defaults to ``$NTFY_URL``, else ``https://ntfy.sh``. The topic is
-    resolved at each send (see :func:`read_topic`), so a topic file edited
-    later is picked up. The title, priority and tags travel as ASCII headers (ntfy
-    renders emoji from tags); the body is sent as UTF-8.
-    """
-
-    base_url = base_url or os.environ.get("NTFY_URL") or "https://ntfy.sh"
-
-    def topic_now() -> str:
-        return read_topic(topic=topic, topic_file=topic_file)
-
-    def send(notice: Notice) -> tuple[bool, str]:
-        t = topic_now()
-        if not t:
-            return False, "no ntfy topic configured"
-        req = urllib.request.Request(
-            f"{base_url.rstrip('/')}/{t}",
-            data=notice.body.encode(),
-            headers={
-                "Title": _ascii(notice.title),
-                "Priority": notice.priority or "default",
-                "Tags": _ascii(",".join(notice.tags)),
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                resp.read()
-            return True, ""
-        except Exception as e:  # noqa: BLE001 - any failure is a failed delivery
-            return False, f"{type(e).__name__}: {e}"
-
-    send.channel = "ntfy"
-    send.secrets = lambda: (topic_now(),)
-    return send
 
 
 #: beaconry's (ntfy-style) priorities, in correspond's vocabulary.
@@ -150,7 +72,7 @@ _NOTICES_URGENCY = {
     "high": "high",
     "max": "urgent",
     "urgent": "urgent",
-    # ntfy's numeric priorities, which ntfy_sender passes through as they are
+    # ntfy's numeric priorities, as an older notice may carry them
     "1": "min",
     "2": "low",
     "3": "normal",
@@ -270,23 +192,30 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
 
 
 def default_sender() -> Sender:
-    """The sender used when ``send=`` is not given: notices when it is installed, else ntfy.
+    """The sender used when ``send=`` is not given: :func:`notices_sender`.
 
-    With the ``notices`` extra (Python 3.11+) a notice goes through the notices routes.
-    A relay configured the old way (``$NTFY_TOPIC``) keeps showing the title and text
-    (``reveal=True``), as :func:`ntfy_sender` always did; with no such topic, a public
-    relay gets only a generic line (see :func:`notices_sender`). Without notices, or
-    when it cannot be imported, the stdlib :func:`ntfy_sender` is used, as before. So it
-    is when ``$NTFY_URL`` is set: notices' ntfy channel does not read it, and an alert for
-    a self-hosted server would go to the public relay instead.
+    A relay configured the old way keeps working: with ``$NTFY_TOPIC`` the title and text
+    are shown (``reveal=True``), as the plain ntfy POST always did; with ``$NTFY_URL`` set
+    (your own ntfy server) the notice goes to that server through notices' ``ntfy`` channel,
+    marked private so it is shown in full too. That one settings mapping stands in for the
+    notices settings file while ``$NTFY_URL`` is set. With neither, a public relay gets only
+    a generic line (see :func:`notices_sender`).
     """
-    if os.environ.get("NTFY_URL"):
-        return ntfy_sender()
-    try:
-        import notices  # noqa: F401
-    except Exception:  # noqa: BLE001 - not installed (or Python 3.10): the plain sender
-        return ntfy_sender()
-    return notices_sender(reveal=bool(os.environ.get("NTFY_TOPIC")))
+    url = os.environ.get("NTFY_URL")
+    settings = (
+        {
+            "default": ["ntfy"],
+            "channels": {
+                "ntfy": {"plugin": "ntfy", "server": url, "exposure": "private"}
+            },
+        }
+        if url
+        else None
+    )
+    return notices_sender(
+        reveal=bool(os.environ.get("NTFY_TOPIC")),
+        **({"settings": settings} if settings else {}),
+    )
 
 
 #: How notices notes a copy that a channel could not withdraw: its receipt still reads
@@ -319,7 +248,7 @@ def notices_sender(
     ``reveal`` is whether a *public* relay (ntfy.sh) may show the title and text. It is
     off: a public relay then gets only a generic line, while private channels (Slack,
     Apple Reminders, macOS, a self-hosted ntfy with ``exposure = "private"``) get the full
-    notice. :func:`ntfy_sender` still sends everything as before.
+    notice.
 
     ``thread=True`` makes one source's alert one notice for its whole life: a reminder
     *updates* the push already on the phone (so does ``resolved``, one issue fixed while
@@ -335,7 +264,7 @@ def notices_sender(
     default: it changes what is seen on the phone.
 
     Without it, each beaconry notice is a new notices id (:func:`notices_id`), so a reminder arrives
-    as a new push, as with :func:`ntfy_sender`. beaconry's history is the record, so the
+    as a new push. beaconry's history is the record, so the
     default notifier keeps its ledger in memory: one file per beaconry notice in the
     shared notices ledger would never be pruned (beaconry never retracts). A copy the
     facade holds (a test run) is not a delivery; when some channels fail and others
@@ -362,7 +291,7 @@ def notices_sender(
         except ImportError as e:
             return False, (
                 f"notices is not installed or cannot be imported ({e}): "
-                "pip install beaconry[notices] (Python 3.11+)"
+                "reinstall beaconry (Python 3.11+)"
             )
         if threaded and notice.kind in _ENDING_KINDS:
             try:  # the alert is over: take its push away
