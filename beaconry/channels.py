@@ -208,38 +208,57 @@ def _env_topic() -> tuple[str, ...]:
     return (topic,) if topic else ()
 
 
+def _load_settings(path):
+    """The settings file as a mapping, or its path when it cannot be loaded (the send fails)."""
+    try:
+        from notices import config
+
+        return config.load(path)
+    except Exception:  # noqa: BLE001 - a broken file is reported by the send, not here
+        return str(path)
+
+
+def _with_ntfy_server(settings: dict, url: str) -> dict:
+    """``$NTFY_URL`` fills in the server of every ntfy channel that names none.
+
+    It only fills in, never overrides: a channel with its own ``server`` keeps it. A server
+    filled in this way is the user's own, so the channel is ``private`` unless it says
+    otherwise. The implicit ``ntfy`` channel (no ``[channels.ntfy]``) is made explicit so it
+    gets the server too.
+    """
+    channels = {"ntfy": {"plugin": "ntfy"}, **(settings.get("channels") or {})}
+    for name, cfg in channels.items():
+        cfg = dict(cfg or {})
+        if (cfg.get("plugin") or name) == "ntfy" and not cfg.get("server"):
+            channels[name] = {"exposure": "private", **cfg, "server": url}
+    return {**settings, "channels": channels}
+
+
 def default_sender(*, reveal: bool | None = None) -> Sender:
     """The sender used when ``send=`` is not given: :func:`notices_sender`.
 
-    When a notices settings file exists, it decides everything: its channels, routes and
-    ``exposure`` labels. ``$NTFY_TOPIC`` and ``$NTFY_URL`` are then not consulted by
-    beaconry (notices' own ``ntfy`` channel still reads ``$NTFY_TOPIC`` as its default
-    topic), and a public relay gets only a generic line unless ``reveal=True``: an env var
-    naming one topic must not reveal the text on every public channel the file holds.
+    The settings are decided here, once: the notices settings file when it exists
+    (``$NOTICES_HOME/config.toml``), else notices' default ``ntfy`` channel. Either way
+    ``$NTFY_TOPIC`` is the ntfy topic where a channel names none (notices' own default), and
+    ``$NTFY_URL`` (your own ntfy server) is the server where a ntfy channel names none, marked
+    private so it shows the full text.
 
-    With no settings file, a relay configured the old way keeps working: with
-    ``$NTFY_TOPIC`` the title and text are shown, as the plain ntfy POST always did; with
-    ``$NTFY_URL`` also set (your own ntfy server) the notice goes to that server, marked
-    private so it is shown in full too.
-
-    ``reveal`` overrides whether a public relay shows the title and text, in both cases.
+    ``reveal`` is whether a *public* relay shows the title and text. Without a settings file
+    it defaults to on when ``$NTFY_TOPIC`` is set, as the plain ntfy POST always did. With a
+    file it defaults to off: the file's channels may send to topics the env var never named.
     """
-    if _notices_settings_file() is not None:
-        return notices_sender(reveal=bool(reveal))
+    path = _notices_settings_file()
+    if path is not None:
+        settings = _load_settings(path)
+        reveal = bool(reveal)
+    else:
+        settings = {}
+        if reveal is None:
+            reveal = bool(os.environ.get("NTFY_TOPIC"))
     url = os.environ.get("NTFY_URL")
-    settings = (
-        {
-            "default": ["ntfy"],
-            "channels": {
-                "ntfy": {"plugin": "ntfy", "server": url, "exposure": "private"}
-            },
-        }
-        if url
-        else None
-    )
-    if reveal is None:
-        reveal = bool(os.environ.get("NTFY_TOPIC"))
-    return notices_sender(reveal=reveal, **({"settings": settings} if settings else {}))
+    if url and isinstance(settings, dict):
+        settings = _with_ntfy_server(settings, url)
+    return notices_sender(reveal=reveal, settings=settings)
 
 
 #: How notices notes a copy that a channel could not withdraw: its receipt still reads
