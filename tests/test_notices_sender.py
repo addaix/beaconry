@@ -4,8 +4,6 @@ import sys
 
 import pytest
 
-pytest.importorskip("notices")
-
 from notices import Notifier  # noqa: E402
 from notices.channels.recording import RecordingChannel  # noqa: E402
 from notices.model import Capabilities, FEATURES  # noqa: E402

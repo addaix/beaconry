@@ -1,6 +1,6 @@
 """default_sender: always notices; an old $NTFY_TOPIC keeps the text visible, $NTFY_URL keeps a self-hosted server (#7)."""
 
-import pytest
+import json
 
 from beaconry import channels
 
@@ -46,7 +46,8 @@ def test_a_self_hosted_ntfy_server_goes_through_notices_as_a_private_channel(mon
 
 
 def test_the_self_hosted_settings_are_valid_notices_settings(monkeypatch):
-    config = pytest.importorskip("notices.config")
+    from notices import config
+
     seen = _spy(monkeypatch)
     monkeypatch.setenv("NTFY_URL", "https://ntfy.example.org")
     channels.default_sender()
@@ -70,3 +71,40 @@ def test_tick_with_no_send_uses_the_default(monkeypatch):
 def test_with_the_real_notices_the_default_is_the_notices_sender(monkeypatch):
     monkeypatch.delenv("NTFY_URL", raising=False)
     assert channels.default_sender().channel == "notices"
+
+
+def _post_to_ntfy(monkeypatch, seen):
+    from notices.channels import ntfy
+
+    def http(method, url, *, data=None, headers=None, **kw):
+        seen.append((method, url, json.loads(data)))
+        return 200, b"{}"
+
+    monkeypatch.setattr(ntfy, "http", http)
+    monkeypatch.setenv("NOTICES_ALLOW_UNDER_TEST", "1")  # this test fakes the transport
+    monkeypatch.setenv(
+        "NOTICES_HOME", "/nonexistent-notices-home"
+    )  # no user settings file
+    return channels.Notice(source="box", title="box: 1 issue(s)", body="Disk / 91% used")
+
+
+def test_an_old_topic_still_shows_the_full_text_on_the_public_relay(monkeypatch):
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen)
+    monkeypatch.delenv("NTFY_URL", raising=False)
+    monkeypatch.setenv("NTFY_TOPIC", "old-topic")
+    assert channels.default_sender()(notice) == (True, "")
+    (_, url, body), *_ = seen
+    assert url.startswith("https://ntfy.sh") and body["topic"] == "old-topic"
+    assert body["title"] == "box: 1 issue(s)" and body["message"] == "Disk / 91% used"
+
+
+def test_a_self_hosted_server_gets_the_full_text_at_its_own_url(monkeypatch):
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen)
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.example.org")
+    monkeypatch.setenv("NTFY_TOPIC", "t")
+    assert channels.default_sender()(notice) == (True, "")
+    (_, url, body), *_ = seen
+    assert url.startswith("https://ntfy.example.org") and body["topic"] == "t"
+    assert body["title"] == "box: 1 issue(s)" and body["message"] == "Disk / 91% used"

@@ -9,7 +9,7 @@ name = "beaconry"
 version = "0.0.11"
 description = "Monitoring notifications that remember what they said and why: alert evaluation, a scrubbed history with evidence, delivery channels, and agent-readable surfaces."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 keywords = ["monitoring", "alerting", "notifications", "ntfy", "agents", "observability"]
 authors = [
     { name = "Thor Whalen" },
@@ -23,17 +23,17 @@ classifiers = [
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.12",
     "Topic :: System :: Monitoring",
 ]
 # `dol` holds the history and the alert state (JSON files by default); `cw` builds the CLI
 # from the functions in `beaconry.tools` (imported only by `__main__`).
-# `notices` delivers the notices (its routes, ntfy among them); it needs Python 3.11+.
+# `notices` delivers the notices (its routes, ntfy among them).
 dependencies = [
     "cw>=0.1.1,<0.2",
     "dol",
-    "notices>=0.0.4",
+    "notices>=0.0.11",
 ]
 
 [project.urls]
@@ -52,7 +52,7 @@ correspond = [
 ]
 # Kept so `beaconry[notices]` still installs: notices is a core dependency now.
 notices = [
-    "notices>=0.0.4",
+    "notices>=0.0.11",
 ]
 # `beaconry mcp`: the tools over MCP (stdio), built by py2mcp from `beaconry.tools` refs.
 mcp = [
@@ -153,7 +153,7 @@ enabled = false
 [tool.wads.ci.testing]
 enabled = true
 python_versions = [
-    "3.11",
+    "3.10",
     "3.12",
 ]
 pytest_args = [
