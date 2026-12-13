@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-12T20:45:27Z",
+  "built_at": "2026-12-13T02:32:08Z",
   "package": {
     "name": "beaconry",
-    "version": "0.0.12",
+    "version": "0.0.13",
     "display_name": "beaconry",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "30e2854b731d61d99d57e67cf7c28adbfeb9edd0",
-    "short_commit": "30e2854",
+    "commit": "8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6",
+    "short_commit": "8a93abd",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/beaconry",
-    "commit_url": "https://github.com/addaix/beaconry/commit/30e2854b731d61d99d57e67cf7c28adbfeb9edd0",
+    "commit_url": "https://github.com/addaix/beaconry/commit/8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/beaconry",
-    "sha": "30e2854b731d61d99d57e67cf7c28adbfeb9edd0",
+    "sha": "8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "49024000240",
-    "run_url": "https://github.com/addaix/beaconry/actions/runs/49024000240",
+    "run_id": "49056721920",
+    "run_url": "https://github.com/addaix/beaconry/actions/runs/49056721920",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,11 +60,11 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.12",
+    "latest": "0.0.13",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 30e2854b731d61d99d57e67cf7c28adbfeb9edd0\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

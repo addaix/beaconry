@@ -1,4 +1,4 @@
-> built 2026-12-12 20:45 UTC from 30e2854 (main) · beaconry 0.0.12. Details: build_info.json
+> built 2026-12-13 02:32 UTC from 8a93abd (main) · beaconry 0.0.13. Details: build_info.json
 
 # index.html.md
 
@@ -126,7 +126,7 @@ Every failing check has a level: **info** (never pushed: an agent handles it, or
 
 ## Upgrading from 0.0.11 or earlier
 
-`notices` is now a core dependency (the `notices` extra still installs), and the stdlib `ntfy_sender()` and `read_topic()` are gone: `default_sender()` delivers through notices. `$NTFY_TOPIC` and `$NTFY_URL` keep working: they fill in the topic and the server of any ntfy channel that names none, with or without a notices settings file. One change: once `$NOTICES_HOME/config.toml` exists, `$NTFY_TOPIC` no longer reveals the title and text on public relays, since the file’s channels may send to other topics (pass `default_sender(reveal=True)`, or mark the channel `exposure = "private"`). A topic that lived in a file (`ntfy_sender(topic_file=...)`) becomes a notices channel setting in `$NOTICES_HOME/config.toml` (default `~/.local/share/notices/config.toml`): `topic = "file:~/path"` under `[channels.ntfy]`. notices takes the first line of that file verbatim as the topic, so the file must hold only the bare topic on line 1 (no `NTFY_TOPIC=` prefix, no comment or blank line above it). To keep showing the title and text on a public relay, pass `notices_sender(reveal=True)` or mark the channel `exposure = "private"`.
+`notices` is now a core dependency (the `notices` extra still installs), and the stdlib `ntfy_sender()` and `read_topic()` are gone: `default_sender()` delivers through notices. `$NTFY_TOPIC` and `$NTFY_URL` keep working: they fill in the topic and the server of any ntfy channel that names none, with or without a notices settings file. One change: once `$NOTICES_HOME/config.toml` exists, `$NTFY_TOPIC` no longer reveals the title and text on public relays, since the file’s channels may send to other topics (pass `default_sender(reveal=True)`, or mark the channel `exposure = "private"`). `$NTFY_URL` is taken as your own server and its channel as private, unless it is on ntfy.sh; for another public ntfy instance, set `exposure = "public"` on the channel. A topic that lived in a file (`ntfy_sender(topic_file=...)`) becomes a notices channel setting in `$NOTICES_HOME/config.toml` (default `~/.local/share/notices/config.toml`): `topic = "file:~/path"` under `[channels.ntfy]`. notices takes the first line of that file verbatim as the topic, so the file must hold only the bare topic on line 1 (no `NTFY_TOPIC=` prefix, no comment or blank line above it). To keep showing the title and text on a public relay, pass `notices_sender(reveal=True)` or mark the channel `exposure = "private"`.
 
 <p class="epythet-aggregates">This documentation as a single file: <a href="beaconry.md">beaconry.md</a> (Markdown, for agents).</p>
 
@@ -1987,7 +1987,7 @@ End the silence `id` of `source` now; returns it, marked ended.
 
 # About this build
 
-This documentation was built on **2026-12-12 20:45 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/30e2854b731d61d99d57e67cf7c28adbfeb9edd0"><code>30e2854</code></a> on branch <code>main</code>, for **beaconry 0.0.12** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-13 02:32 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6"><code>8a93abd</code></a> on branch <code>main</code>, for **beaconry 0.0.13** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -1996,7 +1996,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                        |
 |---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/beaconry/commit/30e2854b731d61d99d57e67cf7c28adbfeb9edd0"><code>30e2854b731d61d99d57e67cf7c28adbfeb9edd0</code></a> |
+| Commit              | <a href="https://github.com/addaix/beaconry/commit/8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6"><code>8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6</code></a> |
 | Branch              | <code>main</code>                                                                                                                                      |
 | Tags at this commit | none                                                                                                                                                   |
 | Working tree        | clean                                                                                                                                                  |
@@ -2007,9 +2007,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/beaconry</code>                                                               |
-| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/49024000240">49024000240</a>      |
+| Run          | <a href="https://github.com/addaix/beaconry/actions/runs/49056721920">49056721920</a>      |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>30e2854b731d61d99d57e67cf7c28adbfeb9edd0</code> (in the history of the built commit) |
+| Event commit | <code>8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2034,13 +2034,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/beaconry/0.0.12/">0.0.12</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/beaconry/0.0.13/">0.0.13</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 30e2854b731d61d99d57e67cf7c28adbfeb9edd0
+git checkout 8a93abd2ea0f7f3a148b24f25d7a01e63f00adb6
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
