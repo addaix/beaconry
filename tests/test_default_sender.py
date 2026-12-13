@@ -294,6 +294,21 @@ def test_a_settings_folder_that_cannot_be_read_fails_the_send_not_the_tick(
     assert str(notices_home) not in detail and "NOTICES_HOME" in detail
 
 
+@pytest.mark.parametrize("make", ["dangling link", "folder"])
+def test_a_settings_name_that_is_not_a_readable_file_fails_the_send(
+    monkeypatch, notices_home, make
+):
+    target = notices_home / "config.toml"
+    if make == "folder":
+        target.mkdir(parents=True)
+    else:
+        notices_home.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(notices_home / "not-mounted" / "config.toml")
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "NOTICES_HOME" in detail and str(notices_home) not in detail
+
+
 def test_when_notices_cannot_name_its_settings_file_the_send_fails(monkeypatch, notices_home):
     from notices import config
 
@@ -326,13 +341,15 @@ def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home)
 
 def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
-    public += ["https://ntfy.\u00e9xample.org", "https://", "https://[::1"]
+    public += ["https://", "https://[::1", "https://a..b"]
     own = [
         "https://ntfy.example.org",
         "https://notntfy.sh",
         "https://ntfy.sh.example.org",
         "http://192.168.1.5:8080",
         "http://[fd00::1]:80",
+        "http://ntfy_server:80",
+        "https://b\u00fccher.example",
     ]
     assert all(channels._is_public_ntfy(u) for u in public)
     assert not any(channels._is_public_ntfy(u) for u in own)
