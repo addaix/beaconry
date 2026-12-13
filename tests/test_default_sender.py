@@ -444,3 +444,17 @@ def test_public_relay_detection():
 def test_the_guard_fails_the_test_on_any_outside_connection():
     with pytest.raises(pytest.fail.Exception, match="reach the network"):
         socket.socket().connect(("203.0.113.1", 80))
+
+def test_the_reply_inbox_follows_ntfy_url_unless_it_names_its_own_server(monkeypatch, notices_home):
+    seen = _spy(monkeypatch)
+    monkeypatch.setenv("NTFY_URL", "https://ntfy.example.org")
+    _settings_file(notices_home, _PHONE + '[inbox]\ntopic = "in"\n')
+    channels.default_sender()
+    _settings_file(notices_home, _PHONE + '[inbox]\ntopic = "in"\nserver = "https://mine.example"\n')
+    channels.default_sender()
+    _settings_file(notices_home, _PHONE)
+    channels.default_sender()
+    first, second, third = (kw["settings"] for kw in seen)
+    assert first["inbox"] == {"topic": "in", "server": "https://ntfy.example.org"}
+    assert second["inbox"] == {"topic": "in", "server": "https://mine.example"}
+    assert third["inbox"] == {}  # no inbox set: none is made up
