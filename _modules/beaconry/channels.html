@@ -552,7 +552,7 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_with_ntfy_server</span><span class="p">(</span><span class="n">settings</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">url</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""``$NTFY_URL`` fills in the server of every ntfy channel that names none.</span>
+<span class="w">    </span><span class="sd">"""``$NTFY_URL`` fills in the server of every ntfy channel (and of ``[inbox]``) that names none.</span>
 
 <span class="sd">    It only fills in, never overrides: a channel with its own ``server`` keeps it, and an</span>
 <span class="sd">    entry that is not a table is left for notices to reject at send. A server filled in this</span>
@@ -572,6 +572,10 @@
                 <span class="o">**</span><span class="n">cfg</span><span class="p">,</span>
                 <span class="s2">"server"</span><span class="p">:</span> <span class="n">url</span><span class="p">,</span>
             <span class="p">}</span>
+    <span class="n">inbox</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"inbox"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">inbox</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">inbox</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"topic"</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">inbox</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"server"</span><span class="p">):</span>
+        <span class="c1"># the reply inbox is on the same server: its links go to the server the user named</span>
+        <span class="n">settings</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">settings</span><span class="p">,</span> <span class="s2">"inbox"</span><span class="p">:</span> <span class="p">{</span><span class="o">**</span><span class="n">inbox</span><span class="p">,</span> <span class="s2">"server"</span><span class="p">:</span> <span class="n">url</span><span class="p">}}</span>
     <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">settings</span><span class="p">,</span> <span class="s2">"channels"</span><span class="p">:</span> <span class="n">channels</span><span class="p">}</span>
 
 
@@ -770,7 +774,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=2a6a9ca9"></script>
+</div><script src="../../_static/documentation_options.js?v=0adb0642"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
