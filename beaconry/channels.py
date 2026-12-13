@@ -292,7 +292,7 @@ def _load_settings(path) -> dict:
 
 
 def _with_ntfy_server(settings: dict, url: str) -> dict:
-    """``$NTFY_URL`` fills in the server of every ntfy channel that names none.
+    """``$NTFY_URL`` fills in the server of every ntfy channel (and of ``[inbox]``) that names none.
 
     It only fills in, never overrides: a channel with its own ``server`` keeps it, and an
     entry that is not a table is left for notices to reject at send. A server filled in this
@@ -312,6 +312,10 @@ def _with_ntfy_server(settings: dict, url: str) -> dict:
                 **cfg,
                 "server": url,
             }
+    inbox = settings.get("inbox")
+    if isinstance(inbox, dict) and inbox.get("topic") and not inbox.get("server"):
+        # the reply inbox is on the same server: its links go to the server the user named
+        settings = {**settings, "inbox": {**inbox, "server": url}}
     return {**settings, "channels": channels}
 
 
