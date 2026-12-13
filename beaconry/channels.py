@@ -17,9 +17,10 @@ from __future__ import annotations
 
 from typing import Any
 import os
+import re
+import stat
 import sys
 import uuid
-from urllib.parse import urlsplit
 from collections.abc import Callable
 
 from beaconry.model import Notice
@@ -195,16 +196,22 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
 def _notices_settings_file():
     """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``).
 
-    Raises :class:`OSError` when it cannot tell (a folder on the path denies access):
+    ``None`` only when notices is not installed or the file is certainly absent. Raises when
+    it cannot tell (a folder on the path denies access, notices cannot name the file):
     guessing "no file" would let ``$NTFY_TOPIC`` reveal the text while a file may exist.
+    ``os.stat`` is asked rather than ``Path.is_file``, which answers ``False`` on any
+    ``OSError`` (Python 3.14 and later).
     """
     try:
         from notices import config
-
-        path = config.config_path()
-    except Exception:  # noqa: BLE001 - notices unusable: the sender reports it at send time
+    except ImportError:  # notices unusable: the sender reports it at send time
         return None
-    return path if path.is_file() else None
+    path = config.config_path()
+    try:
+        mode = os.stat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return path if stat.S_ISREG(mode) else None
 
 
 def _env_topic() -> tuple[str, ...]:
@@ -217,14 +224,35 @@ def _env_topic() -> tuple[str, ...]:
 _PUBLIC_NTFY = "ntfy.sh"
 
 
+#: A host spelled plainly: ASCII letters, digits, dots and hyphens, or an IPv6 literal.
+_PLAIN_HOST = re.compile(r"[a-z0-9.-]+|\[[0-9a-f:.]+\]")
+
+
 def _is_public_ntfy(url: str) -> bool:
-    """Whether ``url`` is on ntfy's public relay (``ntfy.sh`` or a subdomain), however spelled."""
-    raw = url.strip()
+    """Whether ``url`` may reach ntfy's public relay (``ntfy.sh`` or a subdomain).
+
+    The host is read the way notices' HTTP call reads it (``urllib.request.Request``: it
+    drops ``<...>`` and ``URL:``, and percent-decodes the host), then mapped as the socket
+    layer maps it (IDNA: full-width letters, ``。`` and invisible characters fold away). A
+    host that is not spelled plainly, or that cannot be read, counts as public: being wrong
+    that way only hides the text. An IP address of the relay is not recognised.
+    """
+    from urllib.request import Request
+
     try:
-        host = (urlsplit(raw if "://" in raw else f"//{raw}").hostname or "").rstrip(".")
-    except ValueError:  # unparseable: never assume it is the user's own server
+        host = Request(url.strip()).host or ""
+        host = host.rpartition("@")[2]  # userinfo is not the host
+        if not host.startswith("["):
+            host = host.partition(":")[0]  # the port
+        elif "]" in host:
+            host = host[: host.index("]") + 1]
+        plain = host.lower().rstrip(".")
+        folded = host.encode("idna").decode("ascii").lower().rstrip(".")
+    except (ValueError, UnicodeError):  # unreadable: never assume it is the user's own
         return True
-    return host == _PUBLIC_NTFY or host.endswith(f".{_PUBLIC_NTFY}")
+    if not plain or plain != folded or not _PLAIN_HOST.fullmatch(plain):
+        return True
+    return plain == _PUBLIC_NTFY or plain.endswith(f".{_PUBLIC_NTFY}")
 
 
 def _load_settings(path) -> dict:
@@ -286,12 +314,11 @@ def default_sender(*, reveal: bool | None = None) -> Sender:
     it defaults to on when ``$NTFY_TOPIC`` is set, as the plain ntfy POST always did. With a
     file it defaults to off: the file's channels may send to topics the env var never named.
     """
+    # cannot tell whether a file exists: fail each send, not the tick
     try:
         path = _notices_settings_file()
-    except (
-        OSError
-    ) as e:  # cannot tell whether a file exists: fail each send, not the tick
-        return _failing_sender(e, where="file")
+    except Exception as e:  # noqa: BLE001
+        return _failing_sender(e, where="file (check $NOTICES_HOME)")
     if path is not None:
         try:
             settings = _load_settings(path)

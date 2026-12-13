@@ -231,6 +231,15 @@ def test_settings_are_decided_once_a_file_written_later_is_not_read(
         "https://ntfy.sh/#",
         "https://www.ntfy.sh",
         " https://ntfy.sh ",
+        # spellings urllib and the socket layer read as ntfy.sh
+        "<https://ntfy.sh>",
+        "URL:https://ntfy.sh",
+        "https://ntfy%2Esh",
+        "https://ntfy\u200b.sh",
+        "https://nt\u00adfy.sh",
+        "https://\uff4e\uff54\uff46\uff59.sh",
+        "https://ntfy\u3002sh",
+        "https://me@ntfy.sh",
     ],
 )
 def test_ntfy_url_naming_the_public_relay_does_not_make_a_file_channel_private(
@@ -268,15 +277,33 @@ def test_a_settings_folder_that_cannot_be_read_fails_the_send_not_the_tick(
 ):
     from beaconry import monitor
 
-    def denied():
-        raise PermissionError(13, "Permission denied", str(notices_home))
+    _settings_file(notices_home, _PHONE)
+    real_stat = channels.os.stat
+    target = str(notices_home / "config.toml")
 
-    monkeypatch.setattr(channels, "_notices_settings_file", denied)
+    def denied(path, *args, **kwargs):  # a folder on the path that root could still read
+        if str(path) == target:
+            raise PermissionError(13, "Permission denied", target)
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(channels.os, "stat", denied)
     monkeypatch.setenv("NTFY_TOPIC", "env-topic")
     send, _gather, _scrub = monitor._defaults(None, None, None)
     ok, detail = send(channels.Notice(source="box", title="t", body="b"))
     assert not ok and "PermissionError" in detail and "env-topic" in send.secrets()
-    assert str(notices_home) not in detail
+    assert str(notices_home) not in detail and "NOTICES_HOME" in detail
+
+
+def test_when_notices_cannot_name_its_settings_file_the_send_fails(monkeypatch, notices_home):
+    from notices import config
+
+    def broken():
+        raise RuntimeError("no home")
+
+    monkeypatch.setattr(config, "config_path", broken)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "RuntimeError" in detail
 
 
 def test_a_file_that_loads_but_cannot_make_a_notifier_still_scrubs_the_env_topic(
@@ -299,6 +326,13 @@ def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home)
 
 def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
-    own = ["https://ntfy.example.org", "https://notntfy.sh", "https://ntfy.sh.example.org"]
+    public += ["https://ntfy.\u00e9xample.org", "https://", "https://[::1"]
+    own = [
+        "https://ntfy.example.org",
+        "https://notntfy.sh",
+        "https://ntfy.sh.example.org",
+        "http://192.168.1.5:8080",
+        "http://[fd00::1]:80",
+    ]
     assert all(channels._is_public_ntfy(u) for u in public)
     assert not any(channels._is_public_ntfy(u) for u in own)
