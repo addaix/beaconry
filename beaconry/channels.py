@@ -16,7 +16,10 @@ as the ntfy topic).
 from __future__ import annotations
 
 from typing import Any
+import errno
 import os
+import re
+import stat
 import sys
 import uuid
 from collections.abc import Callable
@@ -192,14 +195,29 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
 
 
 def _notices_settings_file():
-    """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``)."""
+    """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``).
+
+    ``None`` only when notices is not installed or nothing is at that name. Raises when it
+    cannot tell (a folder on the path denies access, notices cannot name the file) or when
+    something is there that is not a readable file (a dangling link, a folder): guessing
+    "no file" would let ``$NTFY_TOPIC`` reveal the text while the user meant to have one.
+    ``os.stat`` is asked rather than ``Path.is_file``, which answers ``False`` on any
+    ``OSError`` (Python 3.14 and later).
+    """
     try:
         from notices import config
-
-        path = config.config_path()
-    except Exception:  # noqa: BLE001 - notices unusable: the sender reports it at send time
+    except ImportError:  # notices unusable: the sender reports it at send time
         return None
-    return path if path.is_file() else None
+    path = config.config_path()
+    try:
+        mode = os.stat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        if os.path.lexists(path):  # a link to nowhere: a file was meant to be there
+            raise
+        return None
+    if not stat.S_ISREG(mode):
+        raise IsADirectoryError(errno.EISDIR, "not a file", path.name)
+    return path
 
 
 def _env_topic() -> tuple[str, ...]:
@@ -208,8 +226,41 @@ def _env_topic() -> tuple[str, ...]:
     return (topic,) if topic else ()
 
 
-#: ntfy's public relay (host): a server ``$NTFY_URL`` names here is not the user's own.
+#: ntfy's public relay (host): a server ``$NTFY_URL`` names on it is not the user's own.
 _PUBLIC_NTFY = "ntfy.sh"
+
+
+#: A host as the socket layer resolves it: ASCII letters, digits, ``.``, ``-``, ``_``, or an
+#: IPv6 literal.
+_PLAIN_HOST = re.compile(r"[a-z0-9._-]+|\[[0-9a-f:.]+\]")
+
+
+def _is_public_ntfy(url: str) -> bool:
+    """Whether ``url`` may reach ntfy's public relay (``ntfy.sh`` or a subdomain).
+
+    The host is read the way notices' HTTP call reads it (``urllib.request.Request``: it
+    drops ``<...>`` and ``URL:``, and percent-decodes the host), then mapped as the socket
+    layer maps it (IDNA: full-width letters, ``。`` and invisible characters fold away), and
+    that mapped host is the one checked. A host that cannot be read counts as public: being
+    wrong that way only hides the text. Only the name is checked: an IP address of the
+    relay, or a name that resolves to it (a DNS alias, ``/etc/hosts``, a search domain), is
+    not recognised.
+    """
+    from urllib.request import Request
+
+    try:
+        host = Request(url.strip()).host or ""
+        host = host.rpartition("@")[2]  # userinfo is not the host
+        if not host.startswith("["):
+            host = host.partition(":")[0]  # the port
+        elif "]" in host:
+            host = host[: host.index("]") + 1]
+        folded = host.encode("idna").decode("ascii").lower().rstrip(".")
+    except (ValueError, UnicodeError):  # unreadable: never assume it is the user's own
+        return True
+    if not _PLAIN_HOST.fullmatch(folded):
+        return True
+    return folded == _PUBLIC_NTFY or folded.endswith(f".{_PUBLIC_NTFY}")
 
 
 def _load_settings(path) -> dict:
@@ -228,7 +279,8 @@ def _with_ntfy_server(settings: dict, url: str) -> dict:
     relay (``https://ntfy.sh``) never is. The implicit ``ntfy`` channel (no
     ``[channels.ntfy]``) is made explicit so it gets the server too.
     """
-    private = url.strip().rstrip("/").lower().split("://")[-1] != _PUBLIC_NTFY
+    url = url.strip()
+    private = not _is_public_ntfy(url)
     channels = {"ntfy": {"plugin": "ntfy"}, **(settings.get("channels") or {})}
     for name, cfg in channels.items():
         if not isinstance(cfg, dict):
@@ -244,7 +296,9 @@ def _with_ntfy_server(settings: dict, url: str) -> dict:
 
 def _failing_sender(error: Exception, *, where) -> Sender:
     """A sender for settings that cannot be used: every send fails, saying why."""
-    detail = f"notices settings {where}: {type(error).__name__}: {error}"
+    # an OSError's text carries the full path (the home folder in it): say only its reason
+    reason = getattr(error, "strerror", None) or error
+    detail = f"notices settings {where}: {type(error).__name__}: {reason}"
 
     def send(notice: Notice) -> tuple[bool, str]:
         return False, detail
@@ -268,12 +322,16 @@ def default_sender(*, reveal: bool | None = None) -> Sender:
     it defaults to on when ``$NTFY_TOPIC`` is set, as the plain ntfy POST always did. With a
     file it defaults to off: the file's channels may send to topics the env var never named.
     """
-    path = _notices_settings_file()
+    # cannot tell whether a file exists: fail each send, not the tick
+    try:
+        path = _notices_settings_file()
+    except Exception as e:  # noqa: BLE001
+        return _failing_sender(e, where="file (check $NOTICES_HOME)")
     if path is not None:
         try:
             settings = _load_settings(path)
         except Exception as e:  # noqa: BLE001 - a broken file fails each send, not the tick
-            return _failing_sender(e, where=path)
+            return _failing_sender(e, where=path.name)
         reveal = bool(reveal)
     else:
         settings = {}
