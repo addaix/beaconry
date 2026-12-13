@@ -260,6 +260,7 @@ def _is_public_ntfy(url: str) -> bool:
     try:
         host = Request(url.strip()).host or ""
         # userinfo: urllib cannot send it, and a proxy may cut the authority elsewhere
+        # an @ before the first / counts even after ? or #: a proxy may cut the authority at /
         if "@" in host or "@" in url.strip().partition("//")[2].partition("/")[0]:
             return True
         if not host.startswith("["):
@@ -342,7 +343,7 @@ def default_sender(*, reveal: bool | None = None) -> Sender:
         named = (
             "$NOTICES_HOME"
             if os.environ.get("NOTICES_HOME")
-            else "~/.local/share/notices"
+            else "~/.local/share/notices and $HOME"
         )
         return _failing_sender(e, where=f"file (check {named})")
     if path is not None:

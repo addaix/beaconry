@@ -10,6 +10,17 @@ from beaconry import channels
 
 
 @pytest.fixture(autouse=True)
+def no_real_post(monkeypatch):
+    """No test reaches a real ntfy server: a test that fakes the transport replaces this."""
+    from notices.channels import ntfy
+
+    def refuse(method, url, **kw):
+        raise AssertionError(f"a test tried a real {method} to {url}")
+
+    monkeypatch.setattr(ntfy, "http", refuse)
+
+
+@pytest.fixture(autouse=True)
 def notices_home(monkeypatch, tmp_path):
     """Each test sees its own notices home: no user settings file unless it writes one."""
     home = tmp_path / "notices-home"
@@ -339,6 +350,8 @@ def test_a_fresh_install_has_no_file(monkeypatch, tmp_path):
 
 def test_a_relative_notices_home_fails_the_send(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "notices").mkdir()
+    (tmp_path / "notices" / "config.toml").write_text("")  # another folder's file, not read
     monkeypatch.setenv("NOTICES_HOME", "notices")
     monkeypatch.setenv("NTFY_TOPIC", "env-topic")
     ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
@@ -389,7 +402,7 @@ def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home)
 def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
     public += ["https://", "https://[::1", "https://a..b", "http://me@own.example"]
-    public += ["http://own.example?@ntfy.sh/"]
+    public += ["http://own.example?@ntfy.sh/", "http://ntfy.sh\\@own.example"]
     public += ["http://2001:db8::1:80"]
     own = [
         "https://ntfy.example.org",
