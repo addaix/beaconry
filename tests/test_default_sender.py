@@ -10,6 +10,17 @@ from beaconry import channels
 
 
 @pytest.fixture(autouse=True)
+def no_real_post(monkeypatch):
+    """No test reaches a real ntfy server: a test that fakes the transport replaces this."""
+    from notices.channels import ntfy
+
+    def refuse(method, url, **kw):
+        raise AssertionError(f"a test tried a real {method} to {url}")
+
+    monkeypatch.setattr(ntfy, "http", refuse)
+
+
+@pytest.fixture(autouse=True)
 def notices_home(monkeypatch, tmp_path):
     """Each test sees its own notices home: no user settings file unless it writes one."""
     home = tmp_path / "notices-home"
@@ -240,6 +251,7 @@ def test_settings_are_decided_once_a_file_written_later_is_not_read(
         "https://\uff4e\uff54\uff46\uff59.sh",
         "https://ntfy\u3002sh",
         "https://me@ntfy.sh",
+        "http://ntfy.sh\\@own.example",
     ],
 )
 def test_ntfy_url_naming_the_public_relay_does_not_make_a_file_channel_private(
@@ -309,6 +321,54 @@ def test_a_settings_name_that_is_not_a_readable_file_fails_the_send(
     assert not ok and "NOTICES_HOME" in detail and str(notices_home) not in detail
 
 
+@pytest.mark.parametrize("make", ["home on a missing folder", "a folder above", "home is a file"])
+def test_a_settings_folder_that_is_meant_to_be_there_fails_the_send(
+    monkeypatch, tmp_path, make
+):
+    gone = tmp_path / "not-mounted"
+    if make == "home on a missing folder":
+        home = tmp_path / "notices"
+        home.symlink_to(gone)
+    elif make == "a folder above":
+        (tmp_path / "sync").symlink_to(gone)
+        home = tmp_path / "sync" / "notices"
+    else:
+        home = tmp_path / "config.toml"
+        home.write_text("")
+    monkeypatch.setenv("NOTICES_HOME", str(home))
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "NOTICES_HOME" in detail and str(tmp_path) not in detail
+
+
+def test_a_fresh_install_has_no_file(monkeypatch, tmp_path):
+    monkeypatch.delenv("NOTICES_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
+    (tmp_path / "empty-home").mkdir()
+    assert channels._notices_settings_file() is None
+
+
+def test_a_relative_notices_home_fails_the_send(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "notices").mkdir()
+    (tmp_path / "notices" / "config.toml").write_text("")  # another folder's file, not read
+    monkeypatch.setenv("NOTICES_HOME", "notices")
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "$NOTICES_HOME" in detail
+
+
+def test_without_notices_home_the_detail_names_the_default_folder(monkeypatch, tmp_path):
+    monkeypatch.delenv("NOTICES_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    (tmp_path / "h").mkdir()
+    (tmp_path / "h" / ".local").symlink_to(tmp_path / "gone")
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "~/.local/share/notices" in detail and "$NOTICES_HOME" not in detail
+    assert str(tmp_path) not in detail
+
+
 def test_when_notices_cannot_name_its_settings_file_the_send_fails(monkeypatch, notices_home):
     from notices import config
 
@@ -341,13 +401,16 @@ def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home)
 
 def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
-    public += ["https://", "https://[::1", "https://a..b"]
+    public += ["https://", "https://[::1", "https://a..b", "http://me@own.example"]
+    public += ["http://own.example?@ntfy.sh/", "http://ntfy.sh\\@own.example"]
+    public += ["http://2001:db8::1:80"]
     own = [
         "https://ntfy.example.org",
         "https://notntfy.sh",
         "https://ntfy.sh.example.org",
         "http://192.168.1.5:8080",
         "http://[fd00::1]:80",
+        "http://own.example:8080/path@x",
         "http://ntfy_server:80",
         "https://b\u00fccher.example",
     ]
