@@ -240,6 +240,7 @@ def test_settings_are_decided_once_a_file_written_later_is_not_read(
         "https://\uff4e\uff54\uff46\uff59.sh",
         "https://ntfy\u3002sh",
         "https://me@ntfy.sh",
+        "http://ntfy.sh\\@own.example",
     ],
 )
 def test_ntfy_url_naming_the_public_relay_does_not_make_a_file_channel_private(
@@ -309,6 +310,31 @@ def test_a_settings_name_that_is_not_a_readable_file_fails_the_send(
     assert not ok and "NOTICES_HOME" in detail and str(notices_home) not in detail
 
 
+@pytest.mark.parametrize("make", ["home on a missing folder", "a folder above", "home is a file"])
+def test_a_settings_folder_that_is_meant_to_be_there_fails_the_send(
+    monkeypatch, tmp_path, make
+):
+    gone = tmp_path / "not-mounted"
+    if make == "home on a missing folder":
+        home = tmp_path / "notices"
+        home.symlink_to(gone)
+    elif make == "a folder above":
+        (tmp_path / "sync").symlink_to(gone)
+        home = tmp_path / "sync" / "notices"
+    else:
+        home = tmp_path / "config.toml"
+        home.write_text("")
+    monkeypatch.setenv("NOTICES_HOME", str(home))
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "NOTICES_HOME" in detail and str(tmp_path) not in detail
+
+
+def test_a_notices_folder_not_made_yet_is_no_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("NOTICES_HOME", str(tmp_path / "a" / "b" / "notices"))
+    assert channels._notices_settings_file() is None
+
+
 def test_when_notices_cannot_name_its_settings_file_the_send_fails(monkeypatch, notices_home):
     from notices import config
 
@@ -341,7 +367,8 @@ def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home)
 
 def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
-    public += ["https://", "https://[::1", "https://a..b"]
+    public += ["https://", "https://[::1", "https://a..b", "http://me@own.example"]
+    public += ["http://2001:db8::1:80"]
     own = [
         "https://ntfy.example.org",
         "https://notntfy.sh",

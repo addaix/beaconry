@@ -197,10 +197,12 @@ def _notices_secrets(nf) -> tuple[Any, ...]:
 def _notices_settings_file():
     """The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``).
 
-    ``None`` only when notices is not installed or nothing is at that name. Raises when it
-    cannot tell (a folder on the path denies access, notices cannot name the file) or when
-    something is there that is not a readable file (a dangling link, a folder): guessing
-    "no file" would let ``$NTFY_TOPIC`` reveal the text while the user meant to have one.
+    ``None`` only when notices is not installed or the file is plainly absent: the deepest
+    part of its path that exists is a folder. Raises when it cannot tell (a folder on the path
+    denies access, notices cannot name the file) or when the path says a file was meant to be
+    there (a link to nowhere at any level, such as ``$NOTICES_HOME`` on a folder not mounted
+    yet; a file where a folder should be; a folder where the file should be): guessing "no
+    file" would let ``$NTFY_TOPIC`` reveal the text while the user meant to have one.
     ``os.stat`` is asked rather than ``Path.is_file``, which answers ``False`` on any
     ``OSError`` (Python 3.14 and later).
     """
@@ -212,8 +214,9 @@ def _notices_settings_file():
     try:
         mode = os.stat(path).st_mode
     except (FileNotFoundError, NotADirectoryError):
-        if os.path.lexists(path):  # a link to nowhere: a file was meant to be there
-            raise
+        deepest = next(p for p in (path, *path.parents) if os.path.lexists(p))
+        if deepest == path or not os.path.isdir(deepest):
+            raise  # a link to nowhere, or a file on the way: a file was meant to be there
         return None
     if not stat.S_ISREG(mode):
         raise IsADirectoryError(errno.EISDIR, "not a file", path.name)
@@ -250,8 +253,12 @@ def _is_public_ntfy(url: str) -> bool:
 
     try:
         host = Request(url.strip()).host or ""
-        host = host.rpartition("@")[2]  # userinfo is not the host
+        # userinfo: urllib cannot send it, and a proxy may read the host otherwise
+        if "@" in host:
+            return True
         if not host.startswith("["):
+            if host.count(":") > 1:  # an IPv6 address without brackets
+                return True
             host = host.partition(":")[0]  # the port
         elif "]" in host:
             host = host[: host.index("]") + 1]
