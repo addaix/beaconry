@@ -11,13 +11,21 @@ from beaconry import channels
 
 @pytest.fixture(autouse=True)
 def no_real_post(monkeypatch):
-    """No test reaches a real ntfy server: a test that fakes the transport replaces this."""
+    """No test reaches a real server of any channel: a test that fakes its transport replaces this.
+
+    Two layers: ntfy's transport raises ``pytest.fail`` (a plain exception would be caught by
+    notices and become a failed receipt, which a test asserting ``not ok`` would accept), and
+    ``no_network`` refuses any non-loopback socket or subprocess for every other channel.
+    """
     from notices.channels import ntfy
+    from notices.testing import no_network
 
     def refuse(method, url, **kw):
-        raise AssertionError(f"a test tried a real {method} to {url}")
+        pytest.fail(f"a test tried a real {method} to {url}", pytrace=False)
 
     monkeypatch.setattr(ntfy, "http", refuse)
+    with no_network():
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -403,7 +411,7 @@ def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
     public += ["https://", "https://[::1", "https://a..b", "http://me@own.example"]
     public += ["http://own.example?@ntfy.sh/", "http://ntfy.sh\\@own.example"]
-    public += ["http://2001:db8::1:80"]
+    public += ["http://2001:db8::1:80", "http://own.example:443.ntfy.sh/", "http://own.example:80a"]
     own = [
         "https://ntfy.example.org",
         "https://notntfy.sh",

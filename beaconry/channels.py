@@ -266,7 +266,9 @@ def _is_public_ntfy(url: str) -> bool:
         if not host.startswith("["):
             if host.count(":") > 1:  # an IPv6 address without brackets
                 return True
-            host = host.partition(":")[0]  # the port
+            host, _, port = host.partition(":")
+            if port and not (port.isascii() and port.isdigit()):
+                return True  # http.client refuses it: never judge by the cut
         elif "]" in host:
             host = host[: host.index("]") + 1]
         folded = host.encode("idna").decode("ascii").lower().rstrip(".")
