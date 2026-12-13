@@ -270,7 +270,12 @@ def _is_public_ntfy(url: str) -> bool:
             if port and not (port.isascii() and port.isdigit()):
                 return True  # http.client refuses it: never judge by the cut
         elif "]" in host:
-            host = host[: host.index("]") + 1]
+            host, _, port = host.partition("]")
+            host += "]"
+            if port and not (
+                port[0] == ":" and port[1:].isascii() and port[1:].isdigit()
+            ):
+                return True  # the same: only a numeric port may follow the brackets
         folded = host.encode("idna").decode("ascii").lower().rstrip(".")
     except (ValueError, UnicodeError):  # unreadable: never assume it is the user's own
         return True

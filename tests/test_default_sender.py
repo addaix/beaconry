@@ -3,28 +3,43 @@ ntfy channel); $NTFY_TOPIC and $NTFY_URL fill in what a ntfy channel leaves out;
 reveals the text only when there is no settings file (#7, #18)."""
 
 import json
+import socket
+from unittest import mock
 
 import pytest
 
 from beaconry import channels
 
 
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
 @pytest.fixture(autouse=True)
 def no_real_post(monkeypatch):
     """No test reaches a real server of any channel: a test that fakes its transport replaces this.
 
-    Two layers: ntfy's transport raises ``pytest.fail`` (a plain exception would be caught by
-    notices and become a failed receipt, which a test asserting ``not ok`` would accept), and
-    ``no_network`` refuses any non-loopback socket or subprocess for every other channel.
+    Both layers raise ``pytest.fail`` (a plain exception would be caught by notices and become
+    a failed receipt, which a test asserting ``not ok`` would accept): ntfy's transport, and any
+    non-loopback socket connection, whatever the channel. ``no_network`` stays inside as a net
+    for subprocesses.
     """
     from notices.channels import ntfy
     from notices.testing import no_network
+
+    real_connect = socket.socket.connect
+
+    def guarded(self, address):
+        if (address[0] if isinstance(address, tuple) else address) not in LOOPBACK:
+            pytest.fail(f"a test tried to reach the network: {address!r}", pytrace=False)
+        return real_connect(self, address)
+
 
     def refuse(method, url, **kw):
         pytest.fail(f"a test tried a real {method} to {url}", pytrace=False)
 
     monkeypatch.setattr(ntfy, "http", refuse)
-    with no_network():
+    # patched inside no_network, so this guard is the outer one and its failure is not caught
+    with no_network(), mock.patch.object(socket.socket, "connect", guarded):
         yield
 
 
@@ -386,7 +401,7 @@ def test_when_notices_cannot_name_its_settings_file_the_send_fails(monkeypatch, 
     monkeypatch.setattr(config, "config_path", broken)
     monkeypatch.setenv("NTFY_TOPIC", "env-topic")
     ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
-    assert not ok and "RuntimeError" in detail
+    assert not ok and "RuntimeError" in detail and "no home" in detail
 
 
 def test_a_file_that_loads_but_cannot_make_a_notifier_still_scrubs_the_env_topic(
@@ -411,7 +426,7 @@ def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
     public += ["https://", "https://[::1", "https://a..b", "http://me@own.example"]
     public += ["http://own.example?@ntfy.sh/", "http://ntfy.sh\\@own.example"]
-    public += ["http://2001:db8::1:80", "http://own.example:443.ntfy.sh/", "http://own.example:80a"]
+    public += ["http://2001:db8::1:80", "http://own.example:443.ntfy.sh/", "http://own.example:80a", "http://[::1]:443.ntfy.sh/"]
     own = [
         "https://ntfy.example.org",
         "https://notntfy.sh",
@@ -424,3 +439,8 @@ def test_public_relay_detection():
     ]
     assert all(channels._is_public_ntfy(u) for u in public)
     assert not any(channels._is_public_ntfy(u) for u in own)
+
+
+def test_the_guard_fails_the_test_on_any_outside_connection():
+    with pytest.raises(pytest.fail.Exception, match="reach the network"):
+        socket.socket().connect(("203.0.113.1", 80))
