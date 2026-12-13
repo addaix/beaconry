@@ -457,23 +457,31 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_notices_settings_file</span><span class="p">():</span>
 <span class="w">    </span><span class="sd">"""The user's notices settings file, if there is one (``$NOTICES_HOME/config.toml``).</span>
 
-<span class="sd">    ``None`` only when notices is not installed or nothing is at that name. Raises when it</span>
-<span class="sd">    cannot tell (a folder on the path denies access, notices cannot name the file) or when</span>
-<span class="sd">    something is there that is not a readable file (a dangling link, a folder): guessing</span>
-<span class="sd">    "no file" would let ``$NTFY_TOPIC`` reveal the text while the user meant to have one.</span>
-<span class="sd">    ``os.stat`` is asked rather than ``Path.is_file``, which answers ``False`` on any</span>
-<span class="sd">    ``OSError`` (Python 3.14 and later).</span>
+<span class="sd">    ``None`` only when notices is not installed or the file is plainly absent: the deepest</span>
+<span class="sd">    part of its path that exists is a folder. Raises when it cannot tell (a folder on the path</span>
+<span class="sd">    denies access, notices cannot name the file) or when the path says a file was meant to be</span>
+<span class="sd">    there (a link to nowhere at any level, such as ``$NOTICES_HOME`` on a folder not mounted</span>
+<span class="sd">    yet; a file where a folder should be; a folder where the file should be): guessing "no</span>
+<span class="sd">    file" would let ``$NTFY_TOPIC`` reveal the text while the user meant to have one.</span>
+<span class="sd">    A relative ``$NOTICES_HOME`` raises too: it names another folder from each working</span>
+<span class="sd">    directory (cron starts in ``/``). An absolute one that does not exist yet reads as no file,</span>
+<span class="sd">    like the default folder on a fresh install: notices makes it on first use. ``os.stat`` is</span>
+<span class="sd">    asked rather than ``Path.is_file``, which answers ``False`` on any ``OSError`` (Python 3.14</span>
+<span class="sd">    and later).</span>
 <span class="sd">    """</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">notices</span><span class="w"> </span><span class="kn">import</span> <span class="n">config</span>
     <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># notices unusable: the sender reports it at send time</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">config_path</span><span class="p">()</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">NotADirectoryError</span><span class="p">(</span><span class="n">errno</span><span class="o">.</span><span class="n">ENOTDIR</span><span class="p">,</span> <span class="s2">"not an absolute folder"</span><span class="p">,</span> <span class="s2">"NOTICES_HOME"</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">mode</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">st_mode</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">FileNotFoundError</span><span class="p">,</span> <span class="ne">NotADirectoryError</span><span class="p">):</span>
-        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>  <span class="c1"># a link to nowhere: a file was meant to be there</span>
-            <span class="k">raise</span>
+        <span class="n">deepest</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="n">path</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">deepest</span> <span class="o">==</span> <span class="n">path</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">deepest</span><span class="p">):</span>
+            <span class="k">raise</span>  <span class="c1"># a link to nowhere, or a file on the way: a file was meant to be there</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISREG</span><span class="p">(</span><span class="n">mode</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">IsADirectoryError</span><span class="p">(</span><span class="n">errno</span><span class="o">.</span><span class="n">EISDIR</span><span class="p">,</span> <span class="s2">"not a file"</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
@@ -502,16 +510,22 @@
 <span class="sd">    drops ``&lt;...&gt;`` and ``URL:``, and percent-decodes the host), then mapped as the socket</span>
 <span class="sd">    layer maps it (IDNA: full-width letters, ``。`` and invisible characters fold away), and</span>
 <span class="sd">    that mapped host is the one checked. A host that cannot be read counts as public: being</span>
-<span class="sd">    wrong that way only hides the text. Only the name is checked: an IP address of the</span>
-<span class="sd">    relay, or a name that resolves to it (a DNS alias, ``/etc/hosts``, a search domain), is</span>
-<span class="sd">    not recognised.</span>
+<span class="sd">    wrong that way only hides the text, and so does any ``@`` before the path (userinfo, which</span>
+<span class="sd">    urllib cannot send, and which a proxy may read differently) and an IPv6 address without</span>
+<span class="sd">    brackets. Only the name is checked: an IP address of the relay, or a name that resolves to</span>
+<span class="sd">    it (a DNS alias, ``/etc/hosts``, a search domain), is not recognised.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">Request</span>
 
     <span class="k">try</span><span class="p">:</span>
         <span class="n">host</span> <span class="o">=</span> <span class="n">Request</span><span class="p">(</span><span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">())</span><span class="o">.</span><span class="n">host</span> <span class="ow">or</span> <span class="s2">""</span>
-        <span class="n">host</span> <span class="o">=</span> <span class="n">host</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"@"</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>  <span class="c1"># userinfo is not the host</span>
+        <span class="c1"># userinfo: urllib cannot send it, and a proxy may cut the authority elsewhere</span>
+        <span class="c1"># an @ before the first / counts even after ? or #: a proxy may cut the authority at /</span>
+        <span class="k">if</span> <span class="s2">"@"</span> <span class="ow">in</span> <span class="n">host</span> <span class="ow">or</span> <span class="s2">"@"</span> <span class="ow">in</span> <span class="n">url</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"//"</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="kc">True</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">host</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"["</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">host</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>  <span class="c1"># an IPv6 address without brackets</span>
+                <span class="k">return</span> <span class="kc">True</span>
             <span class="n">host</span> <span class="o">=</span> <span class="n">host</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">":"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># the port</span>
         <span class="k">elif</span> <span class="s2">"]"</span> <span class="ow">in</span> <span class="n">host</span><span class="p">:</span>
             <span class="n">host</span> <span class="o">=</span> <span class="n">host</span><span class="p">[:</span> <span class="n">host</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="s2">"]"</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
@@ -588,7 +602,12 @@
     <span class="k">try</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">_notices_settings_file</span><span class="p">()</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
-        <span class="k">return</span> <span class="n">_failing_sender</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="s2">"file (check $NOTICES_HOME)"</span><span class="p">)</span>
+        <span class="n">named</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s2">"$NOTICES_HOME"</span>
+            <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NOTICES_HOME"</span><span class="p">)</span>
+            <span class="k">else</span> <span class="s2">"~/.local/share/notices and $HOME"</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">_failing_sender</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">where</span><span class="o">=</span><span class="sa">f</span><span class="s2">"file (check </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">settings</span> <span class="o">=</span> <span class="n">_load_settings</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
@@ -744,7 +763,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=6b09a97f"></script>
+</div><script src="../../_static/documentation_options.js?v=832ae8cf"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
