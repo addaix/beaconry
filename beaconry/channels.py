@@ -203,14 +203,19 @@ def _notices_settings_file():
     there (a link to nowhere at any level, such as ``$NOTICES_HOME`` on a folder not mounted
     yet; a file where a folder should be; a folder where the file should be): guessing "no
     file" would let ``$NTFY_TOPIC`` reveal the text while the user meant to have one.
-    ``os.stat`` is asked rather than ``Path.is_file``, which answers ``False`` on any
-    ``OSError`` (Python 3.14 and later).
+    A relative ``$NOTICES_HOME`` raises too: it names another folder from each working
+    directory (cron starts in ``/``). An absolute one that does not exist yet reads as no file,
+    like the default folder on a fresh install: notices makes it on first use. ``os.stat`` is
+    asked rather than ``Path.is_file``, which answers ``False`` on any ``OSError`` (Python 3.14
+    and later).
     """
     try:
         from notices import config
     except ImportError:  # notices unusable: the sender reports it at send time
         return None
     path = config.config_path()
+    if not path.is_absolute():
+        raise NotADirectoryError(errno.ENOTDIR, "not an absolute folder", "NOTICES_HOME")
     try:
         mode = os.stat(path).st_mode
     except (FileNotFoundError, NotADirectoryError):
@@ -245,16 +250,17 @@ def _is_public_ntfy(url: str) -> bool:
     drops ``<...>`` and ``URL:``, and percent-decodes the host), then mapped as the socket
     layer maps it (IDNA: full-width letters, ``。`` and invisible characters fold away), and
     that mapped host is the one checked. A host that cannot be read counts as public: being
-    wrong that way only hides the text. Only the name is checked: an IP address of the
-    relay, or a name that resolves to it (a DNS alias, ``/etc/hosts``, a search domain), is
-    not recognised.
+    wrong that way only hides the text, and so does any ``@`` before the path (userinfo, which
+    urllib cannot send, and which a proxy may read differently) and an IPv6 address without
+    brackets. Only the name is checked: an IP address of the relay, or a name that resolves to
+    it (a DNS alias, ``/etc/hosts``, a search domain), is not recognised.
     """
     from urllib.request import Request
 
     try:
         host = Request(url.strip()).host or ""
-        # userinfo: urllib cannot send it, and a proxy may read the host otherwise
-        if "@" in host:
+        # userinfo: urllib cannot send it, and a proxy may cut the authority elsewhere
+        if "@" in host or "@" in url.strip().partition("//")[2].partition("/")[0]:
             return True
         if not host.startswith("["):
             if host.count(":") > 1:  # an IPv6 address without brackets
@@ -333,7 +339,12 @@ def default_sender(*, reveal: bool | None = None) -> Sender:
     try:
         path = _notices_settings_file()
     except Exception as e:  # noqa: BLE001
-        return _failing_sender(e, where="file (check $NOTICES_HOME)")
+        named = (
+            "$NOTICES_HOME"
+            if os.environ.get("NOTICES_HOME")
+            else "~/.local/share/notices"
+        )
+        return _failing_sender(e, where=f"file (check {named})")
     if path is not None:
         try:
             settings = _load_settings(path)

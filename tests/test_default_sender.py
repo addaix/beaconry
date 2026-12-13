@@ -330,9 +330,30 @@ def test_a_settings_folder_that_is_meant_to_be_there_fails_the_send(
     assert not ok and "NOTICES_HOME" in detail and str(tmp_path) not in detail
 
 
-def test_a_notices_folder_not_made_yet_is_no_file(monkeypatch, tmp_path):
-    monkeypatch.setenv("NOTICES_HOME", str(tmp_path / "a" / "b" / "notices"))
+def test_a_fresh_install_has_no_file(monkeypatch, tmp_path):
+    monkeypatch.delenv("NOTICES_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
+    (tmp_path / "empty-home").mkdir()
     assert channels._notices_settings_file() is None
+
+
+def test_a_relative_notices_home_fails_the_send(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NOTICES_HOME", "notices")
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "$NOTICES_HOME" in detail
+
+
+def test_without_notices_home_the_detail_names_the_default_folder(monkeypatch, tmp_path):
+    monkeypatch.delenv("NOTICES_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path / "h"))
+    (tmp_path / "h").mkdir()
+    (tmp_path / "h" / ".local").symlink_to(tmp_path / "gone")
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    ok, detail = channels.default_sender()(channels.Notice(source="box", title="t", body="b"))
+    assert not ok and "~/.local/share/notices" in detail and "$NOTICES_HOME" not in detail
+    assert str(tmp_path) not in detail
 
 
 def test_when_notices_cannot_name_its_settings_file_the_send_fails(monkeypatch, notices_home):
@@ -368,6 +389,7 @@ def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home)
 def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
     public += ["https://", "https://[::1", "https://a..b", "http://me@own.example"]
+    public += ["http://own.example?@ntfy.sh/"]
     public += ["http://2001:db8::1:80"]
     own = [
         "https://ntfy.example.org",
@@ -375,6 +397,7 @@ def test_public_relay_detection():
         "https://ntfy.sh.example.org",
         "http://192.168.1.5:8080",
         "http://[fd00::1]:80",
+        "http://own.example:8080/path@x",
         "http://ntfy_server:80",
         "https://b\u00fccher.example",
     ]
