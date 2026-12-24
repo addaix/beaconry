@@ -116,6 +116,7 @@ Every failing check has a level: **info** (never pushed: an agent handles it, or
 - **Hysteresis and flap guard.** A check must stay ok for 3 runs before it counts as cleared; one that cleared in the last 6 hours (`renotify_hours`) and comes back below critical rejoins the alert silently.
 - **Reminders with backoff.** An open alert is re-sent after 6 h, then 12 h, then every 24 h, with the current values.
 - **Retry backoff.** A failed push of the same message is retried at most every 30 minutes, and recorded either way; a different message is tried at once.
+- **Unanswered alerts.** A failed push may have arrived all the same, when the relay answers too late. A check it named that then clears is announced as resolved, one that still fails is pushed again, and a critical one can be acknowledged before the retry (by its key: `all` covers only what was delivered). An acknowledgement that would cover nothing (the check was not critical at the last run) is refused.
 - **Silences.** A silenced check is treated like info and leaves the alert without a "resolved"; see "Tune it" above.
 
 ## Upgrading from 0.0.11 or earlier

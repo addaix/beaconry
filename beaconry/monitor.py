@@ -105,7 +105,7 @@ def notify(
     return notice
 
 
-def _read_state(state_store, source) -> dict[str, Any]:
+def read_state(state_store, source) -> dict[str, Any]:
     """The persisted state, or ``{}`` when it is missing or unreadable (a torn write)."""
     try:
         return parse_state(state_store.get(source))
@@ -184,7 +184,7 @@ def tick(
 
     decision = evaluate(
         checks,
-        _read_state(state_store, source),
+        read_state(state_store, source),
         now=now,
         policy=resolve_policy(policy, source, base=base),
         source=source,
@@ -226,7 +226,7 @@ def adopt_state(
     """
     check_source(source)
     state_store = _state_store(state_store)
-    current = _read_state(state_store, source)
+    current = read_state(state_store, source)
     if current and not replace:
         return current
     state = parse_state(raw)

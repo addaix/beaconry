@@ -630,6 +630,11 @@ def silences(
 # --------------------------------------------------------------------------- #
 
 
+def check_ack_key(key: str) -> None:
+    """``ValueError`` when ``key`` looks like a secret: see :func:`ack`."""
+    _refuse_secret_key(key, instead=lambda _: "acknowledge 'all', or ")
+
+
 def ack(
     source: str,
     keys,
@@ -642,9 +647,10 @@ def ack(
     """Acknowledge critical checks of ``source``: they stop repeating on every run.
 
     ``keys`` is a check key, a list of them, or ``"all"``. An acknowledgement covers the
-    checks the last run recorded as critical (pushed), while each stays critical: it
-    then falls back to reminders, and if it turns critical again later it repeats again.
-    Returns the acknowledgement (recorded in the audit).
+    checks the last run recorded as critical (``"all"``: those whose alert was delivered;
+    one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns
+    critical again later it repeats again. Returns the acknowledgement (recorded in the
+    audit).
     """
     check_source(source)
     keys = [keys] if isinstance(keys, str) else list(keys or [])
@@ -652,7 +658,7 @@ def ack(
         raise ValueError("keys: give a check key, several, or 'all'")
     keys = ["all"] if "all" in keys else [k.strip() for k in keys]
     for k in keys:
-        _refuse_secret_key(k, instead=lambda _: "acknowledge 'all', or ")
+        check_ack_key(k)
     by = _text(by, "by", limit=MAX_BY)
     reason = _text(reason, "reason", limit=MAX_REASON, required=False)
     now = _now(now)

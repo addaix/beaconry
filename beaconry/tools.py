@@ -20,10 +20,15 @@ import os
 import re
 import shlex
 import subprocess
+import time
 
 from beaconry import settings as _settings
+from beaconry.evaluate import critical_keys
 from beaconry.history import History, check_source
 from beaconry.model import notice_level
+from beaconry.monitor import read_state
+from beaconry.scrub import scrub_text
+from beaconry.stores import beaconry_home, default_store
 
 
 class RemoteError(RuntimeError):
@@ -244,6 +249,45 @@ def unsilence(
     return _settings.unsilence(source, id, by=by, reason=reason)
 
 
+#: A state older than this is not the one the source's monitor keeps now.
+_STATE_IN_USE_SECONDS = 86400
+
+
+def _check_ack_covers(source: str, key: str) -> None:
+    """``ValueError`` when an acknowledgement of ``key`` would cover no check.
+
+    Reads the state the monitor's last run left in the default store. A source with no
+    recent record (its monitor keeps its state elsewhere) is not checked.
+    """
+    if not (beaconry_home() / "state").is_dir():  # reading must not create the folder
+        return
+    state = read_state(default_store("state"), check_source(source))
+    try:
+        age = time.time() - float(state["checked"])
+    except (KeyError, TypeError, ValueError):
+        return
+    if age > _STATE_IN_USE_SECONDS:
+        return
+    critical = critical_keys(state)
+    then = scrub_text(", ".join(critical)) or "none"
+    if key.strip() == "all":
+        if critical and not critical_keys({"alerted": state.get("alerted")}):
+            raise ValueError(
+                f"{source}: 'all' covers only critical alerts that were delivered, and "
+                f"these got no answer: {then}; acknowledge them by key, or once the "
+                "retry arrives"
+            )
+        covers = bool(critical)
+    else:
+        covers = key.strip() in critical
+    if not covers:
+        raise ValueError(
+            f"{source}: nothing to acknowledge for {key!r}: it was not critical at the "
+            f"last run (critical then: {then}); if its alert has just arrived, try again "
+            "in a moment"
+        )
+
+
 def ack(
     source: str,
     key: str,
@@ -254,10 +298,13 @@ def ack(
 ) -> dict[str, Any]:
     """Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops
     repeating on every run and falls back to slow reminders until it clears. If it
-    turns critical again later, it repeats again. Returns the acknowledgement.
+    turns critical again later, it repeats again. Returns the acknowledgement. Refused
+    when it would cover nothing: the check was not critical at the source's last run.
     """
     if on:
         return _remote(on, "ack", source, key, by=by, reason=reason)
+    _settings.check_ack_key(key)  # first: the other refusal repeats the key
+    _check_ack_covers(source, key)
     return _settings.ack(source, key, by=by, reason=reason)
 
 
