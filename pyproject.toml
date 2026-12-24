@@ -33,7 +33,7 @@ classifiers = [
 dependencies = [
     "cw>=0.1.1,<0.2",
     "dol",
-    "notices>=0.0.11",
+    "notices>=0.0.26",
 ]
 
 [project.urls]
@@ -52,7 +52,7 @@ correspond = [
 ]
 # Kept so `beaconry[notices]` still installs: notices is a core dependency now.
 notices = [
-    "notices>=0.0.11",
+    "notices>=0.0.26",
 ]
 # `beaconry mcp`: the tools over MCP (stdio), built by py2mcp from `beaconry.tools` refs.
 mcp = [

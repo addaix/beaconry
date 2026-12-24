@@ -148,6 +148,12 @@ def to_notices_notice(
     )
 
 
+def _is_out(receipt) -> bool:
+    """Whether this copy says what was just sent. A failed update keeps the receipt of the
+    copy already out, status and all, with the error beside it."""
+    return receipt.status in _NOTICES_DELIVERED and not receipt.error
+
+
 def _delivery(receipts) -> tuple[bool, str]:
     """``(ok, failures)`` from the facade's receipts: ok when any copy is out.
 
@@ -160,9 +166,9 @@ def _delivery(receipts) -> tuple[bool, str]:
     failures = "; ".join(
         f"{r.channel}: {r.error or ', '.join(r.notes) or r.status}"
         for r in receipts
-        if r.status not in _NOTICES_DELIVERED
+        if not _is_out(r)
     )
-    return any(r.status in _NOTICES_DELIVERED for r in receipts), failures
+    return any(map(_is_out, receipts)), failures
 
 
 def _notices_secrets(nf) -> tuple[Any, ...]:
@@ -409,7 +415,9 @@ def notices_sender(
     *updates* the push already on the phone (so does ``resolved``, one issue fixed while
     others still fail), and a ``recovered`` notice *withdraws* it. Where nothing could be
     withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
-    new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+    new notice, and a withdrawal that fails, or an update that reached no channel, is a
+    failed delivery, so beaconry tries again (:func:`~beaconry.tick`: the same message at
+    most every ``retry_minutes``).
     A ``test`` notice is never threaded, so it cannot overwrite a live alert. Limit: the
     notices routes judge a known id at its first send, so a time-of-day route is decided
     once per source until notices prunes the record. The id is then ``<prefix>/thread/<source>``,
