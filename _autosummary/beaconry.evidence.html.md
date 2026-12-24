@@ -14,14 +14,14 @@ missing, it gathers nothing rather than failing.
 |-----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | [`journal`](#beaconry.evidence.journal)(unit, \*[, lines, since, timeout])   | The last `lines` journal lines of `unit` since `since`, or `None` off systemd. |
 
-### beaconry.evidence.gather_default(checks, , lines=50, since='30 min ago')
+### beaconry.evidence.gather_default(checks, `*`, lines=50, since='30 min ago')
 
 `{"journal": {unit: text}}` for the units the `checks` name, or `{}`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.evidence.journal(unit, , lines=50, since='30 min ago', timeout=15)
+### beaconry.evidence.journal(unit, `*`, lines=50, since='30 min ago', timeout=15)
 
 The last `lines` journal lines of `unit` since `since`, or `None` off systemd.
 

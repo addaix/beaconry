@@ -2,11 +2,10 @@
 
 > Monitoring notifications that remember what they said and why: alert evaluation, a scrubbed history with evidence, delivery channels, and agent-readable surfaces.
 
-
 ## Pages in this subsection
 
 - [beaconry](beaconry.html.md): beaconry: monitoring notifications that remember what they said, and why.
-- [beaconry.channels](beaconry.channels.html.md): Delivery channels: callables that take a &#96;Notice&#96; and send it.
+- [beaconry.channels](beaconry.channels.html.md): Delivery channels: callables that take a Notice and send it.
 - [beaconry.evidence](beaconry.evidence.html.md): Evidence gathered when a notice is due: what an agent will want to read about it.
 - [beaconry.history](beaconry.history.html.md): The history of every notice: what was sent, when, why, with what evidence.
 - [beaconry.mcp](beaconry.mcp.html.md): MCP over stdio: the same tools as the CLI, for Claude Desktop and other MCP clients.

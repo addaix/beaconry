@@ -129,14 +129,14 @@ The notice with this `id`; `KeyError` if there is none (or it is malformed).
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
 
-#### latest(source=None, , kind=None)
+#### latest(source=None, `*`, kind=None)
 
 The newest notice (of `source`, of `kind`), or `None`.
 
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### search(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50)
+#### search(source=None, `*`, since=None, kind=None, q=None, level=None, before=None, limit=50)
 
 Notices newest first, filtered by source, start time, kind, level and text.
 
@@ -198,14 +198,14 @@ How alerts are repeated, held and retried.
 - `group_minutes`: news with no crit in it waits until the last push is at least
   this old, so warnings arriving one by one go out together (0: no grouping).
 
-#### *classmethod* from_mapping(mapping, , base=None)
+#### *classmethod* from_mapping(mapping, `*`, base=None)
 
 `base` (default: the defaults) with the policy fields `mapping` names.
 
 * **Return type:**
   [`Policy`](beaconry.model.html.md#beaconry.model.Policy)
 
-### beaconry.ack(source, keys, , by, reason=None, store=None, now=None)
+### beaconry.ack(source, keys, `*`, by, reason=None, store=None, now=None)
 
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
@@ -217,7 +217,7 @@ Returns the acknowledgement (recorded in the audit).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.adopt_state(raw, , source, state_store=None, replace=False)
+### beaconry.adopt_state(raw, `*`, source, state_store=None, replace=False)
 
 Import a monitor’s existing alert state (JSON or legacy one-line text) for `source`.
 
@@ -252,7 +252,7 @@ is not.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.audit(source=None, , since=None, limit=50, store=None)
+### beaconry.audit(source=None, `*`, since=None, limit=50, store=None)
 
 Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 
@@ -278,7 +278,7 @@ topic, an Apprise URL reference, …). correspond is imported on first send.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### beaconry.declare(source, knobs, , store=None)
+### beaconry.declare(source, knobs, `*`, store=None)
 
 Declare what may be tuned for `source`; returns the normalised declaration.
 
@@ -308,7 +308,7 @@ needs-action (and ok is info).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.default_sender(, reveal=None)
+### beaconry.default_sender(`*`, reveal=None)
 
 The sender used when `send=` is not given: [`notices_sender()`](#beaconry.notices_sender).
 
@@ -326,7 +326,7 @@ file it defaults to off: the file’s channels may send to topics the env var ne
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### beaconry.evaluate(checks, state=None, , now, policy=None, source='', label=None, silences=(), acks=(), level=None)
+### beaconry.evaluate(checks, state=None, `*`, now, policy=None, source='', label=None, silences=(), acks=(), level=None)
 
 Decide what to notify about `checks`, given the last `state`, at time `now`.
 
@@ -353,14 +353,14 @@ acknowledgement records ([`beaconry.settings.silence()`](beaconry.settings.html.
 * **Return type:**
   [`Decision`](#beaconry.Decision)
 
-### beaconry.gather_default(checks, , lines=50, since='30 min ago')
+### beaconry.gather_default(checks, `*`, lines=50, since='30 min ago')
 
 `{"journal": {unit: text}}` for the units the `checks` name, or `{}`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.journal(unit, , lines=50, since='30 min ago', timeout=15)
+### beaconry.journal(unit, `*`, lines=50, since='30 min ago', timeout=15)
 
 The last `lines` journal lines of `unit` since `since`, or `None` off systemd.
 
@@ -377,14 +377,14 @@ Keys may contain `/` (subfolders are created on write). Files that are not
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.knob(source, name, , store=None)
+### beaconry.knob(source, name, `*`, store=None)
 
 The current value of a declared knob (or policy field) of `source`.
 
 * **Return type:**
   [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
-### beaconry.knobs(source, , store=None)
+### beaconry.knobs(source, `*`, store=None)
 
 The current value of every declared knob of `source` (override or default).
 
@@ -408,7 +408,7 @@ A notice about cleared checks only (`resolved`, `recovered`) is `info`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry', thread=False)
+### beaconry.notices_sender(`*`, notifier=None, settings=None, reveal=False, id_prefix='beaconry', thread=False)
 
 A sender that delivers through the `notices` facade.
 
@@ -426,7 +426,9 @@ notice.
 *updates* the push already on the phone (so does `resolved`, one issue fixed while
 others still fail), and a `recovered` notice *withdraws* it. Where nothing could be
 withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
-new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+new notice, and a withdrawal that fails, or an update that reached no channel, is a
+failed delivery, so beaconry tries again ([`tick()`](#beaconry.tick): the same message at
+most every `retry_minutes`).
 A `test` notice is never threaded, so it cannot overwrite a live alert. Limit: the
 notices routes judge a known id at its first send, so a time-of-day route is decided
 once per source until notices prunes the record. The id is then `<prefix>/thread/<source>`,
@@ -446,7 +448,7 @@ topics and tokens, so the scrubber keeps them out of what is sent and recorded.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### beaconry.notify(notice, , send=None, history=None, scrub=None, secrets=())
+### beaconry.notify(notice, `*`, send=None, history=None, scrub=None, secrets=())
 
 Scrub, send and record one notice; return it with its `id` and `delivery`.
 
@@ -476,7 +478,7 @@ An alert state as a dict, from `None`, a dict, JSON text, or the legacy line.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.resolve_policy(policy=None, source='', , base=None)
+### beaconry.resolve_policy(policy=None, source='', `*`, base=None)
 
 The [`Policy`](#beaconry.Policy) for `source`, from a policy, settings data, or nothing.
 
@@ -506,7 +508,7 @@ ValueError: Policy.renotify_hours must be > 0, not 0.0
 * **Return type:**
   [`Policy`](beaconry.model.html.md#beaconry.model.Policy)
 
-### beaconry.scrub(obj, , secrets=())
+### beaconry.scrub(obj, `*`, secrets=())
 
 A copy of `obj` (str, mapping, list/tuple, or scalar) with secrets redacted.
 
@@ -521,14 +523,14 @@ is redacted whole. Other scalars are returned as they are.
 * **Return type:**
   [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
-### beaconry.send_test(source, , history=None, send=None, scrub=None, now=None, secrets=(), label=None)
+### beaconry.send_test(source, `*`, history=None, send=None, scrub=None, now=None, secrets=(), label=None)
 
 Send and record a “monitoring is live” test notice for `source`.
 
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
 
-### beaconry.set_knob(source, name, value, , by, reason=None, store=None, now=None)
+### beaconry.set_knob(source, name, value, `*`, by, reason=None, store=None, now=None)
 
 Set a declared knob (or a policy field) of `source`; returns the audit record.
 
@@ -554,7 +556,7 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.silence(source, match, , until=None, for_=None, reason, by, store=None, now=None, max_seconds=2592000)
+### beaconry.silence(source, match, `*`, until=None, for_=None, reason, by, store=None, now=None, max_seconds=2592000)
 
 Silence the failing checks of `source` that `match` covers; returns its id.
 
@@ -568,21 +570,21 @@ its expiry while the check still fails is news); recorded notices list it under
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.silences(source, , active_only=True, store=None, now=None)
+### beaconry.silences(source, `*`, active_only=True, store=None, now=None)
 
 The silences of `source` (each with `active`), oldest first.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.source_policy(source, , store=None)
+### beaconry.source_policy(source, `*`, store=None)
 
 The [`Policy`](beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings.
 
 * **Return type:**
   [`Policy`](beaconry.model.html.md#beaconry.model.Policy)
 
-### beaconry.tick(checks, , source, history=None, state_store=None, send=None, gather=None, scrub=None, policy=None, settings_store=None, now=None, secrets=(), label=None, level=None)
+### beaconry.tick(checks, `*`, source, history=None, state_store=None, send=None, gather=None, scrub=None, policy=None, settings_store=None, now=None, secrets=(), label=None, level=None)
 
 Evaluate `checks` for `source`; send, record and return the notice due, if any.
 
@@ -601,7 +603,7 @@ active silences keep matching failing checks out of what is sent.
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### beaconry.unsilence(source, id, , by, reason=None, store=None, now=None)
+### beaconry.unsilence(source, id, `*`, by, reason=None, store=None, now=None)
 
 End silence `id` of `source` now; returns it. It stays listed, as ended.
 

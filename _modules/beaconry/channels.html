@@ -408,6 +408,12 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_out</span><span class="p">(</span><span class="n">receipt</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether this copy says what was just sent. A failed update keeps the receipt of the</span>
+<span class="sd">    copy already out, status and all, with the error beside it."""</span>
+    <span class="k">return</span> <span class="n">receipt</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="n">_NOTICES_DELIVERED</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">receipt</span><span class="o">.</span><span class="n">error</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_delivery</span><span class="p">(</span><span class="n">receipts</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""``(ok, failures)`` from the facade's receipts: ok when any copy is out.</span>
 
@@ -420,9 +426,9 @@
     <span class="n">failures</span> <span class="o">=</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">channel</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">error</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">notes</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">r</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">"</span>
         <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span>
-        <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_NOTICES_DELIVERED</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_out</span><span class="p">(</span><span class="n">r</span><span class="p">)</span>
     <span class="p">)</span>
-    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">status</span> <span class="ow">in</span> <span class="n">_NOTICES_DELIVERED</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">receipts</span><span class="p">),</span> <span class="n">failures</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">_is_out</span><span class="p">,</span> <span class="n">receipts</span><span class="p">)),</span> <span class="n">failures</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_notices_secrets</span><span class="p">(</span><span class="n">nf</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Any</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
@@ -674,7 +680,9 @@
 <span class="sd">    *updates* the push already on the phone (so does ``resolved``, one issue fixed while</span>
 <span class="sd">    others still fail), and a ``recovered`` notice *withdraws* it. Where nothing could be</span>
 <span class="sd">    withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a</span>
-<span class="sd">    new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.</span>
+<span class="sd">    new notice, and a withdrawal that fails, or an update that reached no channel, is a</span>
+<span class="sd">    failed delivery, so beaconry tries again (:func:`~beaconry.tick`: the same message at</span>
+<span class="sd">    most every ``retry_minutes``).</span>
 <span class="sd">    A ``test`` notice is never threaded, so it cannot overwrite a live alert. Limit: the</span>
 <span class="sd">    notices routes judge a known id at its first send, so a time-of-day route is decided</span>
 <span class="sd">    once per source until notices prunes the record. The id is then ``&lt;prefix&gt;/thread/&lt;source&gt;``,</span>
@@ -774,7 +782,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=0adb0642"></script>
+</div><script src="../../_static/documentation_options.js?v=a39b7224"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

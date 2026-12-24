@@ -30,7 +30,7 @@ of the story.
 | [`send_test`](#beaconry.monitor.send_test)(source, \*[, history, send, scrub, ...]) | Send and record a "monitoring is live" test notice for `source`.                       |
 | [`tick`](#beaconry.monitor.tick)(checks, \*, source[, history, ...])           | Evaluate `checks` for `source`; send, record and return the notice due, if any.        |
 
-### beaconry.monitor.adopt_state(raw, , source, state_store=None, replace=False)
+### beaconry.monitor.adopt_state(raw, `*`, source, state_store=None, replace=False)
 
 Import a monitor’s existing alert state (JSON or legacy one-line text) for `source`.
 
@@ -42,7 +42,7 @@ alert that is already out. Does nothing when `source` already has a state, unles
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.monitor.notify(notice, , send=None, history=None, scrub=None, secrets=())
+### beaconry.monitor.notify(notice, `*`, send=None, history=None, scrub=None, secrets=())
 
 Scrub, send and record one notice; return it with its `id` and `delivery`.
 
@@ -54,14 +54,14 @@ may already have been delivered.
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
 
-### beaconry.monitor.send_test(source, , history=None, send=None, scrub=None, now=None, secrets=(), label=None)
+### beaconry.monitor.send_test(source, `*`, history=None, send=None, scrub=None, now=None, secrets=(), label=None)
 
 Send and record a “monitoring is live” test notice for `source`.
 
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
 
-### beaconry.monitor.tick(checks, , source, history=None, state_store=None, send=None, gather=None, scrub=None, policy=None, settings_store=None, now=None, secrets=(), label=None, level=None)
+### beaconry.monitor.tick(checks, `*`, source, history=None, state_store=None, send=None, gather=None, scrub=None, policy=None, settings_store=None, now=None, secrets=(), label=None, level=None)
 
 Evaluate `checks` for `source`; send, record and return the notice due, if any.
 

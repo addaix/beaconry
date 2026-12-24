@@ -33,7 +33,7 @@ topic, an Apprise URL reference, …). correspond is imported on first send.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### beaconry.channels.default_sender(, reveal=None)
+### beaconry.channels.default_sender(`*`, reveal=None)
 
 The sender used when `send=` is not given: [`notices_sender()`](#beaconry.channels.notices_sender).
 
@@ -51,7 +51,7 @@ file it defaults to off: the file’s channels may send to topics the env var ne
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### beaconry.channels.notices_id(notice, , prefix='beaconry', thread=False)
+### beaconry.channels.notices_id(notice, `*`, prefix='beaconry', thread=False)
 
 A fresh notices id for one beaconry notice: `<prefix>/<source>/<kind>/<ts>/<rand>`.
 
@@ -80,7 +80,7 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.channels.notices_sender(, notifier=None, settings=None, reveal=False, id_prefix='beaconry', thread=False)
+### beaconry.channels.notices_sender(`*`, notifier=None, settings=None, reveal=False, id_prefix='beaconry', thread=False)
 
 A sender that delivers through the `notices` facade.
 
@@ -98,7 +98,9 @@ notice.
 *updates* the push already on the phone (so does `resolved`, one issue fixed while
 others still fail), and a `recovered` notice *withdraws* it. Where nothing could be
 withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
-new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+new notice, and a withdrawal that fails, or an update that reached no channel, is a
+failed delivery, so beaconry tries again ([`tick()`](beaconry.html.md#beaconry.tick): the same message at
+most every `retry_minutes`).
 A `test` notice is never threaded, so it cannot overwrite a live alert. Limit: the
 notices routes judge a known id at its first send, so a time-of-day route is decided
 once per source until notices prunes the record. The id is then `<prefix>/thread/<source>`,
@@ -118,7 +120,7 @@ topics and tokens, so the scrubber keeps them out of what is sent and recorded.
 * **Return type:**
   [`Callable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[`Notice`](beaconry.model.html.md#beaconry.model.Notice)], [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`bool`](https://docs.python.org/3/builtins/functions.html#bool), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
-### beaconry.channels.to_notices_notice(notice, , reveal=False, prefix='beaconry', thread=False)
+### beaconry.channels.to_notices_notice(notice, `*`, reveal=False, prefix='beaconry', thread=False)
 
 The `notices.Notice` a beaconry [`Notice`](beaconry.model.html.md#beaconry.model.Notice) becomes.
 

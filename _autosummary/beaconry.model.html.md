@@ -143,7 +143,7 @@ How alerts are repeated, held and retried.
 - `group_minutes`: news with no crit in it waits until the last push is at least
   this old, so warnings arriving one by one go out together (0: no grouping).
 
-#### *classmethod* from_mapping(mapping, , base=None)
+#### *classmethod* from_mapping(mapping, `*`, base=None)
 
 `base` (default: the defaults) with the policy fields `mapping` names.
 
@@ -184,7 +184,7 @@ A notice about cleared checks only (`resolved`, `recovered`) is `info`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.model.resolve_policy(policy=None, source='', , base=None)
+### beaconry.model.resolve_policy(policy=None, source='', `*`, base=None)
 
 The [`Policy`](#beaconry.model.Policy) for `source`, from a policy, settings data, or nothing.
 

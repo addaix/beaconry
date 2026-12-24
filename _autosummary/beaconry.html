@@ -852,7 +852,9 @@ notice.</p>
 <em>updates</em> the push already on the phone (so does <code class="docutils literal notranslate"><span class="pre">resolved</span></code>, one issue fixed while
 others still fail), and a <code class="docutils literal notranslate"><span class="pre">recovered</span></code> notice <em>withdraws</em> it. Where nothing could be
 withdrawn (no push was sent, or a channel cannot retract) the recovery is pushed as a
-new notice, and a withdrawal that fails is a failed delivery, so beaconry tries again.
+new notice, and a withdrawal that fails, or an update that reached no channel, is a
+failed delivery, so beaconry tries again (<a class="reference internal" href="#beaconry.tick" title="beaconry.tick"><code class="xref py py-func docutils literal notranslate"><span class="pre">tick()</span></code></a>: the same message at
+most every <code class="docutils literal notranslate"><span class="pre">retry_minutes</span></code>).
 A <code class="docutils literal notranslate"><span class="pre">test</span></code> notice is never threaded, so it cannot overwrite a live alert. Limit: the
 notices routes judge a known id at its first send, so a time-of-day route is decided
 once per source until notices prunes the record. The id is then <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/thread/&lt;source&gt;</span></code>,
@@ -1227,7 +1229,7 @@ active silences keep matching failing checks out of what is sent.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=0adb0642"></script>
+</div><script src="../_static/documentation_options.js?v=a39b7224"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

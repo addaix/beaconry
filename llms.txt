@@ -2,13 +2,12 @@
 
 > Monitoring notifications that remember what they said and why: alert evaluation, a scrubbed history with evidence, delivery channels, and agent-readable surfaces.
 
-
 ## Pages
 
 - [beaconry](index.html.md): Monitoring notifications that remember what they said, and why.
-- [API reference](api.html.md): | &#96;beaconry&#96;   | beaconry: monitoring notifications that remember what they said, and why.   |
+- [API reference](api.html.md): | beaconry | beaconry: monitoring notifications that remember what they said, and why. |
 - [beaconry](_autosummary/beaconry.html.md): beaconry: monitoring notifications that remember what they said, and why.
-- [beaconry.channels](_autosummary/beaconry.channels.html.md): Delivery channels: callables that take a &#96;Notice&#96; and send it.
+- [beaconry.channels](_autosummary/beaconry.channels.html.md): Delivery channels: callables that take a Notice and send it.
 - [beaconry.evidence](_autosummary/beaconry.evidence.html.md): Evidence gathered when a notice is due: what an agent will want to read about it.
 - [beaconry.history](_autosummary/beaconry.history.html.md): The history of every notice: what was sent, when, why, with what evidence.
 - [beaconry.mcp](_autosummary/beaconry.mcp.html.md): MCP over stdio: the same tools as the CLI, for Claude Desktop and other MCP clients.
@@ -18,7 +17,7 @@
 - [beaconry.settings](_autosummary/beaconry.settings.html.md): How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.
 - [beaconry.stores](_autosummary/beaconry.stores.html.md): Where beaconry keeps its data by default: JSON files under one data root.
 - [beaconry.tools](_autosummary/beaconry.tools.html.md): The agent-facing tools: plain functions taking and returning JSON-ready data.
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-13 09:45 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-24 09:22 UTC from commit b6b3bd6 on branch main, for beaconr...
 
 ## Optional
 

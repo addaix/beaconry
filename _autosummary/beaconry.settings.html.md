@@ -128,7 +128,7 @@ keeps them for good).
 
 The keys a knob declaration may hold (`default` and `type` are required).
 
-### beaconry.settings.ack(source, keys, , by, reason=None, store=None, now=None)
+### beaconry.settings.ack(source, keys, `*`, by, reason=None, store=None, now=None)
 
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
@@ -152,14 +152,14 @@ The time of acknowledgement `a` (epoch seconds; 0 if unreadable).
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
 
-### beaconry.settings.acks(source, , store=None)
+### beaconry.settings.acks(source, `*`, store=None)
 
 The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.audit(source=None, , since=None, limit=50, store=None)
+### beaconry.settings.audit(source=None, `*`, since=None, limit=50, store=None)
 
 Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 
@@ -168,21 +168,21 @@ Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.configured_sources(, store=None)
+### beaconry.settings.configured_sources(`*`, store=None)
 
 The sources that have declared knobs or stored settings.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.declarations(source, , store=None)
+### beaconry.settings.declarations(source, `*`, store=None)
 
 The knobs declared for `source` (name -> spec); `{}` when none are.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.declare(source, knobs, , store=None)
+### beaconry.settings.declare(source, knobs, `*`, store=None)
 
 Declare what may be tuned for `source`; returns the normalised declaration.
 
@@ -202,21 +202,21 @@ Whether silence `s` applies at `now` (not ended, not expired).
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
-### beaconry.settings.knob(source, name, , store=None)
+### beaconry.settings.knob(source, name, `*`, store=None)
 
 The current value of a declared knob (or policy field) of `source`.
 
 * **Return type:**
   [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
-### beaconry.settings.knobs(source, , store=None)
+### beaconry.settings.knobs(source, `*`, store=None)
 
 The current value of every declared knob of `source` (override or default).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.set_knob(source, name, value, , by, reason=None, store=None, now=None)
+### beaconry.settings.set_knob(source, name, value, `*`, by, reason=None, store=None, now=None)
 
 Set a declared knob (or a policy field) of `source`; returns the audit record.
 
@@ -228,7 +228,7 @@ change, `reason` why; both go to the audit.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.silence(source, match, , until=None, for_=None, reason, by, store=None, now=None, max_seconds=2592000)
+### beaconry.settings.silence(source, match, `*`, until=None, for_=None, reason, by, store=None, now=None, max_seconds=2592000)
 
 Silence the failing checks of `source` that `match` covers; returns its id.
 
@@ -257,35 +257,35 @@ The id of the first active silence whose `match` covers check `key`, if any.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### beaconry.settings.silences(source, , active_only=True, store=None, now=None)
+### beaconry.settings.silences(source, `*`, active_only=True, store=None, now=None)
 
 The silences of `source` (each with `active`), oldest first.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.source_policy(source, , store=None)
+### beaconry.settings.source_policy(source, `*`, store=None)
 
 The [`Policy`](beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings.
 
 * **Return type:**
   [`Policy`](beaconry.model.html.md#beaconry.model.Policy)
 
-### beaconry.settings.stored_policy(source, , store=None)
+### beaconry.settings.stored_policy(source, `*`, store=None)
 
 The policy fields stored for `source` (only the valid overrides).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.unsilence(source, id, , by, reason=None, store=None, now=None)
+### beaconry.settings.unsilence(source, id, `*`, by, reason=None, store=None, now=None)
 
 End silence `id` of `source` now; returns it. It stays listed, as ended.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.settings.view(source, , store=None, now=None)
+### beaconry.settings.view(source, `*`, store=None, now=None)
 
 Everything about how `source` alerts: knobs, policy, active silences.
 

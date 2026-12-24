@@ -48,7 +48,7 @@ Bases: [`RuntimeError`](https://docs.python.org/3/builtins/exceptions.html#Runti
 
 Reading another host’s history failed (ssh, the remote command, or its reply).
 
-### beaconry.tools.ack(source, key, , by, reason=None, on=None)
+### beaconry.tools.ack(source, key, `*`, by, reason=None, on=None)
 
 Acknowledge a critical check of `source` (`key`, or `all`): it stops
 repeating on every run and falls back to slow reminders until it clears. If it
@@ -57,7 +57,7 @@ turns critical again later, it repeats again. Returns the acknowledgement.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.tools.audit(source=None, , since=None, limit=50, on=None)
+### beaconry.tools.audit(source=None, `*`, since=None, limit=50, on=None)
 
 Settings changes newest first: ts, source, what, name, old, new, by, reason.
 
@@ -82,7 +82,7 @@ ValueError: invalid host '-oProxyCommand=x'
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### beaconry.tools.latest(source=None, , kind=None, on=None)
+### beaconry.tools.latest(source=None, `*`, kind=None, on=None)
 
 The newest notice (of `source`, of `kind`) in full: its checks and evidence.
 
@@ -93,7 +93,7 @@ gathered when it was sent, and whether it was delivered. `None` if there is none
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### beaconry.tools.list_notices(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50, on=None)
+### beaconry.tools.list_notices(source=None, `*`, since=None, kind=None, q=None, level=None, before=None, limit=50, on=None)
 
 Notices newest first, one summary each (id, source, ts, kind, level, title,
 delivered).
@@ -107,7 +107,7 @@ for the full record.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.tools.set_knob(source, name, value, , by, reason=None, on=None)
+### beaconry.tools.set_knob(source, name, value, `*`, by, reason=None, on=None)
 
 Set a declared knob or policy field of `source`; returns the audit record.
 
@@ -120,7 +120,7 @@ the old value back (the record holds it).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.tools.settings(source=None, , on=None)
+### beaconry.tools.settings(source=None, `*`, on=None)
 
 How a source alerts: its declared knobs, its policy and its active silences.
 
@@ -131,14 +131,14 @@ is `overridden`, and its declaration (type, min, max, help, unit). Without
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)] | [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
 
-### beaconry.tools.show(id, , on=None)
+### beaconry.tools.show(id, `*`, on=None)
 
 The full notice with this `id` (as [`list_notices()`](#beaconry.tools.list_notices) gives it).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.tools.silence(source, match, , for_=None, until=None, reason, by, on=None)
+### beaconry.tools.silence(source, match, `*`, for_=None, until=None, reason, by, on=None)
 
 Silence the failing checks of `source` that `match` covers, for a while.
 
@@ -151,14 +151,14 @@ the silence (its `id` is what [`unsilence()`](#beaconry.tools.unsilence) takes).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.tools.sources(, on=None)
+### beaconry.tools.sources(`*`, on=None)
 
 The sources that have notices.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.tools.unsilence(source, id, , by, reason=None, on=None)
+### beaconry.tools.unsilence(source, id, `*`, by, reason=None, on=None)
 
 End the silence `id` of `source` now; returns it, marked ended.
 

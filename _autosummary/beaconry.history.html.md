@@ -49,14 +49,14 @@ The notice with this `id`; `KeyError` if there is none (or it is malformed).
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
 
-#### latest(source=None, , kind=None)
+#### latest(source=None, `*`, kind=None)
 
 The newest notice (of `source`, of `kind`), or `None`.
 
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-#### search(source=None, , since=None, kind=None, q=None, level=None, before=None, limit=50)
+#### search(source=None, `*`, since=None, kind=None, q=None, level=None, before=None, limit=50)
 
 Notices newest first, filtered by source, start time, kind, level and text.
 
@@ -108,7 +108,7 @@ ValueError: a duration looks like '30m', '4h', '2d' or '1w', not 'soon'
 * **Return type:**
   [`float`](https://docs.python.org/3/builtins/functions.html#float)
 
-### beaconry.history.parse_since(since, , now=None)
+### beaconry.history.parse_since(since, `*`, now=None)
 
 An ISO-UTC lower bound from a duration (`"2d"`, `"6h"`), an ISO time, or a datetime.
 
