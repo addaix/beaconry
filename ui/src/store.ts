@@ -73,6 +73,7 @@ export function createBeaconsStore(
   { pageSize = PAGE, filters = {} as NoticeFilters } = {},
 ): BeaconsStore {
   let listToken = 0;
+  let auditToken = 0;
 
   return createStore<BeaconsState & BeaconsActions>()(
     immer((set, get) => {
@@ -159,7 +160,8 @@ export function createBeaconsStore(
         async loadMore() {
           const s = get();
           if (s.exhausted || s.listStatus === 'loading' || s.listStatus === 'more') return;
-          await fetchPage(true);
+          // no cursor: the first page is the one to (re)load, as after it failed
+          await fetchPage(s.cursor !== null);
         },
 
         async loadNotice(id) {
@@ -206,16 +208,19 @@ export function createBeaconsStore(
         },
 
         async loadAudit(source) {
+          const token = ++auditToken;
           set((s) => {
             s.auditStatus = 'loading';
           });
           try {
             const records = await client.audit({ source, limit: 200 });
+            if (token !== auditToken) return; // another source was picked meanwhile
             set((s) => {
               s.audit = records;
               s.auditStatus = 'idle';
             });
           } catch {
+            if (token !== auditToken) return;
             set((s) => {
               s.auditStatus = 'error';
             });
