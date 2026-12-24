@@ -52,7 +52,6 @@ ValueError: box: disk_warn_pct must be <= 99, not 120
 from __future__ import annotations
 
 import fnmatch
-import glob
 import math
 import re
 import secrets as _secrets
@@ -220,13 +219,15 @@ def _refuse_secret_key(key: str, *, instead: Callable[[str], str]) -> None:
     names no check, and as a glob its brackets are a character class. ``instead`` turns the
     glob of what may be shown (``""`` when nothing is) into what to do.
     """
-    shown = scrub_text(key.replace(REDACTED, "*")).replace(REDACTED, "*")
-    if REDACTED in key:  # copied from a notice: the rest of it is literal text
-        parts = [glob.escape(part) for part in key.split(REDACTED)]
-        shown = "*".join(parts)
-    elif shown == key:
+    shown = scrub_text(key)
+    bare = re.sub(r"[*?]", "", key)  # a wildcard alone makes no secret: "topic:orders*"
+    if REDACTED not in key and (
+        shown.replace(REDACTED, "*") == key or scrub_text(bare) == bare
+    ):
         return
-    shown = re.sub(r"\s", "?", shown)  # a match holds no spaces
+    shown = shown.replace(REDACTED, "*")
+    shown = re.sub(r"[\s\[]", "?", shown)  # no spaces in a match, and "[" starts a class
+    shown = scrub_text(shown).replace(REDACTED, "*")  # what is offered is accepted
     hint = instead(shown if any(ch.isalnum() for ch in shown) else "")
     raise ValueError(
         "this check key looks like a secret, so it is hidden in the notices and not stored: "

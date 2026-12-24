@@ -308,6 +308,21 @@ def test_a_child_process_does_not_keep_the_lock(tmp_path, monkeypatch, capsys):
     holder.communicate("\n", timeout=30)
 
 
+def test_an_unlock_that_fails_does_not_fail_the_change(tmp_path, monkeypatch):
+    fcntl = pytest.importorskip("fcntl")
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    flock = fcntl.flock
+
+    def broken(file, how):
+        if how == fcntl.LOCK_UN:
+            raise OSError("no")
+        flock(file, how)
+
+    monkeypatch.setattr(fcntl, "flock", broken)
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert len(silences("box")) == 1
+
+
 def test_a_refused_change_makes_no_file(tmp_path, monkeypatch):
     monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
     with pytest.raises(KeyError):
@@ -337,6 +352,7 @@ _FAKE = "ghp_" + "a1B2" * 6
         f"box:{_FAKE}:age",
         "svc[1]:token=abc1",
         "a*b token:x1",
+        "deploy token: x1",
     ],
 )
 def test_the_glob_offered_for_a_hidden_key_covers_its_check(store, key):
@@ -359,6 +375,31 @@ def test_the_glob_offered_for_a_hidden_key_covers_its_check(store, key):
     active = silences("box", store=store)
     assert st.silenced_by(key, active, 0) == sid
     assert st.silenced_by("disk", active, 0) is None
+
+
+def test_the_glob_offered_for_a_key_typed_in_clear_covers_it(store):
+    key = "svc[1]:token=abc1"
+    with pytest.raises(ValueError) as refusal:
+        silence("box", key, for_="4h", reason="r", by="o", store=store)
+    offered = re.search(r"use the glob '(.*?)', or", str(refusal.value)).group(1)
+    silence("box", offered, for_="4h", reason="r", by="o", store=store)
+    assert st.silenced_by(key, silences("box", store=store), 0)
+
+
+def test_a_refusal_never_repeats_a_secret(store):
+    with pytest.raises(ValueError) as refusal:
+        st.ack("box", [f"[REDACTED]:{_FAKE}"], by="o", store=store)
+    assert _FAKE not in str(refusal.value)
+    with pytest.raises(ValueError) as refusal:
+        silence("box", f"a:[REDACTED]:{_FAKE}", for_="4h", reason="r", by="o", store=store)
+    assert _FAKE not in str(refusal.value)
+
+
+def test_a_glob_over_keys_that_are_not_hidden_is_accepted(store):
+    for match in ("topic:orders*", "token:refresh*", "password:exp?ry", "token:*", "*"):
+        silence("box", match, for_="4h", reason="r", by="o", store=store)
+    with pytest.raises(ValueError, match="looks like a secret"):
+        silence("box", "token:abc1*", for_="4h", reason="r", by="o", store=store)
 
 
 def test_no_glob_is_offered_for_a_key_hidden_whole(store):

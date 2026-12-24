@@ -13,7 +13,7 @@ from typing import Any
 import os
 import time
 from collections.abc import Iterator, MutableMapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from beaconry.util import warn
@@ -75,7 +75,9 @@ def process_lock(name: str) -> Iterator[None]:
         if file is not None:
             import fcntl
 
-            with file:  # unlocked first: a child process may hold the file open too
+            # Unlocked first: a child process may hold the file open too. The change is
+            # made by now, so a failure here is not the caller's.
+            with file, suppress(OSError):
                 fcntl.flock(file, fcntl.LOCK_UN)
 
 
