@@ -215,11 +215,11 @@ def _text(value, what: str, *, limit: int, required: bool = True) -> str | None:
 def _plain_glob(match: str) -> bool:
     """Whether nothing in ``match`` looks like a secret but for a wildcard in it.
 
-    Both as one word (``pass*word=x1``) and piece by piece: joined to its neighbour, a
-    secret may not be recognised.
+    Read both without its wildcards (``token:a*1``) and piece by piece: joined to its
+    neighbour, a secret may not be recognised.
 
-    >>> _plain_glob("topic:orders*"), _plain_glob("svc*token:abc1")
-    (True, False)
+    >>> [_plain_glob(m) for m in ("topic:orders*", "token:a*1", "svc*token:abc1")]
+    [True, False, False]
     """
     pieces = re.split(r"[*?]+", match)
     return all(scrub_text(p) == p for p in ("".join(pieces), *pieces))

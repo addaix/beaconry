@@ -406,7 +406,7 @@ def test_a_glob_over_keys_that_are_not_hidden_is_accepted(store):
     "key",
     [
         "token:abc1*",
-        "tok*en:abc1",
+        "token:a*1",
         "svc*token:abc1",
         "a?password=hunter2",
         f"svc*{_FAKE}",
