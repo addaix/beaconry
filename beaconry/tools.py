@@ -22,8 +22,11 @@ import shlex
 import subprocess
 
 from beaconry import settings as _settings
+from beaconry.evaluate import critical_keys
 from beaconry.history import History, check_source
 from beaconry.model import notice_level
+from beaconry.monitor import read_state
+from beaconry.stores import beaconry_home, default_store
 
 
 class RemoteError(RuntimeError):
@@ -244,6 +247,25 @@ def unsilence(
     return _settings.unsilence(source, id, by=by, reason=reason)
 
 
+def _check_ack_covers(source: str, key: str) -> None:
+    """``ValueError`` when an acknowledgement of ``key`` would cover no check.
+
+    Reads the state the monitor's last run left in the default store. A source with no
+    such record (its monitor keeps its state elsewhere) is not checked.
+    """
+    if not (beaconry_home() / "state").is_dir():  # reading must not create the folder
+        return
+    state = read_state(default_store("state"), check_source(source))
+    if "checked" not in state:
+        return
+    critical = critical_keys(state)
+    if not critical or key.strip() not in ("all", *critical):
+        raise ValueError(
+            f"{source}: nothing to acknowledge for {key!r}: it was not critical at the "
+            f"last run (critical then: {', '.join(critical) or 'none'})"
+        )
+
+
 def ack(
     source: str,
     key: str,
@@ -254,10 +276,12 @@ def ack(
 ) -> dict[str, Any]:
     """Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops
     repeating on every run and falls back to slow reminders until it clears. If it
-    turns critical again later, it repeats again. Returns the acknowledgement.
+    turns critical again later, it repeats again. Returns the acknowledgement. Refused
+    when it would cover nothing: the check was not critical at the source's last run.
     """
     if on:
         return _remote(on, "ack", source, key, by=by, reason=reason)
+    _check_ack_covers(source, key)
     return _settings.ack(source, key, by=by, reason=reason)
 
 

@@ -402,6 +402,19 @@ def test_cli_ack_is_recorded_and_audited(home):
     assert "acknowledged svc:web on box" in _cli("ack", "box", "svc:web", "--by", "o")[1]
 
 
+def test_an_ack_that_covers_nothing_is_refused(home, capsys):
+    """Acknowledged for a check that is not critical, it would change nothing."""
+    checks = [Check("svc:web", "web", "crit", "down"), Check("disk", "Disk", "warn", "85%")]
+    tick(checks, source="box", send=lambda n: (False, "timed out"), gather=lambda c: {})
+    assert _cli("ack", "box", "disk", "--by", "o")[0] != 0
+    err = capsys.readouterr().err
+    assert "nothing to acknowledge for 'disk'" in err and "svc:web" in err
+    assert st.acks("box") == []
+    assert _cli("ack", "box", "svc:web", "--by", "o")[0] == 0
+    tick([], source="box", send=lambda n: True, gather=lambda c: {})
+    assert _cli("ack", "box", "all", "--by", "o")[0] != 0
+
+
 def test_bad_acks_are_refused(store):
     with pytest.raises(ValueError, match="keys"):
         st.ack("box", [], by="o", store=store)

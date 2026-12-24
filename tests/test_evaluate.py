@@ -31,6 +31,7 @@ from beaconry import (
     ack,
     default_level,
     evaluate,
+    silence,
     tick,
 )
 
@@ -379,6 +380,90 @@ def test_recovery_push_is_retried_until_delivered(alerts):
     assert len(alerts.sent) == 3 and alerts.state()["sig"] == "OK"
     alerts.run([_disk(OK)], now=T0 + TICK + 41 * 60)
     assert len(alerts.sent) == 3
+
+
+def test_a_check_that_clears_after_an_unanswered_alert_is_resolved(alerts):
+    """The alert naming caddy got no answer (it may have arrived) and caddy clears before
+    the retry, while the disk, told before, still fails."""
+    alerts.run([_disk()], now=T0)
+    alerts.result["ok"] = False
+    alerts.run([_disk(), _svc()], now=T0 + TICK)
+    alerts.result["ok"] = True
+    for i in range(2, 5):
+        alerts.run([_disk(), _svc(OK)], now=T0 + i * TICK)
+    assert [t for t, _, _ in alerts.sent[2:]] == ["web1 server: resolved caddy"]
+    assert alerts.sent[-1][2] == "low" and "unanswered" not in alerts.state()
+
+
+def test_all_clear_after_an_unanswered_alert_is_announced_once(alerts):
+    alerts.policy["p"] = Policy(recover_ticks=2)
+    alerts.result["ok"] = False
+    alerts.run([_disk()], now=T0)
+    alerts.result["ok"] = True
+    alerts.run([_disk(OK)], now=T0 + TICK)
+    assert len(alerts.sent) == 1  # one good run is not yet a recovery
+    for i in range(2, 5):
+        alerts.run([_disk(OK)], now=T0 + i * TICK)
+    assert [t for t, _, _ in alerts.sent[1:]] == ["web1 server recovered"]
+    assert alerts.state()["sig"] == "OK"
+
+
+@pytest.mark.parametrize("good_runs", [1, 2, 3])
+def test_a_check_failing_again_after_an_unanswered_alert_is_news(alerts, good_runs):
+    """Its alert may never have arrived: no good run in between may make it silent."""
+    alerts.policy["p"] = Policy(recover_ticks=2, group_minutes=0)
+    swap = Check("swap", "Swap", WARN, "95% used")
+    alerts.run([swap], now=T0)
+    alerts.result["ok"] = False
+    for i in range(1, good_runs + 2):
+        alerts.run([swap, _disk(WARN if i == 1 else OK)], now=T0 + i * TICK)
+    alerts.result["ok"] = True
+    alerts.run([swap, _disk()], now=T0 + 10 * TICK)
+    title, body, _ = alerts.sent[-1]
+    assert title == "web1 server: 2 issue(s)"
+    assert "Disk /: 81% used" in body and "resolved" not in body
+    assert alerts.state()["alerted"] == {"disk": NEEDS_ACTION, "swap": NEEDS_ACTION}
+
+
+def test_a_check_recovering_while_another_push_goes_out_is_still_resolved(alerts):
+    alerts.policy["p"] = Policy(recover_ticks=2)
+    alerts.result["ok"] = False
+    alerts.run([_disk()], now=T0)
+    alerts.result["ok"] = True
+    swap = Check("swap", "Swap", CRIT, "full", level=NEEDS_ACTION)
+    alerts.run([_disk(OK), swap], now=T0 + TICK)
+    assert "recovering: Disk /" in alerts.sent[-1][1]
+    alerts.run([_disk(OK), swap], now=T0 + 2 * HOUR)
+    assert alerts.sent[-1][0] == "web1 server: resolved Disk /"
+
+
+def test_a_silence_ends_an_unanswered_alert_without_a_push(alerts):
+    alerts.result["ok"] = False
+    alerts.run([_disk()], now=T0)
+    alerts.result["ok"] = True
+    silence(
+        SOURCE, "disk", for_="4h", reason="r", by="o", store=alerts.settings, now=T0 + 60
+    )
+    alerts.run([_disk()], now=T0 + TICK)
+    alerts.run([_disk(OK)], now=T0 + 2 * TICK)
+    assert len(alerts.sent) == 1
+
+
+@pytest.mark.parametrize("told_before", [False, True])
+def test_an_ack_covers_a_critical_whose_alert_got_no_answer(alerts, told_before):
+    if told_before:  # as a lower level: only its escalation got no answer
+        alerts.run([_disk()], now=T0 - TICK)
+    before = len(alerts.sent)
+    alerts.result["ok"] = False
+    alerts.run([_disk(CRIT, "95% used")], now=T0)
+    alerts.run([_disk(CRIT, "95% used")], now=T0 + TICK)  # within the retry wait
+    alerts.result["ok"] = True
+    ack(SOURCE, "disk", by="ops", store=alerts.settings, now=T0 + TICK + 60)
+    for i in range(2, 12):
+        alerts.run([_disk(CRIT, "95% used")], now=T0 + i * TICK)
+    assert len(alerts.sent) == before + 1
+    alerts.run([_disk(OK)], now=T0 + 12 * TICK)
+    assert alerts.sent[-1][0] == "web1 server recovered"
 
 
 def test_reminders_show_the_current_values(alerts):

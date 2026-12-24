@@ -601,9 +601,10 @@ def ack(
     """Acknowledge critical checks of ``source``: they stop repeating on every run.
 
     ``keys`` is a check key, a list of them, or ``"all"``. An acknowledgement covers the
-    checks the last run recorded as critical (pushed), while each stays critical: it
-    then falls back to reminders, and if it turns critical again later it repeats again.
-    Returns the acknowledgement (recorded in the audit).
+    checks the last run recorded as critical (pushed, whether or not the delivery got an
+    answer), while each stays critical: it then falls back to reminders, and if it turns
+    critical again later it repeats again. Returns the acknowledgement (recorded in the
+    audit).
     """
     check_source(source)
     keys = [keys] if isinstance(keys, str) else list(keys or [])
