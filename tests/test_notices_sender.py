@@ -368,6 +368,18 @@ def test_an_update_that_did_not_go_out_is_a_failed_delivery_until_it_does(tmp_pa
     assert rec.outbox[-1]["notice"].description == "still 91%"
 
 
+def test_an_alert_back_to_what_it_said_before_a_failed_update_is_delivered(tmp_path):
+    rec = UpdatesFail("rec")
+    send = _threaded(rec, tmp_path)
+    with no_network():
+        assert send(_alert()) == (True, "")
+        assert send(_alert(kind="reminder", body="still 95%"))[0] is False
+        rec.down = False
+        for _ in range(2):  # needs a notices that says it again after a failed change
+            assert send(_alert()) == (True, "")
+    assert rec.outbox[-1]["notice"].description == rec.outbox[0]["notice"].description
+
+
 def test_an_update_that_reached_one_channel_is_delivered_and_the_other_reported(capsys):
     good, bad = RecordingChannel("good"), UpdatesFail("bad")
     nf = Notifier(

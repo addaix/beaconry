@@ -435,6 +435,7 @@ def test_an_unusable_file_is_named_without_its_folder(monkeypatch, notices_home)
 
 def test_public_relay_detection():
     public = ["ntfy.sh", "https://ntfy.sh:8443/x", "https://a.ntfy.sh", "http://[::1"]
+    public += ["<https://ntfy.sh>", "URL:https://ntfy.sh"]
     public += ["https://", "https://[::1", "https://a..b", "http://me@own.example"]
     public += ["http://own.example?@ntfy.sh/", "http://ntfy.sh\\@own.example"]
     public += ["http://2001:db8::1:80", "http://own.example:443.ntfy.sh/", "http://own.example:80a", "http://[::1]:443.ntfy.sh/"]
