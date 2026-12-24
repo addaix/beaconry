@@ -354,6 +354,7 @@ _FAKE = "ghp_" + "a1B2" * 6
         "svc[1]:token=abc1",
         "a*b token:x1",
         "deploy token: x1",
+        "deploy token: [x1",
     ],
 )
 def test_the_glob_offered_for_a_hidden_key_covers_its_check(store, key):
@@ -399,8 +400,27 @@ def test_a_refusal_never_repeats_a_secret(store):
 def test_a_glob_over_keys_that_are_not_hidden_is_accepted(store):
     for match in ("topic:orders*", "token:refresh*", "password:exp?ry", "token:*", "*"):
         silence("box", match, for_="4h", reason="r", by="o", store=store)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "token:abc1*",
+        "tok*en:abc1",
+        "svc*token:abc1",
+        "a?password=hunter2",
+        f"svc*{_FAKE}",
+        "aws*AKIA" + "ABCDEFGH12345678",
+        "9f" * 16 + "*svc",
+    ],
+)
+def test_a_wildcard_hides_no_secret(store, key):
+    before = copy.deepcopy(store)
     with pytest.raises(ValueError, match="looks like a secret"):
-        silence("box", "token:abc1*", for_="4h", reason="r", by="o", store=store)
+        silence("box", key, for_="4h", reason="r", by="o", store=store)
+    with pytest.raises(ValueError, match="looks like a secret"):
+        st.ack("box", key, by="o", store=store)
+    assert store == before
 
 
 def test_no_glob_is_offered_for_a_key_hidden_whole(store):

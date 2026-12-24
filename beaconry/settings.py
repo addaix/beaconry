@@ -212,6 +212,19 @@ def _text(value, what: str, *, limit: int, required: bool = True) -> str | None:
     return value
 
 
+def _plain_glob(match: str) -> bool:
+    """Whether nothing in ``match`` looks like a secret but for a wildcard in it.
+
+    Both as one word (``pass*word=x1``) and piece by piece: joined to its neighbour, a
+    secret may not be recognised.
+
+    >>> _plain_glob("topic:orders*"), _plain_glob("svc*token:abc1")
+    (True, False)
+    """
+    pieces = re.split(r"[*?]+", match)
+    return all(scrub_text(p) == p for p in ("".join(pieces), *pieces))
+
+
 def _refuse_secret_key(key: str, *, instead: Callable[[str], str]) -> None:
     """``ValueError`` for a check key that looks like a secret, in clear or hidden.
 
@@ -220,10 +233,7 @@ def _refuse_secret_key(key: str, *, instead: Callable[[str], str]) -> None:
     glob of what may be shown (``""`` when nothing is) into what to do.
     """
     shown = scrub_text(key)
-    bare = re.sub(r"[*?]", "", key)  # a wildcard alone makes no secret: "topic:orders*"
-    if REDACTED not in key and (
-        shown.replace(REDACTED, "*") == key or scrub_text(bare) == bare
-    ):
+    if REDACTED not in key and (shown.replace(REDACTED, "*") == key or _plain_glob(key)):
         return
     shown = shown.replace(REDACTED, "*")
     shown = re.sub(r"[\s\[]", "?", shown)  # no spaces in a match, and "[" starts a class
