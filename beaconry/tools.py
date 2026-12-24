@@ -274,7 +274,8 @@ def _check_ack_covers(source: str, key: str) -> None:
         if critical and not critical_keys({"alerted": state.get("alerted")}):
             raise ValueError(
                 f"{source}: 'all' covers only critical alerts that were delivered, and "
-                f"these got no answer: {then}; acknowledge them by key"
+                f"these got no answer: {then}; acknowledge them by key, or once the "
+                "retry arrives"
             )
         covers = bool(critical)
     else:
@@ -302,6 +303,7 @@ def ack(
     """
     if on:
         return _remote(on, "ack", source, key, by=by, reason=reason)
+    _settings.check_ack_key(key)  # first: the other refusal repeats the key
     _check_ack_covers(source, key)
     return _settings.ack(source, key, by=by, reason=reason)
 

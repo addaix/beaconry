@@ -55,15 +55,19 @@ import fnmatch
 import math
 import re
 import secrets as _secrets
-import sys
+import threading
 import time
-from collections.abc import Iterable, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
+from contextlib import contextmanager, nullcontext
 from dataclasses import fields
 from datetime import datetime, timezone
 from typing import Any
 
 from beaconry.history import check_source, parse_duration, parse_since
 from beaconry.model import Policy
+from beaconry.scrub import REDACTED, scrub_text
+from beaconry.stores import beaconry_home, default_store, process_lock
+from beaconry.util import iso_utc, warn
 
 #: The value types a knob may declare.
 KNOB_TYPES = ("int", "float", "str", "bool")
@@ -143,15 +147,33 @@ def _store(store, *, write: bool = False) -> MutableMapping[str, Any]:
     """
     if store is not None:
         return store
-    from beaconry.stores import beaconry_home, default_store
-
     if not write and not (beaconry_home() / "settings").is_dir():
         return {}
     return default_store("settings")
 
 
-def _warn(msg: str) -> None:
-    print(f"beaconry: {msg}", file=sys.stderr, flush=True)
+#: One settings change at a time in this process (threads of a server, for instance).
+_CHANGING = threading.RLock()
+
+
+@contextmanager
+def _change(store, source: str) -> Iterator[tuple[dict[str, Any], list[Any]]]:
+    """``(document, records)`` of ``source`` for one change: the document is written back
+    when it is made, then the audit records the caller put in the list.
+
+    Every change reads the whole document, edits it and stores it: one at a time, or the
+    last to write drops what the others did. The default store is also locked between
+    processes; a caller's own store is guarded within this process only. A change that
+    raises writes nothing.
+    """
+    between_processes = process_lock(f"settings-{source}") if store is None else None
+    with _CHANGING, between_processes or nullcontext():
+        doc, records = _doc(_store(store), source), []
+        yield doc, records
+        store = _store(store, write=True)
+        store[source] = doc
+        for record in records:
+            _keep_record(store, record)
 
 
 def _doc(store, source: str) -> dict[str, Any]:
@@ -173,10 +195,6 @@ def _now(now) -> float:
     return time.time() if now is None else float(now)
 
 
-def _iso(ts: float) -> str:
-    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _epoch(iso: str) -> float:
     dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
     return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
@@ -192,6 +210,40 @@ def _text(value, what: str, *, limit: int, required: bool = True) -> str | None:
     if len(value) > limit:
         raise ValueError(f"{what} is too long ({len(value)} > {limit} characters)")
     return value
+
+
+def _plain_glob(match: str) -> bool:
+    """Whether nothing in ``match`` looks like a secret but for a wildcard in it.
+
+    Asked only of a text in which the scrubber hides something. Read both without its
+    wildcards (``token:a*1``) and piece by piece: joined to its neighbour, a secret may not
+    be recognised.
+
+    >>> [_plain_glob(m) for m in ("topic:orders*", "token:a*1", "svc*token:abc1")]
+    [True, False, False]
+    """
+    pieces = re.split(r"[*?]+", match)
+    return all(scrub_text(p) == p for p in ("".join(pieces), *pieces))
+
+
+def _refuse_secret_key(key: str, *, instead: Callable[[str], str]) -> None:
+    """``ValueError`` for a check key that looks like a secret, in clear or hidden.
+
+    In clear it must not be stored. Hidden, as a notice shows it (``token:[REDACTED]``), it
+    names no check, and as a glob its brackets are a character class. ``instead`` turns the
+    glob of what may be shown (``""`` when nothing is) into what to do.
+    """
+    shown = scrub_text(key)
+    if REDACTED not in key and (shown.replace(REDACTED, "*") == key or _plain_glob(key)):
+        return
+    shown = shown.replace(REDACTED, "*")
+    shown = re.sub(r"[\s\[]", "?", shown)  # no spaces in a match, and "[" starts a class
+    shown = scrub_text(shown).replace(REDACTED, "*")  # what is offered is accepted
+    hint = instead(shown if any(ch.isalnum() for ch in shown) else "")
+    raise ValueError(
+        "this check key looks like a secret, so it is hidden in the notices and not stored: "
+        f"{hint}give the check a key that does not look like one"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -341,7 +393,7 @@ def _effective(
     try:
         return _validated(spec, stored[name], f"{source}: {name}")
     except ValueError as e:
-        _warn(f"ignoring the stored value: {e}; using the default {spec['default']!r}")
+        warn(f"ignoring the stored value: {e}; using the default {spec['default']!r}")
         return spec["default"]
 
 
@@ -403,22 +455,21 @@ def set_knob(
     check_source(source)
     by = _text(by, "by", limit=MAX_BY)
     reason = _text(reason, "reason", limit=MAX_REASON, required=False)
-    readable = _store(store)
-    part, spec = _spec(source, name, readable)
+    part, spec = _spec(source, name, _store(store))
     new = _validated(spec, value, f"{source}: {name}")
-    doc = _doc(readable, source)
-    bucket = doc[_PARTS[part]]
-    if part == "policy":
-        current = Policy.from_mapping(stored_policy(source, store=readable))
-        Policy.from_mapping({name: new}, base=current)  # the Policy's own rules too
-    old = _effective(source, name, spec, bucket)
-    if new == spec["default"]:
-        bucket.pop(name, None)
-    else:
-        bucket[name] = new
-    store = _store(store, write=True)
-    store[source] = doc
-    return _record(store, source, part, name, old, new, by, reason, _now(now))
+    with _change(store, source) as (doc, records):
+        bucket = doc[_PARTS[part]]
+        if part == "policy":
+            current = Policy.from_mapping(stored_policy(source, store=store))
+            Policy.from_mapping({name: new}, base=current)  # the Policy's own rules too
+        old = _effective(source, name, spec, bucket)
+        if new == spec["default"]:
+            bucket.pop(name, None)
+        else:
+            bucket[name] = new
+        record = _record(source, part, name, old, new, by, reason, _now(now))
+        records.append(record)
+    return record
 
 
 # --------------------------------------------------------------------------- #
@@ -477,6 +528,7 @@ def silence(
     """
     check_source(source)
     match = _text(match, "match", limit=MAX_MATCH)
+    _refuse_secret_key(match, instead=lambda g: f"use the glob {g!r}, or " if g else "")
     if any(ch.isspace() for ch in match):
         raise ValueError(
             f"match must be a check key or a glob, without spaces: {match!r}"
@@ -496,27 +548,24 @@ def silence(
         except (TypeError, ValueError):
             raise ValueError(f"until must be an ISO time, not {until!r}") from None
     if end <= now:
-        raise ValueError(f"the silence would end in the past ({_iso(end)})")
+        raise ValueError(f"the silence would end in the past ({iso_utc(end)})")
     if end - now > max_seconds:
         raise ValueError(
             f"a silence lasts at most {max_seconds / 86400:g} days; "
             "for longer, change the check or its knobs"
         )
-    readable = _store(store)
-    doc = _doc(readable, source)
     sid = "s-" + _secrets.token_hex(4)
     new = {
         "id": sid,
         "match": match,
-        "until": _iso(end),
+        "until": iso_utc(end),
         "reason": reason,
         "by": by,
-        "created": _iso(now),
+        "created": iso_utc(now),
     }
-    doc["silences"] = _pruned(doc["silences"], now) + [new]
-    store = _store(store, write=True)
-    store[source] = doc
-    _record(store, source, "silence", sid, None, new, by, reason, now)
+    with _change(store, source) as (doc, records):
+        doc["silences"] = _pruned(doc["silences"], now) + [new]
+        records.append(_record(source, "silence", sid, None, new, by, reason, now))
     return sid
 
 
@@ -549,20 +598,23 @@ def unsilence(
     by = _text(by, "by", limit=MAX_BY)
     reason = _text(reason, "reason", limit=MAX_REASON, required=False)
     now = _now(now)
-    readable = _store(store)
-    doc = _doc(readable, source)
-    for i, s in enumerate(doc["silences"]):
-        if isinstance(s, Mapping) and s.get("id") == id:
-            break
-    else:
-        raise KeyError(f"{source}: no silence {id!r}")
-    if not is_active(s, now):
-        raise ValueError(f"{source}: silence {id!r} is not active (ended or expired)")
-    ended = {**s, "ended": _iso(now), "ended_by": by}
-    doc["silences"][i] = ended
-    store = _store(store, write=True)
-    store[source] = doc
-    _record(store, source, "unsilence", id, dict(s), ended, by, reason, now)
+
+    def find(silences) -> tuple[int, Mapping[str, Any]]:
+        for i, s in enumerate(silences):
+            if isinstance(s, Mapping) and s.get("id") == id:
+                break
+        else:
+            raise KeyError(f"{source}: no silence {id!r}")
+        if not is_active(s, now):
+            raise ValueError(f"{source}: silence {id!r} is not active (ended or expired)")
+        return i, s
+
+    find(_doc(_store(store), source)["silences"])  # refused before any file is made
+    with _change(store, source) as (doc, records):
+        i, s = find(doc["silences"])
+        ended = {**s, "ended": iso_utc(now), "ended_by": by}
+        doc["silences"][i] = ended
+        records.append(_record(source, "unsilence", id, dict(s), ended, by, reason, now))
     return ended
 
 
@@ -589,6 +641,11 @@ def silences(
 # --------------------------------------------------------------------------- #
 
 
+def check_ack_key(key: str) -> None:
+    """``ValueError`` when ``key`` looks like a secret: see :func:`ack`."""
+    _refuse_secret_key(key, instead=lambda _: "acknowledge 'all', or ")
+
+
 def ack(
     source: str,
     keys,
@@ -611,26 +668,25 @@ def ack(
     if not keys or not all(isinstance(k, str) and k.strip() for k in keys):
         raise ValueError("keys: give a check key, several, or 'all'")
     keys = ["all"] if "all" in keys else [k.strip() for k in keys]
+    for k in keys:
+        check_ack_key(k)
     by = _text(by, "by", limit=MAX_BY)
     reason = _text(reason, "reason", limit=MAX_REASON, required=False)
     now = _now(now)
-    readable = _store(store)
-    doc = _doc(readable, source)
     new = {
         "id": "a-" + _secrets.token_hex(4),
         "keys": keys,
-        "ts": _iso(now),
+        "ts": iso_utc(now),
         "by": by,
         "reason": reason,
     }
-    doc["acks"] = [
-        a
-        for a in doc["acks"]
-        if isinstance(a, Mapping) and now - ack_epoch(a) < SILENCE_RETENTION_SECONDS
-    ] + [new]
-    store = _store(store, write=True)
-    store[source] = doc
-    _record(store, source, "ack", new["id"], None, new, by, reason, now)
+    with _change(store, source) as (doc, records):
+        doc["acks"] = [
+            a
+            for a in doc["acks"]
+            if isinstance(a, Mapping) and now - ack_epoch(a) < SILENCE_RETENTION_SECONDS
+        ] + [new]
+        records.append(_record(source, "ack", new["id"], None, new, by, reason, now))
     return new
 
 
@@ -656,9 +712,9 @@ def acks(source: str, *, store: MutableMapping[str, Any] | None = None) -> list[
 # --------------------------------------------------------------------------- #
 
 
-def _record(store, source, what, name, old, new, by, reason, now) -> dict[str, Any]:
-    record = {
-        "ts": _iso(now),
+def _record(source, what, name, old, new, by, reason, now) -> dict[str, Any]:
+    return {
+        "ts": iso_utc(now),
         "source": source,
         "what": what,
         "name": name,
@@ -667,13 +723,15 @@ def _record(store, source, what, name, old, new, by, reason, now) -> dict[str, A
         "by": by,
         "reason": reason,
     }
-    stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _keep_record(store, record: Mapping[str, Any]) -> None:
+    stamp = record["ts"].replace("-", "").replace(":", "")
     while True:  # the clock's nanoseconds order two changes made in the same second
-        key = f"{_AUDIT}{source}/{stamp}-{time.time_ns():020d}"
+        key = f"{_AUDIT}{record['source']}/{stamp}-{time.time_ns():020d}"
         if key not in store:
             break
     store[key] = record
-    return record
 
 
 def audit(

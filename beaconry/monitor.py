@@ -26,13 +26,13 @@ of the story.
 from __future__ import annotations
 
 from typing import Any
-import sys
 import time
 from collections.abc import Callable, Iterable, MutableMapping
 
-from beaconry.evaluate import evaluate, iso_utc, parse_state
+from beaconry.evaluate import evaluate, parse_state
 from beaconry.history import History, check_source
 from beaconry.model import OK, Check, Notice, Policy, resolve_policy
+from beaconry.util import iso_utc, warn
 
 
 def _history(history) -> History:
@@ -63,10 +63,6 @@ def _deliver(notice: Notice, send) -> dict[str, Any]:
 def _literal_secrets(send, secrets) -> tuple[Any, ...]:
     sender_secrets = getattr(send, "secrets", None)
     return (*secrets, *(sender_secrets() if callable(sender_secrets) else ()))
-
-
-def _warn(msg: str) -> None:
-    print(f"beaconry: {msg}", file=sys.stderr, flush=True)
 
 
 def _defaults(send, gather, scrub):
@@ -105,7 +101,7 @@ def notify(
     try:
         _history(history).add(notice)
     except Exception as e:  # noqa: BLE001
-        _warn(f"could not record the notice in the history: {type(e).__name__}: {e}")
+        warn(f"could not record the notice in the history: {type(e).__name__}: {e}")
     return notice
 
 
@@ -114,9 +110,7 @@ def read_state(state_store, source) -> dict[str, Any]:
     try:
         return parse_state(state_store.get(source))
     except Exception as e:  # noqa: BLE001 - a corrupt state costs one re-send, not the monitor
-        _warn(
-            f"unreadable state for {source!r}, starting afresh: {type(e).__name__}: {e}"
-        )
+        warn(f"unreadable state for {source!r}, starting afresh: {type(e).__name__}: {e}")
         return {}
 
 
@@ -124,7 +118,7 @@ def _write_state(state_store, source, state) -> None:
     try:
         state_store[source] = state
     except Exception as e:  # noqa: BLE001 - a full disk must not stop the alert
-        _warn(f"could not save the state for {source!r}: {type(e).__name__}: {e}")
+        warn(f"could not save the state for {source!r}: {type(e).__name__}: {e}")
 
 
 def _state_store(state_store):
@@ -144,7 +138,7 @@ def _stored_settings(settings_store, source, now) -> tuple[Policy, list[Any], li
         active = settings.silences(source, store=settings_store, now=now)
         acks = settings.acks(source, store=settings_store)
     except Exception as e:  # noqa: BLE001 - broken settings must not stop the alert
-        _warn(
+        warn(
             f"unreadable settings for {source!r}, using the defaults: {type(e).__name__}: {e}"
         )
         return Policy(), [], []

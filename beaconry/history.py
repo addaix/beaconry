@@ -24,6 +24,7 @@ from collections.abc import Iterator, Mapping, MutableMapping
 from datetime import datetime, timezone
 
 from beaconry.model import LEVELS, Notice, notice_level
+from beaconry.util import iso_utc
 
 _SOURCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/\d{8}T\d{6}Z-[0-9a-f]{6}")
@@ -80,11 +81,10 @@ def parse_since(since: str | datetime, *, now: float | None = None) -> str:
     """
     if isinstance(since, datetime):
         dt = since if since.tzinfo else since.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return iso_utc(dt.timestamp())
     if _DURATION.match(str(since)):
         now = time.time() if now is None else now
-        start = now - parse_duration(since)
-        return datetime.fromtimestamp(start, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return iso_utc(now - parse_duration(since))
     try:
         return parse_since(datetime.fromisoformat(str(since).replace("Z", "+00:00")))
     except ValueError:

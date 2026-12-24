@@ -51,7 +51,6 @@ import json
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
 
 from beaconry.model import (
     CRIT,
@@ -67,6 +66,7 @@ from beaconry.model import (
     resolve_policy,
 )
 from beaconry.settings import ack_epoch, silenced_by
+from beaconry.util import iso_utc
 
 #: An elapsed time or countdown inside a rendered value ("10h59m", "3 min ago",
 #: "12 days left"). Such a value changes every run while the problem stays the same, so
@@ -154,15 +154,6 @@ def _int(x, default: int = 0) -> int:
         return int(x)
     except (TypeError, ValueError):
         return default
-
-
-def iso_utc(ts: float) -> str:
-    """An epoch time as ISO-8601 UTC with a ``Z``.
-
-    >>> iso_utc(0)
-    '1970-01-01T00:00:00Z'
-    """
-    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass

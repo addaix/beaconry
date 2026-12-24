@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import copy
 import io
 import json
+import os
+import re
 import subprocess
+import sys
+import threading
 import time
-from contextlib import redirect_stdout
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout, suppress
 
 import pytest
 
@@ -31,6 +37,8 @@ from beaconry import (
 )
 from beaconry import __main__ as cli
 from beaconry import settings as st
+from beaconry import stores
+from beaconry.stores import json_store
 
 T0 = 1_800_000_000
 HOUR = 3600
@@ -190,6 +198,238 @@ def test_reading_never_creates_the_settings_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
     assert st.view("box")["knobs"] == {} and silences("box") == []
     assert not (tmp_path / "settings").exists()
+
+
+class _SlowStore(dict):
+    """A store where two readers of a source's document wait for each other, if they can."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.both_read = threading.Barrier(2, timeout=0.3)
+
+    def get(self, key, default=None):
+        value = copy.deepcopy(super().get(key, default))
+        if key == "box":
+            with suppress(threading.BrokenBarrierError):
+                self.both_read.wait()
+        return value
+
+
+def test_two_changes_made_at_once_are_both_kept(store):
+    sid = silence("box", "disk", for_="1h", reason="r", by="a", store=store)
+    slow = _SlowStore(store)
+    by = {"by": "ops", "store": slow}
+    changes = [
+        lambda: silence("box", "svc:*", for_="4h", reason="upgrade", **by),
+        lambda: unsilence("box", sid, **by),
+        lambda: st.ack("box", "db", **by),
+        lambda: set_knob("box", "disk_warn_pct", 90, **by),
+        lambda: set_knob("box", "recover_ticks", 5, **by),
+    ]
+    with ThreadPoolExecutor(len(changes)) as pool:
+        for done in [pool.submit(change) for change in changes]:
+            done.result()
+    assert [s["match"] for s in silences("box", store=slow)] == ["svc:*"]
+    assert [a["keys"] for a in st.acks("box", store=slow)] == [["db"]]
+    assert knob("box", "disk_warn_pct", store=slow) == 90
+    assert knob("box", "recover_ticks", store=slow) == 5
+
+
+def _process(code: str, home, *args) -> subprocess.Popen:
+    """A Python process on ``home``, returned once it said something."""
+    p = subprocess.Popen(
+        [sys.executable, "-c", code, *args],
+        env={**os.environ, "BEACONRY_HOME": str(home)},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert p.stdout.readline()
+    return p
+
+
+def test_changes_made_by_several_processes_are_all_kept(tmp_path):
+    code = """
+import sys
+from beaconry import set_knob, silence
+print("ready", flush=True)
+sys.stdin.readline()
+for i in range(25):
+    silence("box", f"{sys.argv[1]}:{i}", for_="1h", reason="r", by="a")
+    set_knob("box", "recover_ticks", 10 * int(sys.argv[1]) + i % 9 + 2, by="a")
+"""
+    running = [_process(code, tmp_path, p) for p in "123"]
+    for p in running:  # all are loaded: start them together
+        p.stdin.write("go\n")
+        p.stdin.flush()
+    assert [p.wait(60) for p in running] == [0, 0, 0]
+    doc = json.loads((tmp_path / "settings" / "box.json").read_text())
+    assert len({s["match"] for s in doc["silences"]}) == 75
+    records = audit("box", limit=None, store=json_store(tmp_path / "settings"))[::-1]
+    knobs_set = [r for r in records if r["what"] == "policy"]
+    assert [r["old"] for r in knobs_set[1:]] == [r["new"] for r in knobs_set[:-1]]
+
+
+_HOLD = """
+import os, sys, time
+from beaconry.stores import process_lock
+with process_lock("settings-box"):
+    child = os.fork() if sys.argv[1] == "fork" else 1
+    if child:
+        print("held", flush=True)
+        sys.stdin.readline()
+    else:
+        time.sleep(60)
+print("released", flush=True)
+sys.stdin.readline()
+os.kill(child, 9) if child > 1 else None
+"""
+
+
+def test_a_change_waits_only_so_long_for_another_process(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    monkeypatch.setattr(stores, "LOCK_WAIT_SECONDS", 0.1)
+    holder = _process(_HOLD, tmp_path, "alone")
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert "going on without" in capsys.readouterr().err
+    holder.communicate("\n\n", timeout=30)
+    silence("box", "db", for_="1h", reason="r", by="a")
+    assert capsys.readouterr().err == "" and len(silences("box")) == 2
+
+
+def test_a_child_process_does_not_keep_the_lock(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    monkeypatch.setattr(stores, "LOCK_WAIT_SECONDS", 0.5)
+    holder = _process(_HOLD, tmp_path, "fork")
+    holder.stdin.write("\n")
+    holder.stdin.flush()
+    assert holder.stdout.readline() == "released\n"
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert capsys.readouterr().err == ""
+    holder.communicate("\n", timeout=30)
+
+
+def test_an_unlock_that_fails_does_not_fail_the_change(tmp_path, monkeypatch):
+    fcntl = pytest.importorskip("fcntl")
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    flock = fcntl.flock
+
+    def broken(file, how):
+        if how == fcntl.LOCK_UN:
+            raise OSError("no")
+        flock(file, how)
+
+    monkeypatch.setattr(fcntl, "flock", broken)
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert len(silences("box")) == 1
+
+
+def test_a_refused_change_makes_no_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    with pytest.raises(KeyError):
+        unsilence("box", "s-00000000", by="o")
+    with pytest.raises(ValueError):
+        set_knob("box", "recover_ticks", 0, by="o")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_lock_that_cannot_be_had_does_not_stop_a_change(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    (tmp_path / "locks").write_text("a file where the folder should be")
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert [s["match"] for s in silences("box")] == ["disk"]
+    assert "going on without" in capsys.readouterr().err
+
+
+_FAKE = "ghp_" + "a1B2" * 6
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "token:gh-1",
+        f"token:{_FAKE}",
+        f"api_key={_FAKE}",
+        f"box:{_FAKE}:age",
+        "svc[1]:token=abc1",
+        "a*b token:x1",
+        "deploy token: x1",
+        "deploy token: [x1",
+        "api_key=bearer :",
+        "topic=token: svc:",
+    ],
+)
+def test_the_glob_offered_for_a_hidden_key_covers_its_check(store, key):
+    """The page offers the key as the notice shows it, hidden: as a silence it would match
+    no check. In clear, a key that looks like a secret is not stored either."""
+    sent = []
+    _tick([Check(key, "Check", WARN, "v")], store, sent, now=T0)
+    shown = sent[0].checks[0]["key"]
+    before = copy.deepcopy(store)
+    with pytest.raises(ValueError, match="looks like a secret") as refusal:
+        silence("box", shown, for_="4h", reason="r", by="o", store=store)
+    for text in (shown, key):
+        with pytest.raises(ValueError, match="acknowledge 'all'"):
+            st.ack("box", [text], by="o", store=store)
+    with pytest.raises(ValueError) as in_clear:
+        silence("box", key, for_="4h", reason="r", by="o", store=store)
+    assert store == before and key not in str(in_clear.value)
+    offered = re.search(r"use the glob '(.*?)', or", str(refusal.value)).group(1)
+    sid = silence("box", offered, for_="4h", reason="r", by="o", store=store)
+    active = silences("box", store=store)
+    assert st.silenced_by(key, active, 0) == sid
+    assert st.silenced_by("disk", active, 0) is None
+
+
+def test_the_glob_offered_for_a_key_typed_in_clear_covers_it(store):
+    key = "svc[1]:token=abc1"
+    with pytest.raises(ValueError) as refusal:
+        silence("box", key, for_="4h", reason="r", by="o", store=store)
+    offered = re.search(r"use the glob '(.*?)', or", str(refusal.value)).group(1)
+    silence("box", offered, for_="4h", reason="r", by="o", store=store)
+    assert st.silenced_by(key, silences("box", store=store), 0)
+
+
+def test_a_refusal_never_repeats_a_secret(store):
+    with pytest.raises(ValueError) as refusal:
+        st.ack("box", [f"[REDACTED]:{_FAKE}"], by="o", store=store)
+    assert _FAKE not in str(refusal.value)
+    with pytest.raises(ValueError) as refusal:
+        silence("box", f"a:[REDACTED]:{_FAKE}", for_="4h", reason="r", by="o", store=store)
+    assert _FAKE not in str(refusal.value)
+
+
+def test_a_glob_over_keys_that_are_not_hidden_is_accepted(store):
+    for match in ("topic:orders*", "token:refresh*", "password:exp?ry", "token:*", "topic*:a:", "*"):
+        silence("box", match, for_="4h", reason="r", by="o", store=store)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "token:abc1*",
+        "token:a*1",
+        "svc*token:abc1",
+        "a?password=hunter2",
+        f"svc*{_FAKE}",
+        "aws*AKIA" + "ABCDEFGH12345678",
+        "9f" * 16 + "*svc",
+    ],
+)
+def test_a_wildcard_hides_no_secret(store, key):
+    before = copy.deepcopy(store)
+    with pytest.raises(ValueError, match="looks like a secret"):
+        silence("box", key, for_="4h", reason="r", by="o", store=store)
+    with pytest.raises(ValueError, match="looks like a secret"):
+        st.ack("box", key, by="o", store=store)
+    assert store == before
+
+
+def test_no_glob_is_offered_for_a_key_hidden_whole(store):
+    for match in ("[REDACTED]", _FAKE):
+        with pytest.raises(ValueError, match="looks like a secret") as refusal:
+            silence("box", match, for_="4h", reason="r", by="o", store=store)
+        assert "glob" not in str(refusal.value)
 
 
 # --------------------------------------------------------------------------- #
@@ -411,7 +651,7 @@ def test_an_ack_that_covers_nothing_is_refused(home, capsys):
     err = capsys.readouterr().err
     assert "nothing to acknowledge for 'disk'" in err and "svc:web" in err
     assert _cli("ack", "box", "all", "--by", "o")[0] != 0  # its alert got no answer
-    assert "got no answer: svc:web; acknowledge them by key" in capsys.readouterr().err
+    assert "got no answer: svc:web; acknowledge them by key, or once the retry" in capsys.readouterr().err
     assert st.acks("box") == []
     assert _cli("ack", "box", "svc:web", "--by", "o")[0] == 0
     tick([], source="box", send=lambda n: True, gather=lambda c: {})
@@ -436,6 +676,11 @@ def test_the_refusal_of_an_ack_hides_what_looks_like_a_secret(home, capsys):
     assert _cli("ack", "box", "disk", "--by", "o")[0] != 0
     err = capsys.readouterr().err
     assert "critical then: token:" in err and "gh-1" not in err
+    for key in ("token:gh-1", "token:[REDACTED]"):
+        assert _cli("ack", "box", key, "--by", "o")[0] != 0
+        err = capsys.readouterr().err
+        assert "acknowledge 'all'" in err and "gh-1" not in err
+    assert _cli("ack", "box", "all", "--by", "o")[0] == 0
 
 
 def test_bad_acks_are_refused(store):
