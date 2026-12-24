@@ -355,6 +355,8 @@ _FAKE = "ghp_" + "a1B2" * 6
         "a*b token:x1",
         "deploy token: x1",
         "deploy token: [x1",
+        "api_key=bearer :",
+        "topic=token: svc:",
     ],
 )
 def test_the_glob_offered_for_a_hidden_key_covers_its_check(store, key):
@@ -398,7 +400,7 @@ def test_a_refusal_never_repeats_a_secret(store):
 
 
 def test_a_glob_over_keys_that_are_not_hidden_is_accepted(store):
-    for match in ("topic:orders*", "token:refresh*", "password:exp?ry", "token:*", "*"):
+    for match in ("topic:orders*", "token:refresh*", "password:exp?ry", "token:*", "topic*:a:", "*"):
         silence("box", match, for_="4h", reason="r", by="o", store=store)
 
 
@@ -649,7 +651,7 @@ def test_an_ack_that_covers_nothing_is_refused(home, capsys):
     err = capsys.readouterr().err
     assert "nothing to acknowledge for 'disk'" in err and "svc:web" in err
     assert _cli("ack", "box", "all", "--by", "o")[0] != 0  # its alert got no answer
-    assert "got no answer: svc:web; acknowledge them by key" in capsys.readouterr().err
+    assert "got no answer: svc:web; acknowledge them by key, or once the retry" in capsys.readouterr().err
     assert st.acks("box") == []
     assert _cli("ack", "box", "svc:web", "--by", "o")[0] == 0
     tick([], source="box", send=lambda n: True, gather=lambda c: {})

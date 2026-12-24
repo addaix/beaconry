@@ -215,8 +215,9 @@ def _text(value, what: str, *, limit: int, required: bool = True) -> str | None:
 def _plain_glob(match: str) -> bool:
     """Whether nothing in ``match`` looks like a secret but for a wildcard in it.
 
-    Read both without its wildcards (``token:a*1``) and piece by piece: joined to its
-    neighbour, a secret may not be recognised.
+    Asked only of a text in which the scrubber hides something. Read both without its
+    wildcards (``token:a*1``) and piece by piece: joined to its neighbour, a secret may not
+    be recognised.
 
     >>> [_plain_glob(m) for m in ("topic:orders*", "token:a*1", "svc*token:abc1")]
     [True, False, False]
