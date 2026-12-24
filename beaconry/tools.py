@@ -269,8 +269,17 @@ def _check_ack_covers(source: str, key: str) -> None:
     if age > _STATE_IN_USE_SECONDS:
         return
     critical = critical_keys(state)
-    if not critical or key.strip() not in ("all", *critical):
-        then = scrub_text(", ".join(critical)) or "none"
+    then = scrub_text(", ".join(critical)) or "none"
+    if key.strip() == "all":
+        if critical and not critical_keys({"alerted": state.get("alerted")}):
+            raise ValueError(
+                f"{source}: 'all' covers only critical alerts that were delivered, and "
+                f"these got no answer: {then}; acknowledge them by key"
+            )
+        covers = bool(critical)
+    else:
+        covers = key.strip() in critical
+    if not covers:
         raise ValueError(
             f"{source}: nothing to acknowledge for {key!r}: it was not critical at the "
             f"last run (critical then: {then}); if its alert has just arrived, try again "

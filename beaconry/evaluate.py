@@ -265,7 +265,7 @@ def evaluate(
 
     # Acknowledged: an ack made since the last run covers the checks then critical, and
     # lasts while they stay critical. One whose push got no answer may be unknown to whoever
-    # answers "all" to another alert: "all" covers it only when no critical was delivered.
+    # answers "all" to another alert: it is covered by its key only.
     acked = _dict(state.get("acked"))
     for a in acks:
         t = ack_epoch(a)
@@ -273,7 +273,7 @@ def evaluate(
             named = a.get("keys") or ()
             covered = [k for k in told_critical + maybe_critical if k in named]
             if "all" in named:
-                covered += told_critical or maybe_critical
+                covered += told_critical
             acked.update({k: int(t) for k in covered})
     acked = {k: t for k, t in acked.items() if actionable.get(k) == CRITICAL}
     known = {k: unanswered.pop(k) for k in acked if k in unanswered}
@@ -478,8 +478,9 @@ def _level(level: Callable[..., Any], c: Check) -> str:
 
 
 def critical_keys(state: Mapping[str, Any]) -> list[str]:
-    """The checks an acknowledgement made now would cover: critical at the last run of
-    ``state``, whether their alert was delivered or got no answer.
+    """The checks an acknowledgement by key would cover now: critical at the last run of
+    ``state``, whether their alert was delivered or got no answer. ``"all"`` covers only
+    the delivered ones.
 
     >>> critical_keys({"alerted": {"a": "critical", "b": "needs-action"}})
     ['a']

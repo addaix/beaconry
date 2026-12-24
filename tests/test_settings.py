@@ -410,6 +410,8 @@ def test_an_ack_that_covers_nothing_is_refused(home, capsys):
     assert _cli("ack", "box", "disk", "--by", "o")[0] != 0
     err = capsys.readouterr().err
     assert "nothing to acknowledge for 'disk'" in err and "svc:web" in err
+    assert _cli("ack", "box", "all", "--by", "o")[0] != 0  # its alert got no answer
+    assert "got no answer: svc:web; acknowledge them by key" in capsys.readouterr().err
     assert st.acks("box") == []
     assert _cli("ack", "box", "svc:web", "--by", "o")[0] == 0
     tick([], source="box", send=lambda n: True, gather=lambda c: {})

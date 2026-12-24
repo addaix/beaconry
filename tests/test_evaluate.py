@@ -477,32 +477,40 @@ def test_ack_all_does_not_cover_a_critical_the_person_may_not_know_of(alerts):
     assert alerts.sent[-1][0] == "web1 server CRITICAL: DB"
 
 
-def test_ack_all_covers_an_unanswered_critical_when_there_is_no_other(alerts):
+@pytest.mark.parametrize("before", [[], [_svc()], [Check("swap", "Swap", WARN, "95%")]])
+def test_ack_all_never_covers_a_critical_whose_alert_got_no_answer(alerts, before):
+    """Nothing delivered before, a critical that clears in the same run, or only a warning."""
+    if before:
+        alerts.run(before, now=T0 - TICK)
     alerts.result["ok"] = False
-    alerts.run([_svc()], now=T0)
+    alerts.run([_disk(CRIT, "95% used")], now=T0)
     alerts.result["ok"] = True
     ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + 60)
+    told = len(alerts.sent)
     for i in range(1, 6):
-        alerts.run([_svc()], now=T0 + i * TICK)
-    assert len(alerts.sent) == 1
+        alerts.run([_disk(CRIT, "95% used")], now=T0 + i * TICK)
+    titles = [t for t, _, _ in alerts.sent[told:]]
+    assert len(titles) >= 3 and set(titles) == {"web1 server CRITICAL: Disk /"}
 
 
 @pytest.mark.parametrize("told_before", [False, True])
 def test_an_ack_made_after_a_critical_eased_does_not_cover_the_next_one(
     alerts, told_before
 ):
-    if told_before:
-        alerts.run([_disk()], now=T0 - TICK)
+    # Something is delivered first either way: the next alert then waits for its group.
+    ram = Check("ram", "Memory", WARN, "90% used")
+    alerts.run([ram, _disk()] if told_before else [ram], now=T0 - TICK)
     alerts.result["ok"] = False
-    alerts.run([_disk(CRIT, "95% used")], now=T0)
+    alerts.run([ram, _disk(CRIT, "95% used")], now=T0)
     alerts.result["ok"] = True
     swap = Check("swap", "Swap", WARN, "95% used")
-    alerts.run([_disk(), swap], now=T0 + TICK, policy=Policy(group_minutes=1440))
+    policy = Policy(group_minutes=1440)
+    alerts.run([ram, _disk(), swap], now=T0 + TICK, policy=policy)
+    told = len(alerts.sent)
     ack(SOURCE, "disk", by="ops", store=alerts.settings, now=T0 + TICK + 60)
-    for i in (2, 3):
-        alerts.run([_disk(CRIT, "95% used")], now=T0 + i * TICK)
-        assert alerts.sent[-1][0] == "web1 server CRITICAL: Disk /"
-    assert len(alerts.sent) >= 3
+    for i in (2, 3, 4):  # the first waits: the same message failed 20 minutes before
+        alerts.run([ram, _disk(CRIT, "95% used")], now=T0 + i * TICK)
+    assert [t for t, _, _ in alerts.sent[told:]] == ["web1 server CRITICAL: Disk /"] * 2
 
 
 def test_an_ack_does_not_postpone_the_reminder_of_another_check(alerts):
