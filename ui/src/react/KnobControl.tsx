@@ -5,7 +5,7 @@
  * for text. "Reset" puts the default back (which removes the override).
  */
 import { RotateCcw } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { humanize, withUnit } from '../format';
 import { parseKnobValue, type KnobField } from '../knobs';
 import { Button } from './Button';
@@ -28,8 +28,13 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
   const [draft, setDraft] = useState<unknown>(saved);
   const [local, setLocal] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Whether the person moved the slider since the last saved value. The browser rounds a
+  // range input's own value to its step grid, so it can differ from a value nobody touched.
+  const moved = useRef(false);
   useEffect(() => {
-    if (!dragging) setDraft(saved);
+    if (dragging) return;
+    setDraft(saved);
+    moved.current = false;
   }, [saved, dragging]);
 
   const commit = async (raw: unknown) => {
@@ -41,6 +46,10 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
     setLocal(null);
     if (parsed.value === saved) return;
     await onCommit(parsed.value);
+  };
+
+  const commitMove = (input: HTMLInputElement) => {
+    if (moved.current) void commit(Number(input.value));
   };
 
   const label = humanize(name);
@@ -70,16 +79,19 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
             aria-describedby={entry.help ? `${id}-help` : undefined}
             aria-valuetext={withUnit(draft, entry.unit)}
             onPointerDown={() => setDragging(true)}
-            onChange={(e) => setDraft(Number(e.target.value))}
+            onChange={(e) => {
+              moved.current = true;
+              setDraft(Number(e.target.value));
+            }}
             onPointerUp={(e) => {
               setDragging(false);
-              void commit(Number((e.target as HTMLInputElement).value));
+              commitMove(e.currentTarget);
             }}
             onPointerCancel={() => setDragging(false)}
-            onKeyUp={(e) => void commit(Number((e.target as HTMLInputElement).value))}
+            onKeyUp={(e) => commitMove(e.currentTarget)}
             onBlur={(e) => {
               setDragging(false);
-              void commit(Number(e.target.value));
+              commitMove(e.currentTarget);
             }}
           />
         </div>
