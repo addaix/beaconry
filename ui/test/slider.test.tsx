@@ -1,0 +1,88 @@
+// A slider commits what the person set, never the value the browser rounded to its grid.
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { knobFields } from '../src/knobs';
+import { KnobControl } from '../src/react/KnobControl';
+
+afterEach(cleanup);
+
+// A browser rounds the value given to a range input to its step grid, counted from `min`;
+// jsdom keeps it as it is, so the rounding is added here.
+const proto = HTMLInputElement.prototype;
+const native = Object.getOwnPropertyDescriptor(proto, 'value')!;
+beforeAll(() => {
+  Object.defineProperty(proto, 'value', {
+    ...native,
+    set(this: HTMLInputElement, value: string) {
+      const [min, step] = [Number(this.min), Number(this.step || 1)];
+      const onGrid = min + Math.round((Number(value) - min) / step) * step;
+      native.set!.call(this, this.type === 'range' && value !== '' ? String(onGrid) : value);
+    },
+  });
+});
+afterAll(() => {
+  Object.defineProperty(proto, 'value', native);
+});
+
+const hours = {
+  type: 'float',
+  value: 6,
+  default: 6,
+  min: 0.25,
+  max: 168,
+  unit: 'h',
+  overridden: false,
+} as const;
+
+function slider(onCommit = vi.fn(async () => true)) {
+  const [knob] = knobFields({ renotify_hours: hours });
+  const view = render(<KnobControl knob={knob!} onCommit={onCommit} />);
+  const input = screen.getByRole('slider') as HTMLInputElement;
+  const save = (value: number) =>
+    view.rerender(<KnobControl knob={{ ...knob!, entry: { ...hours, value } }} onCommit={onCommit} />);
+  return { input, onCommit, save };
+}
+
+describe('the slider of a value that is off its step grid', () => {
+  it('has a value the browser rounds, which is what this file is about', () => {
+    expect(slider().input.value).toBe('6.25');
+  });
+
+  it('commits nothing when it is only passed through with the keyboard', () => {
+    const { input, onCommit } = slider();
+    fireEvent.focus(input);
+    fireEvent.keyUp(input, { key: 'Tab' });
+    fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('commits nothing when it is pressed and released where it was', () => {
+    const { input, onCommit } = slider();
+    fireEvent.pointerDown(input);
+    fireEvent.pointerUp(input);
+    fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('commits a step made with the keyboard, and not again once it is saved', () => {
+    const { input, onCommit, save } = slider();
+    fireEvent.change(input, { target: { value: '7.25' } });
+    fireEvent.keyUp(input, { key: 'ArrowRight' });
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(7.25);
+    save(7.25);
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    save(6); // set back elsewhere: off the grid again, and not moved here
+    fireEvent.blur(input);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('commits a drag on release', () => {
+    const { input, onCommit } = slider();
+    fireEvent.pointerDown(input);
+    fireEvent.change(input, { target: { value: '24.25' } });
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.pointerUp(input);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(24.25);
+  });
+});
