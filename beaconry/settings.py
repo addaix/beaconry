@@ -52,12 +52,13 @@ ValueError: box: disk_warn_pct must be <= 99, not 120
 from __future__ import annotations
 
 import fnmatch
+import glob
 import math
 import re
 import secrets as _secrets
 import threading
 import time
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import fields
 from datetime import datetime, timezone
@@ -65,7 +66,7 @@ from typing import Any
 
 from beaconry.history import check_source, parse_duration, parse_since
 from beaconry.model import Policy
-from beaconry.scrub import REDACTED
+from beaconry.scrub import REDACTED, scrub_text
 from beaconry.stores import beaconry_home, default_store, process_lock
 from beaconry.util import iso_utc, warn
 
@@ -153,24 +154,27 @@ def _store(store, *, write: bool = False) -> MutableMapping[str, Any]:
 
 
 #: One settings change at a time in this process (threads of a server, for instance).
-_CHANGING = threading.Lock()
+_CHANGING = threading.RLock()
 
 
 @contextmanager
-def _change(store, source: str) -> Iterator[tuple[MutableMapping[str, Any], Any]]:
-    """``(store, document)`` of ``source`` for one change, written back when it is made.
+def _change(store, source: str) -> Iterator[tuple[dict[str, Any], list[Any]]]:
+    """``(document, records)`` of ``source`` for one change: the document is written back
+    when it is made, then the audit records the caller put in the list.
 
     Every change reads the whole document, edits it and stores it: one at a time, or the
     last to write drops what the others did. The default store is also locked between
     processes; a caller's own store is guarded within this process only. A change that
     raises writes nothing.
     """
-    shared = store is None
-    store = _store(store, write=True)
-    with _CHANGING, process_lock(f"settings-{source}") if shared else nullcontext():
-        doc = _doc(store, source)
-        yield store, doc
+    between_processes = process_lock(f"settings-{source}") if store is None else None
+    with _CHANGING, between_processes or nullcontext():
+        doc, records = _doc(_store(store), source), []
+        yield doc, records
+        store = _store(store, write=True)
         store[source] = doc
+        for record in records:
+            _keep_record(store, record)
 
 
 def _doc(store, source: str) -> dict[str, Any]:
@@ -209,17 +213,25 @@ def _text(value, what: str, *, limit: int, required: bool = True) -> str | None:
     return value
 
 
-def _refuse_redacted(text: str, *, instead: str) -> None:
-    """``ValueError`` for a check key copied from a notice that hides part of it.
+def _refuse_secret_key(key: str, *, instead: Callable[[str], str]) -> None:
+    """``ValueError`` for a check key that looks like a secret, in clear or hidden.
 
-    The history holds ``token:[REDACTED]`` where the monitor's key looks like a secret.
-    That text names no check, and as a glob its brackets are a character class.
+    In clear it must not be stored. Hidden, as a notice shows it (``token:[REDACTED]``), it
+    names no check, and as a glob its brackets are a character class. ``instead`` turns the
+    glob of what may be shown (``""`` when nothing is) into what to do.
     """
-    if REDACTED in text:
-        raise ValueError(
-            f"{text!r} names no check: part of its key looks like a secret and is hidden "
-            f"in the notice; {instead}, or give the check a key that does not look like one"
-        )
+    shown = scrub_text(key.replace(REDACTED, "*")).replace(REDACTED, "*")
+    if REDACTED in key:  # copied from a notice: the rest of it is literal text
+        parts = [glob.escape(part) for part in key.split(REDACTED)]
+        shown = "*".join(parts)
+    elif shown == key:
+        return
+    shown = re.sub(r"\s", "?", shown)  # a match holds no spaces
+    hint = instead(shown if any(ch.isalnum() for ch in shown) else "")
+    raise ValueError(
+        "this check key looks like a secret, so it is hidden in the notices and not stored: "
+        f"{hint}give the check a key that does not look like one"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -433,7 +445,7 @@ def set_knob(
     reason = _text(reason, "reason", limit=MAX_REASON, required=False)
     part, spec = _spec(source, name, _store(store))
     new = _validated(spec, value, f"{source}: {name}")
-    with _change(store, source) as (store, doc):
+    with _change(store, source) as (doc, records):
         bucket = doc[_PARTS[part]]
         if part == "policy":
             current = Policy.from_mapping(stored_policy(source, store=store))
@@ -443,7 +455,9 @@ def set_knob(
             bucket.pop(name, None)
         else:
             bucket[name] = new
-    return _record(store, source, part, name, old, new, by, reason, _now(now))
+        record = _record(source, part, name, old, new, by, reason, _now(now))
+        records.append(record)
+    return record
 
 
 # --------------------------------------------------------------------------- #
@@ -502,11 +516,11 @@ def silence(
     """
     check_source(source)
     match = _text(match, "match", limit=MAX_MATCH)
+    _refuse_secret_key(match, instead=lambda g: f"use the glob {g!r}, or " if g else "")
     if any(ch.isspace() for ch in match):
         raise ValueError(
             f"match must be a check key or a glob, without spaces: {match!r}"
         )
-    _refuse_redacted(match, instead=f"use a glob ({match.replace(REDACTED, '*')!r})")
     reason = _text(reason, "reason", limit=MAX_REASON)
     by = _text(by, "by", limit=MAX_BY)
     now = _now(now)
@@ -537,9 +551,9 @@ def silence(
         "by": by,
         "created": iso_utc(now),
     }
-    with _change(store, source) as (store, doc):
+    with _change(store, source) as (doc, records):
         doc["silences"] = _pruned(doc["silences"], now) + [new]
-    _record(store, source, "silence", sid, None, new, by, reason, now)
+        records.append(_record(source, "silence", sid, None, new, by, reason, now))
     return sid
 
 
@@ -572,17 +586,23 @@ def unsilence(
     by = _text(by, "by", limit=MAX_BY)
     reason = _text(reason, "reason", limit=MAX_REASON, required=False)
     now = _now(now)
-    with _change(store, source) as (store, doc):
-        for i, s in enumerate(doc["silences"]):
+
+    def find(silences) -> tuple[int, Mapping[str, Any]]:
+        for i, s in enumerate(silences):
             if isinstance(s, Mapping) and s.get("id") == id:
                 break
         else:
             raise KeyError(f"{source}: no silence {id!r}")
         if not is_active(s, now):
             raise ValueError(f"{source}: silence {id!r} is not active (ended or expired)")
+        return i, s
+
+    find(_doc(_store(store), source)["silences"])  # refused before any file is made
+    with _change(store, source) as (doc, records):
+        i, s = find(doc["silences"])
         ended = {**s, "ended": iso_utc(now), "ended_by": by}
         doc["silences"][i] = ended
-    _record(store, source, "unsilence", id, dict(s), ended, by, reason, now)
+        records.append(_record(source, "unsilence", id, dict(s), ended, by, reason, now))
     return ended
 
 
@@ -631,7 +651,7 @@ def ack(
         raise ValueError("keys: give a check key, several, or 'all'")
     keys = ["all"] if "all" in keys else [k.strip() for k in keys]
     for k in keys:
-        _refuse_redacted(k, instead="acknowledge 'all'")
+        _refuse_secret_key(k, instead=lambda _: "acknowledge 'all', or ")
     by = _text(by, "by", limit=MAX_BY)
     reason = _text(reason, "reason", limit=MAX_REASON, required=False)
     now = _now(now)
@@ -642,13 +662,13 @@ def ack(
         "by": by,
         "reason": reason,
     }
-    with _change(store, source) as (store, doc):
+    with _change(store, source) as (doc, records):
         doc["acks"] = [
             a
             for a in doc["acks"]
             if isinstance(a, Mapping) and now - ack_epoch(a) < SILENCE_RETENTION_SECONDS
         ] + [new]
-    _record(store, source, "ack", new["id"], None, new, by, reason, now)
+        records.append(_record(source, "ack", new["id"], None, new, by, reason, now))
     return new
 
 
@@ -674,8 +694,8 @@ def acks(source: str, *, store: MutableMapping[str, Any] | None = None) -> list[
 # --------------------------------------------------------------------------- #
 
 
-def _record(store, source, what, name, old, new, by, reason, now) -> dict[str, Any]:
-    record = {
+def _record(source, what, name, old, new, by, reason, now) -> dict[str, Any]:
+    return {
         "ts": iso_utc(now),
         "source": source,
         "what": what,
@@ -685,13 +705,15 @@ def _record(store, source, what, name, old, new, by, reason, now) -> dict[str, A
         "by": by,
         "reason": reason,
     }
-    stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _keep_record(store, record: Mapping[str, Any]) -> None:
+    stamp = record["ts"].replace("-", "").replace(":", "")
     while True:  # the clock's nanoseconds order two changes made in the same second
-        key = f"{_AUDIT}{source}/{stamp}-{time.time_ns():020d}"
+        key = f"{_AUDIT}{record['source']}/{stamp}-{time.time_ns():020d}"
         if key not in store:
             break
     store[key] = record
-    return record
 
 
 def audit(

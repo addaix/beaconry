@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 import os
+import time
 from collections.abc import Iterator, MutableMapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -51,26 +52,50 @@ def default_store(kind: str) -> MutableMapping[str, Any]:
     return json_store(beaconry_home() / kind)
 
 
+#: How long to wait for another process's change, which takes milliseconds.
+LOCK_WAIT_SECONDS = 5.0
+
+
 @contextmanager
 def process_lock(name: str) -> Iterator[None]:
     """Hold the lock ``name`` of the data root: one process at a time gets past it.
 
-    A lock that cannot be had (no ``fcntl``, a file system without locks) is reported and
-    passed: losing a race is rare, and refusing every change would be worse.
+    A lock that cannot be had (no ``fcntl``, a file system without locks, a holder that
+    does not let go) is reported and passed: losing a race is rare, and refusing every
+    change would be worse.
     """
-    path = beaconry_home() / "locks" / f"{name}.lock"
+    file = None
     try:
-        import fcntl
-
-        path.parent.mkdir(parents=True, exist_ok=True)
-        file = open(path, "a")
+        file = _locked_file(beaconry_home() / "locks" / f"{name}.lock")
     except (ImportError, OSError) as e:
         warn(f"no lock on {name!r}, going on without: {type(e).__name__}: {e}")
+    try:
         yield
-        return
-    with file:  # closing it releases the lock
-        try:
-            fcntl.flock(file, fcntl.LOCK_EX)
-        except OSError as e:
-            warn(f"no lock on {name!r}, going on without: {type(e).__name__}: {e}")
-        yield
+    finally:
+        if file is not None:
+            import fcntl
+
+            with file:  # unlocked first: a child process may hold the file open too
+                fcntl.flock(file, fcntl.LOCK_UN)
+
+
+def _locked_file(path: Path):
+    """``path`` opened and locked; ``OSError`` when it cannot be, or not soon enough."""
+    import fcntl
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Reading is enough to lock it, and another user may own it.
+    file = open(path) if path.exists() else open(path, "a")
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    try:
+        while True:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return file
+            except BlockingIOError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.02)
+    except BaseException:
+        file.close()
+        raise

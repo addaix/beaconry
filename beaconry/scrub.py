@@ -41,7 +41,7 @@ _NAME = rf"(?:[A-Za-z0-9]+[_.-])*{_SECRET_WORD}(?:[_.-][A-Za-z0-9]+)*"
 _SECRET_KEY = re.compile(rf"(?i)(?:[A-Za-z0-9]+_)*{_SECRET_WORD}(?:_[A-Za-z0-9]+)*")
 _KV = re.compile(
     rf"(?i)(?<![\w.-])({_NAME})(?![\w.-])([\"']?\s*([=:])\s*)"
-    r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;)\]}]+)"
+    r"(\"[^\"\n]*\"|'[^'\n]*'|(?:\[REDACTED\]|[^\s\"',;)\]}])+)"
 )
 _PLAIN_WORD = re.compile(r"[A-Za-z]+")
 
@@ -132,6 +132,8 @@ def scrub_text(text: str, *, secrets: Iterable[str] = ()) -> str:
     'tests passed: 12/12; tokenizer: broken; Deploy token: expires in 3d'
     >>> scrub_text("deployed 0123456789abcdef0123456789abcdef01234567")
     'deployed 0123456789abcdef0123456789abcdef01234567'
+    >>> scrub_text("token=ghp_" + "a1B2" * 6)
+    'token=[REDACTED]'
     >>> scrub_text("short sha 5d044a9 stays")
     'short sha 5d044a9 stays'
     >>> scrub_text("/usr/lib/python3.12/site-packages/some_long_module_name/x.py")

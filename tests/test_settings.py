@@ -6,6 +6,7 @@ import copy
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -35,6 +36,8 @@ from beaconry import (
 )
 from beaconry import __main__ as cli
 from beaconry import settings as st
+from beaconry import stores
+from beaconry.stores import json_store
 
 T0 = 1_800_000_000
 HOUR = 3600
@@ -231,16 +234,87 @@ def test_two_changes_made_at_once_are_both_kept(store):
     assert knob("box", "recover_ticks", store=slow) == 5
 
 
-def test_changes_made_by_several_processes_are_all_kept(tmp_path):
-    code = (
-        "import sys; from beaconry import silence\n"
-        "for i in range(8): silence('box', f'{sys.argv[1]}:{i}', for_='1h', reason='r', by='a')"
+def _process(code: str, home, *args) -> subprocess.Popen:
+    """A Python process on ``home``, returned once it said something."""
+    p = subprocess.Popen(
+        [sys.executable, "-c", code, *args],
+        env={**os.environ, "BEACONRY_HOME": str(home)},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
     )
-    env = {**os.environ, "BEACONRY_HOME": str(tmp_path)}
-    running = [subprocess.Popen([sys.executable, "-c", code, p], env=env) for p in "abc"]
+    assert p.stdout.readline()
+    return p
+
+
+def test_changes_made_by_several_processes_are_all_kept(tmp_path):
+    code = """
+import sys
+from beaconry import set_knob, silence
+print("ready", flush=True)
+sys.stdin.readline()
+for i in range(25):
+    silence("box", f"{sys.argv[1]}:{i}", for_="1h", reason="r", by="a")
+    set_knob("box", "recover_ticks", 10 * int(sys.argv[1]) + i % 9 + 2, by="a")
+"""
+    running = [_process(code, tmp_path, p) for p in "123"]
+    for p in running:  # all are loaded: start them together
+        p.stdin.write("go\n")
+        p.stdin.flush()
     assert [p.wait(60) for p in running] == [0, 0, 0]
     doc = json.loads((tmp_path / "settings" / "box.json").read_text())
-    assert len({s["match"] for s in doc["silences"]}) == 24
+    assert len({s["match"] for s in doc["silences"]}) == 75
+    records = audit("box", limit=None, store=json_store(tmp_path / "settings"))[::-1]
+    knobs_set = [r for r in records if r["what"] == "policy"]
+    assert [r["old"] for r in knobs_set[1:]] == [r["new"] for r in knobs_set[:-1]]
+
+
+_HOLD = """
+import os, sys, time
+from beaconry.stores import process_lock
+with process_lock("settings-box"):
+    child = os.fork() if sys.argv[1] == "fork" else 1
+    if child:
+        print("held", flush=True)
+        sys.stdin.readline()
+    else:
+        time.sleep(60)
+print("released", flush=True)
+sys.stdin.readline()
+os.kill(child, 9) if child > 1 else None
+"""
+
+
+def test_a_change_waits_only_so_long_for_another_process(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    monkeypatch.setattr(stores, "LOCK_WAIT_SECONDS", 0.1)
+    holder = _process(_HOLD, tmp_path, "alone")
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert "going on without" in capsys.readouterr().err
+    holder.communicate("\n\n", timeout=30)
+    silence("box", "db", for_="1h", reason="r", by="a")
+    assert capsys.readouterr().err == "" and len(silences("box")) == 2
+
+
+def test_a_child_process_does_not_keep_the_lock(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    monkeypatch.setattr(stores, "LOCK_WAIT_SECONDS", 0.5)
+    holder = _process(_HOLD, tmp_path, "fork")
+    holder.stdin.write("\n")
+    holder.stdin.flush()
+    assert holder.stdout.readline() == "released\n"
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert capsys.readouterr().err == ""
+    holder.communicate("\n", timeout=30)
+
+
+def test_a_refused_change_makes_no_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    with pytest.raises(KeyError):
+        unsilence("box", "s-00000000", by="o")
+    with pytest.raises(ValueError):
+        set_knob("box", "recover_ticks", 0, by="o")
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_lock_that_cannot_be_had_does_not_stop_a_change(tmp_path, monkeypatch, capsys):
@@ -251,20 +325,47 @@ def test_a_lock_that_cannot_be_had_does_not_stop_a_change(tmp_path, monkeypatch,
     assert "going on without" in capsys.readouterr().err
 
 
-def test_a_key_the_notice_hides_is_refused_with_what_to_use_instead(store):
-    """A key such as token:gh-1 is hidden in the history, so the page offers its hidden
-    form: taken as a silence, it would match no check."""
+_FAKE = "ghp_" + "a1B2" * 6
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "token:gh-1",
+        f"token:{_FAKE}",
+        f"api_key={_FAKE}",
+        f"box:{_FAKE}:age",
+        "svc[1]:token=abc1",
+        "a*b token:x1",
+    ],
+)
+def test_the_glob_offered_for_a_hidden_key_covers_its_check(store, key):
+    """The page offers the key as the notice shows it, hidden: as a silence it would match
+    no check. In clear, a key that looks like a secret is not stored either."""
     sent = []
-    _tick([Check("token:gh-1", "Token", WARN, "expires")], store, sent, now=T0)
+    _tick([Check(key, "Check", WARN, "v")], store, sent, now=T0)
     shown = sent[0].checks[0]["key"]
-    assert "gh-1" not in shown
-    with pytest.raises(ValueError, match=r"use a glob \('token:\*'\)"):
+    before = copy.deepcopy(store)
+    with pytest.raises(ValueError, match="looks like a secret") as refusal:
         silence("box", shown, for_="4h", reason="r", by="o", store=store)
-    with pytest.raises(ValueError, match="acknowledge 'all'"):
-        st.ack("box", [shown], by="o", store=store)
-    assert silences("box", store=store) == [] and st.acks("box", store=store) == []
-    sid = silence("box", "token:*", for_="4h", reason="r", by="o", store=store)
-    assert st.silenced_by("token:gh-1", silences("box", store=store), 0) == sid
+    for text in (shown, key):
+        with pytest.raises(ValueError, match="acknowledge 'all'"):
+            st.ack("box", [text], by="o", store=store)
+    with pytest.raises(ValueError) as in_clear:
+        silence("box", key, for_="4h", reason="r", by="o", store=store)
+    assert store == before and key not in str(in_clear.value)
+    offered = re.search(r"use the glob '(.*?)', or", str(refusal.value)).group(1)
+    sid = silence("box", offered, for_="4h", reason="r", by="o", store=store)
+    active = silences("box", store=store)
+    assert st.silenced_by(key, active, 0) == sid
+    assert st.silenced_by("disk", active, 0) is None
+
+
+def test_no_glob_is_offered_for_a_key_hidden_whole(store):
+    for match in ("[REDACTED]", _FAKE):
+        with pytest.raises(ValueError, match="looks like a secret") as refusal:
+            silence("box", match, for_="4h", reason="r", by="o", store=store)
+        assert "glob" not in str(refusal.value)
 
 
 # --------------------------------------------------------------------------- #
