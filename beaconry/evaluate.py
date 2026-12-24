@@ -26,6 +26,10 @@ The rules (one standing policy, by level: see :data:`~beaconry.model.LEVELS`):
   back below critical rejoins the alert silently.
 - **Reminders with backoff.** An open alert is re-sent after ``renotify_hours``, then
   twice that, capped at ``renotify_max_hours``, with the current values.
+- **Unanswered alerts.** A failed delivery may have arrived all the same (the relay
+  answered too late), so what it said counts as possibly told: a check that clears before
+  a delivery works is announced as resolved, one that still fails is news, and a critical
+  one can be acknowledged.
 - **Retry backoff.** A failed push of the same message is retried at most every
   ``retry_minutes``; a different message is tried at once.
 - **Silences.** A check covered by an active silence is treated like info, and leaves
@@ -235,7 +239,10 @@ def evaluate(
     }
     actionable = {k: v for k, v in levels.items() if v != INFO}
     alerted = _migrate_alerted(_dict(state.get("alerted")), levels, by_key, level)
-    told_critical = [k for k, v in alerted.items() if v == CRITICAL]
+    # What a failed push announced: it may have arrived, so nothing here counts as told.
+    unanswered = {k: v for k, v in _dict(state.get("unanswered")).items() if v in LEVELS}
+    told_critical = critical_keys({"alerted": alerted})
+    maybe_critical = critical_keys({"unanswered": unanswered})
     last_run = _int(state.get("checked")) or last_push
     if state.get("legacy") and not alerted:
         # The one-line state kept no per-check record: adopt what fails now as already
@@ -244,36 +251,53 @@ def evaluate(
     # A silenced check leaves the record of what was told, with no "resolved": adding a
     # silence sends nothing, and if it still fails when the silence ends, it is news.
     alerted = {k: v for k, v in alerted.items() if k not in silenced}
+    unanswered = {k: v for k, v in unanswered.items() if k not in silenced}
     streaks = _dict(state.get("ok_streak"))
     resolved_at = _dict(state.get("resolved_at"))
-    pending = [x for x in state.get("pending_resolved") or [] if isinstance(x, dict)]
+    pending = [
+        x
+        for x in state.get("pending_resolved") or []
+        if isinstance(x, dict) and isinstance(x.get("key"), str)
+    ]
 
     def name(k):
         return by_key[k].label if k in by_key else k
+
+    # Acknowledged: an ack made since the last run covers the checks then critical, and
+    # lasts while they stay critical. One whose push got no answer may be unknown to whoever
+    # answers "all" to another alert: it is covered by its key only.
+    acked = _dict(state.get("acked"))
+    for a in acks:
+        t = ack_epoch(a)
+        if t > last_run:
+            named = a.get("keys") or ()
+            covered = [k for k in told_critical + maybe_critical if k in named]
+            if "all" in named:
+                covered += told_critical
+            acked.update({k: int(t) for k in covered})
+    acked = {k: t for k, t in acked.items() if actionable.get(k) == CRITICAL}
+    known = {k: unanswered.pop(k) for k in acked if k in unanswered}
+    if known and not alerted:
+        remind_ts = now  # the first the person knows of: its reminders start here
+    alerted.update(known)
 
     # Hysteresis: an alerted check that is no longer actionable counts good runs. One
     # that vanished from the run entirely is not held: nothing will report it good again.
     streaks = {
         k: _int(streaks.get(k)) + 1
-        for k in alerted
+        for k in {**alerted, **unanswered}
         if k not in actionable and k in by_key
     }
     held = {k for k, n in streaks.items() if n < recover_ticks}
-    for k in [k for k in alerted if k not in actionable and k not in held]:
-        pending.append({"key": k, "label": name(k), "level": alerted.pop(k)})
-        resolved_at[k] = now
+    for k in {**alerted, **unanswered}:
+        if k in actionable or k in held:
+            continue
+        told, maybe = alerted.pop(k, None), unanswered.pop(k, None)
+        pending.append({"key": k, "label": name(k), "level": maybe or told})
+        if told:  # else it may never have been said: failing again, it is news
+            resolved_at[k] = now
         streaks.pop(k, None)
     resolved_at = {k: t for k, t in resolved_at.items() if now - _int(t) < renotify}
-
-    # Acknowledged: an ack made since the last run covers the checks the record then
-    # held as critical; it lasts while they stay critical.
-    acked = _dict(state.get("acked"))
-    for a in acks:
-        t = ack_epoch(a)
-        if t > last_run:
-            keys = a.get("keys") or ()
-            acked.update({k: int(t) for k in told_critical if "all" in keys or k in keys})
-    acked = {k: t for k, t in acked.items() if actionable.get(k) == CRITICAL}
 
     # News: a check not told about, or one that became critical. One that resolved
     # recently and is back below critical rejoins silently (a flap).
@@ -291,6 +315,12 @@ def evaluate(
     for k in rejoined:
         alerted[k] = actionable[k]
         pending = [p for p in pending if p.get("key") != k]
+    for p in [p for p in pending if p.get("key") in actionable]:
+        # It fails again before its "resolved" went out: it may still have to be said.
+        pending.remove(p)
+        unanswered.setdefault(p["key"], p.get("level") or NEEDS_ACTION)
+    # As high as each is now: an ack covers what is critical, not what once was.
+    unanswered = {k: actionable.get(k, v) for k, v in unanswered.items()}
     loud = [k for k, lvl in actionable.items() if lvl == CRITICAL and k not in acked]
 
     def body_lines(*, resolved_line: bool = True) -> str:
@@ -308,10 +338,15 @@ def evaluate(
             lines.append("Critical repeats on every run until fixed or acknowledged.")
         return "\n".join(lines)
 
-    def persisted(alerted, pending, *, pushed=False, reminder=False) -> dict[str, Any]:
+    def persisted(
+        alerted, pending, unanswered, *, pushed=False, reminder=False
+    ) -> dict[str, Any]:
         pending = [] if pushed else list(pending)  # a push tells what was resolved
         out = dict(state)
         out.pop("legacy", None)
+        out.pop("unanswered", None)
+        if unanswered:
+            out["unanswered"] = dict(unanswered)
         if alerted or held or pending or "sig" in state:
             out["sig"] = (
                 "OK"
@@ -331,7 +366,7 @@ def evaluate(
         )
         return out
 
-    quiet = persisted(alerted, pending)
+    quiet = persisted(alerted, pending, unanswered)
 
     def push(kind, title, body, priority, tags, *, told, about=(), reminder=False):
         sig = _hash([title, str(sorted(actionable))])
@@ -353,11 +388,15 @@ def evaluate(
                 if c.key in silenced
             ],
         )
-        sent = persisted(told, pending, pushed=True, reminder=reminder)
+        # This push tells every check that fails now; one still recovering is not settled.
+        unsettled = {k: v for k, v in unanswered.items() if k in held}
+        sent = persisted(told, pending, unsettled, pushed=True, reminder=reminder)
         sent.pop("attempt", None)
         # Recorded as delivered only if delivery worked: a network blip must not
         # silence a real alert. Undelivered, a later run retries.
-        failed = {**quiet, "attempt": {"sig": sig, "ts": now}}
+        maybe_told = {**unanswered, **{k: actionable[k] for k in new}}
+        failed = persisted(alerted, pending, maybe_told)
+        failed["attempt"] = {"sig": sig, "ts": now}
         return Decision(notice, sent, failed)
 
     with_new = {**alerted, **{k: actionable[k] for k in new}}
@@ -436,6 +475,20 @@ def _level(level: Callable[..., Any], c: Check) -> str:
     if lvl not in LEVELS:
         raise ValueError(f"level({c.key!r}) must be one of {LEVELS}, not {lvl!r}")
     return lvl
+
+
+def critical_keys(state: Mapping[str, Any]) -> list[str]:
+    """The checks an acknowledgement by key would cover now: critical at the last run of
+    ``state``, whether their alert was delivered or got no answer. ``"all"`` covers only
+    the delivered ones.
+
+    >>> critical_keys({"alerted": {"a": "critical", "b": "needs-action"}})
+    ['a']
+    >>> critical_keys({"alerted": {}, "unanswered": {"c": "critical"}})
+    ['c']
+    """
+    recorded = [_dict(state.get(part)) for part in ("alerted", "unanswered")]
+    return list({k: None for part in recorded for k, v in part.items() if v == CRITICAL})
 
 
 def _dict(x) -> dict[str, Any]:
