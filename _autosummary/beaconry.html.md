@@ -210,9 +210,10 @@ How alerts are repeated, held and retried.
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
 `keys` is a check key, a list of them, or `"all"`. An acknowledgement covers the
-checks the last run recorded as critical (pushed), while each stays critical: it
-then falls back to reminders, and if it turns critical again later it repeats again.
-Returns the acknowledgement (recorded in the audit).
+checks the last run recorded as critical (`"all"`: those whose alert was delivered;
+one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns
+critical again later it repeats again. Returns the acknowledgement (recorded in the
+audit).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

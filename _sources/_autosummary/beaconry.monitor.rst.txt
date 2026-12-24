@@ -10,6 +10,7 @@ beaconry.monitor
    
       adopt_state
       notify
+      read_state
       send_test
       tick
    

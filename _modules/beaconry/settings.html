@@ -890,9 +890,10 @@
 <span class="w">    </span><span class="sd">"""Acknowledge critical checks of ``source``: they stop repeating on every run.</span>
 
 <span class="sd">    ``keys`` is a check key, a list of them, or ``"all"``. An acknowledgement covers the</span>
-<span class="sd">    checks the last run recorded as critical (pushed), while each stays critical: it</span>
-<span class="sd">    then falls back to reminders, and if it turns critical again later it repeats again.</span>
-<span class="sd">    Returns the acknowledgement (recorded in the audit).</span>
+<span class="sd">    checks the last run recorded as critical (``"all"``: those whose alert was delivered;</span>
+<span class="sd">    one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns</span>
+<span class="sd">    critical again later it repeats again. Returns the acknowledgement (recorded in the</span>
+<span class="sd">    audit).</span>
 <span class="sd">    """</span>
     <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
     <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="n">keys</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">keys</span> <span class="ow">or</span> <span class="p">[])</span>
@@ -1091,7 +1092,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=a8acf705"></script>
+</div><script src="../../_static/documentation_options.js?v=7c40b9fe"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

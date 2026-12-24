@@ -27,6 +27,7 @@ of the story.
 | [`adopt_state`](#beaconry.monitor.adopt_state)(raw, \*, source[, state_store, ...])   | Import a monitor's existing alert state (JSON or legacy one-line text) for `source`.   |
 |-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
 | [`notify`](#beaconry.monitor.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.             |
+| [`read_state`](#beaconry.monitor.read_state)(state_store, source)                    | The persisted state, or `{}` when it is missing or unreadable (a torn write).          |
 | [`send_test`](#beaconry.monitor.send_test)(source, \*[, history, send, scrub, ...]) | Send and record a "monitoring is live" test notice for `source`.                       |
 | [`tick`](#beaconry.monitor.tick)(checks, \*, source[, history, ...])           | Evaluate `checks` for `source`; send, record and return the notice due, if any.        |
 
@@ -53,6 +54,13 @@ may already have been delivered.
 
 * **Return type:**
   [`Notice`](beaconry.model.html.md#beaconry.model.Notice)
+
+### beaconry.monitor.read_state(state_store, source)
+
+The persisted state, or `{}` when it is missing or unreadable (a torn write).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.monitor.send_test(source, `*`, history=None, send=None, scrub=None, now=None, secrets=(), label=None)
 

@@ -1,4 +1,4 @@
-> built 2026-12-24 18:14 UTC from 7790e80 (main) · beaconry 0.0.19. Details: build_info.json
+> built 2026-12-24 18:29 UTC from ea374c6 (main) · beaconry 0.0.20. Details: build_info.json
 
 # index.html.md
 
@@ -120,6 +120,7 @@ Every failing check has a level: **info** (never pushed: an agent handles it, or
 - **Hysteresis and flap guard.** A check must stay ok for 3 runs before it counts as cleared; one that cleared in the last 6 hours (`renotify_hours`) and comes back below critical rejoins the alert silently.
 - **Reminders with backoff.** An open alert is re-sent after 6 h, then 12 h, then every 24 h, with the current values.
 - **Retry backoff.** A failed push of the same message is retried at most every 30 minutes, and recorded either way; a different message is tried at once.
+- **Unanswered alerts.** A failed push may have arrived all the same, when the relay answers too late. A check it named that then clears is announced as resolved, one that still fails is pushed again, and a critical one can be acknowledged before the retry (by its key: `all` covers only what was delivered). An acknowledgement that would cover nothing (the check was not critical at the last run) is refused.
 - **Silences.** A silenced check is treated like info and leaves the alert without a “resolved”; see “Tune it” above.
 
 ## Upgrading from 0.0.11 or earlier
@@ -349,9 +350,10 @@ How alerts are repeated, held and retried.
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
 `keys` is a check key, a list of them, or `"all"`. An acknowledgement covers the
-checks the last run recorded as critical (pushed), while each stays critical: it
-then falls back to reminders, and if it turns critical again later it repeats again.
-Returns the acknowledgement (recorded in the audit).
+checks the last run recorded as critical (`"all"`: those whose alert was delivered;
+one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns
+critical again later it repeats again. Returns the acknowledgement (recorded in the
+audit).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1371,6 +1373,7 @@ of the story.
 | [`adopt_state`](_autosummary/beaconry.monitor.html.md#beaconry.monitor.adopt_state)(raw, \*, source[, state_store, ...])   | Import a monitor's existing alert state (JSON or legacy one-line text) for `source`.   |
 |-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
 | [`notify`](_autosummary/beaconry.monitor.html.md#beaconry.monitor.notify)(notice, \*[, send, history, scrub, ...])    | Scrub, send and record one notice; return it with its `id` and `delivery`.             |
+| [`read_state`](_autosummary/beaconry.monitor.html.md#beaconry.monitor.read_state)(state_store, source)                    | The persisted state, or `{}` when it is missing or unreadable (a torn write).          |
 | [`send_test`](_autosummary/beaconry.monitor.html.md#beaconry.monitor.send_test)(source, \*[, history, send, scrub, ...]) | Send and record a "monitoring is live" test notice for `source`.                       |
 | [`tick`](_autosummary/beaconry.monitor.html.md#beaconry.monitor.tick)(checks, \*, source[, history, ...])           | Evaluate `checks` for `source`; send, record and return the notice due, if any.        |
 
@@ -1397,6 +1400,13 @@ may already have been delivered.
 
 * **Return type:**
   [`Notice`](_autosummary/beaconry.model.html.md#beaconry.model.Notice)
+
+### beaconry.monitor.read_state(state_store, source)
+
+The persisted state, or `{}` when it is missing or unreadable (a torn write).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### beaconry.monitor.send_test(source, `*`, history=None, send=None, scrub=None, now=None, secrets=(), label=None)
 
@@ -1611,9 +1621,10 @@ The keys a knob declaration may hold (`default` and `type` are required).
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
 `keys` is a check key, a list of them, or `"all"`. An acknowledgement covers the
-checks the last run recorded as critical (pushed), while each stays critical: it
-then falls back to reminders, and if it turns critical again later it repeats again.
-Returns the acknowledgement (recorded in the audit).
+checks the last run recorded as critical (`"all"`: those whose alert was delivered;
+one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns
+critical again later it repeats again. Returns the acknowledgement (recorded in the
+audit).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1875,7 +1886,8 @@ Reading another host’s history failed (ssh, the remote command, or its reply).
 
 Acknowledge a critical check of `source` (`key`, or `all`): it stops
 repeating on every run and falls back to slow reminders until it clears. If it
-turns critical again later, it repeats again. Returns the acknowledgement.
+turns critical again later, it repeats again. Returns the acknowledgement. Refused
+when it would cover nothing: the check was not critical at the source’s last run.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1993,18 +2005,18 @@ End the silence `id` of `source` now; returns it, marked ended.
 
 # About this build
 
-This documentation was built on **2026-12-24 18:14 UTC** from commit 7790e80 on branch main, for **beaconry 0.0.19** (from pyproject.toml).
+This documentation was built on **2026-12-24 18:29 UTC** from commit ea374c6 on branch main, for **beaconry 0.0.20** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.19) is behind the latest release on PyPI (0.0.20): `pip install beaconry` gives newer code than these docs describe.
+- The documented version (0.0.20) is behind the latest release on PyPI (0.0.21): `pip install beaconry` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 7790e804b9c5887c136d1d0bc661ac61c0b9b995 |
+| Commit              | ea374c6b914768151762428de4faa8a88f8ace69 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2015,9 +2027,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51641465238                                                                   |
+| Run          | 51643822499                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 7790e804b9c5887c136d1d0bc661ac61c0b9b995 (in the history of the built commit) |
+| Event commit | ea374c6b914768151762428de4faa8a88f8ace69 (in the history of the built commit) |
 
 ## Tools
 
@@ -2042,13 +2054,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.20, newer than the documented version (0.0.19).
+Latest release: 0.0.21, newer than the documented version (0.0.20).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 7790e804b9c5887c136d1d0bc661ac61c0b9b995
+git checkout ea374c6b914768151762428de4faa8a88f8ace69
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

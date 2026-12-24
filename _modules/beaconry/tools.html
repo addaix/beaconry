@@ -271,10 +271,15 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span> <span class="k">as</span> <span class="n">_settings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.evaluate</span><span class="w"> </span><span class="kn">import</span> <span class="n">critical_keys</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">History</span><span class="p">,</span> <span class="n">check_source</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">notice_level</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.monitor</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_state</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.scrub</span><span class="w"> </span><span class="kn">import</span> <span class="n">scrub_text</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.stores</span><span class="w"> </span><span class="kn">import</span> <span class="n">beaconry_home</span><span class="p">,</span> <span class="n">default_store</span>
 
 
 <div class="viewcode-block" id="RemoteError">
@@ -525,6 +530,44 @@
 
 
 
+<span class="c1">#: A state older than this is not the one the source's monitor keeps now.</span>
+<span class="n">_STATE_IN_USE_SECONDS</span> <span class="o">=</span> <span class="mi">86400</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_ack_covers</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``ValueError`` when an acknowledgement of ``key`` would cover no check.</span>
+
+<span class="sd">    Reads the state the monitor's last run left in the default store. A source with no</span>
+<span class="sd">    recent record (its monitor keeps its state elsewhere) is not checked.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">beaconry_home</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"state"</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>  <span class="c1"># reading must not create the folder</span>
+        <span class="k">return</span>
+    <span class="n">state</span> <span class="o">=</span> <span class="n">read_state</span><span class="p">(</span><span class="n">default_store</span><span class="p">(</span><span class="s2">"state"</span><span class="p">),</span> <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">))</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">age</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="nb">float</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="s2">"checked"</span><span class="p">])</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span>
+    <span class="k">if</span> <span class="n">age</span> <span class="o">&gt;</span> <span class="n">_STATE_IN_USE_SECONDS</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">critical</span> <span class="o">=</span> <span class="n">critical_keys</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+    <span class="n">then</span> <span class="o">=</span> <span class="n">scrub_text</span><span class="p">(</span><span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">critical</span><span class="p">))</span> <span class="ow">or</span> <span class="s2">"none"</span>
+    <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"all"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">critical</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">critical_keys</span><span class="p">({</span><span class="s2">"alerted"</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)}):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: 'all' covers only critical alerts that were delivered, and "</span>
+                <span class="sa">f</span><span class="s2">"these got no answer: </span><span class="si">{</span><span class="n">then</span><span class="si">}</span><span class="s2">; acknowledge them by key"</span>
+            <span class="p">)</span>
+        <span class="n">covers</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">critical</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">covers</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">in</span> <span class="n">critical</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">covers</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: nothing to acknowledge for </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">: it was not critical at the "</span>
+            <span class="sa">f</span><span class="s2">"last run (critical then: </span><span class="si">{</span><span class="n">then</span><span class="si">}</span><span class="s2">); if its alert has just arrived, try again "</span>
+            <span class="s2">"in a moment"</span>
+        <span class="p">)</span>
+
+
 <div class="viewcode-block" id="ack">
 <a class="viewcode-back" href="../../_autosummary/beaconry.tools.html#beaconry.tools.ack">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">ack</span><span class="p">(</span>
@@ -537,10 +580,12 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops</span>
 <span class="sd">    repeating on every run and falls back to slow reminders until it clears. If it</span>
-<span class="sd">    turns critical again later, it repeats again. Returns the acknowledgement.</span>
+<span class="sd">    turns critical again later, it repeats again. Returns the acknowledgement. Refused</span>
+<span class="sd">    when it would cover nothing: the check was not critical at the source's last run.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"ack"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span>
+    <span class="n">_check_ack_covers</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_settings</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span></div>
 
 
@@ -596,7 +641,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=a8acf705"></script>
+</div><script src="../../_static/documentation_options.js?v=7c40b9fe"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
