@@ -11,8 +11,11 @@ from __future__ import annotations
 
 from typing import Any
 import os
-from collections.abc import MutableMapping
+from collections.abc import Iterator, MutableMapping
+from contextlib import contextmanager
 from pathlib import Path
+
+from beaconry.util import warn
 
 _SUFFIX = ".json"
 
@@ -46,3 +49,28 @@ def json_store(rootdir: str | os.PathLike[str]) -> MutableMapping[str, Any]:
 def default_store(kind: str) -> MutableMapping[str, Any]:
     """The default store for ``kind`` (``"history"`` or ``"state"``) under the data root."""
     return json_store(beaconry_home() / kind)
+
+
+@contextmanager
+def process_lock(name: str) -> Iterator[None]:
+    """Hold the lock ``name`` of the data root: one process at a time gets past it.
+
+    A lock that cannot be had (no ``fcntl``, a file system without locks) is reported and
+    passed: losing a race is rare, and refusing every change would be worse.
+    """
+    path = beaconry_home() / "locks" / f"{name}.lock"
+    try:
+        import fcntl
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file = open(path, "a")
+    except (ImportError, OSError) as e:
+        warn(f"no lock on {name!r}, going on without: {type(e).__name__}: {e}")
+        yield
+        return
+    with file:  # closing it releases the lock
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX)
+        except OSError as e:
+            warn(f"no lock on {name!r}, going on without: {type(e).__name__}: {e}")
+        yield

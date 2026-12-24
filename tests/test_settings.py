@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import copy
 import io
 import json
+import os
 import subprocess
-from contextlib import redirect_stdout
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout, suppress
 
 import pytest
 
@@ -189,6 +194,77 @@ def test_reading_never_creates_the_settings_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
     assert st.view("box")["knobs"] == {} and silences("box") == []
     assert not (tmp_path / "settings").exists()
+
+
+class _SlowStore(dict):
+    """A store where two readers of a source's document wait for each other, if they can."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.both_read = threading.Barrier(2, timeout=0.3)
+
+    def get(self, key, default=None):
+        value = copy.deepcopy(super().get(key, default))
+        if key == "box":
+            with suppress(threading.BrokenBarrierError):
+                self.both_read.wait()
+        return value
+
+
+def test_two_changes_made_at_once_are_both_kept(store):
+    sid = silence("box", "disk", for_="1h", reason="r", by="a", store=store)
+    slow = _SlowStore(store)
+    by = {"by": "ops", "store": slow}
+    changes = [
+        lambda: silence("box", "svc:*", for_="4h", reason="upgrade", **by),
+        lambda: unsilence("box", sid, **by),
+        lambda: st.ack("box", "db", **by),
+        lambda: set_knob("box", "disk_warn_pct", 90, **by),
+        lambda: set_knob("box", "recover_ticks", 5, **by),
+    ]
+    with ThreadPoolExecutor(len(changes)) as pool:
+        for done in [pool.submit(change) for change in changes]:
+            done.result()
+    assert [s["match"] for s in silences("box", store=slow)] == ["svc:*"]
+    assert [a["keys"] for a in st.acks("box", store=slow)] == [["db"]]
+    assert knob("box", "disk_warn_pct", store=slow) == 90
+    assert knob("box", "recover_ticks", store=slow) == 5
+
+
+def test_changes_made_by_several_processes_are_all_kept(tmp_path):
+    code = (
+        "import sys; from beaconry import silence\n"
+        "for i in range(8): silence('box', f'{sys.argv[1]}:{i}', for_='1h', reason='r', by='a')"
+    )
+    env = {**os.environ, "BEACONRY_HOME": str(tmp_path)}
+    running = [subprocess.Popen([sys.executable, "-c", code, p], env=env) for p in "abc"]
+    assert [p.wait(60) for p in running] == [0, 0, 0]
+    doc = json.loads((tmp_path / "settings" / "box.json").read_text())
+    assert len({s["match"] for s in doc["silences"]}) == 24
+
+
+def test_a_lock_that_cannot_be_had_does_not_stop_a_change(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BEACONRY_HOME", str(tmp_path))
+    (tmp_path / "locks").write_text("a file where the folder should be")
+    silence("box", "disk", for_="1h", reason="r", by="a")
+    assert [s["match"] for s in silences("box")] == ["disk"]
+    assert "going on without" in capsys.readouterr().err
+
+
+def test_a_key_the_notice_hides_is_refused_with_what_to_use_instead(store):
+    """A key such as token:gh-1 is hidden in the history, so the page offers its hidden
+    form: taken as a silence, it would match no check."""
+    sent = []
+    _tick([Check("token:gh-1", "Token", WARN, "expires")], store, sent, now=T0)
+    shown = sent[0].checks[0]["key"]
+    assert "gh-1" not in shown
+    with pytest.raises(ValueError, match=r"use a glob \('token:\*'\)"):
+        silence("box", shown, for_="4h", reason="r", by="o", store=store)
+    with pytest.raises(ValueError, match="acknowledge 'all'"):
+        st.ack("box", [shown], by="o", store=store)
+    assert silences("box", store=store) == [] and st.acks("box", store=store) == []
+    sid = silence("box", "token:*", for_="4h", reason="r", by="o", store=store)
+    assert st.silenced_by("token:gh-1", silences("box", store=store), 0) == sid
 
 
 # --------------------------------------------------------------------------- #

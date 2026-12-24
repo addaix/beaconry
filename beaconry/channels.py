@@ -20,11 +20,11 @@ import errno
 import os
 import re
 import stat
-import sys
 import uuid
 from collections.abc import Callable
 
 from beaconry.model import Notice
+from beaconry.util import warn
 
 Sender = Callable[[Notice], "tuple[bool, str]"]
 
@@ -476,7 +476,7 @@ def notices_sender(
         except Exception as e:  # noqa: BLE001 - bad settings are a failed delivery
             return False, f"{type(e).__name__}: {e}"
         if ok and failures:
-            print(f"beaconry: partly delivered; {failures}", file=sys.stderr, flush=True)
+            warn(f"partly delivered; {failures}")
         return ok, "" if ok else failures
 
     def secrets() -> tuple[Any, ...]:
