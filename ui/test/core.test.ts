@@ -107,6 +107,50 @@ describe('store', () => {
   });
 });
 
+describe('store, when answers fail or come late', () => {
+  const row = (id: string) => ({ ...summary, id }) as never;
+
+  it('replaces the rows of the old filter when a failed first page is tried again', async () => {
+    const answers = [
+      async () => ({ items: [row('tw/old')], next_cursor: 'c1' }),
+      async () => Promise.reject(new Error('offline')),
+      async () => ({ items: [row('tw/new')], next_cursor: 'c2' }),
+      async () => Promise.reject(new Error('offline')),
+      async () => ({ items: [row('tw/next')], next_cursor: null }),
+    ];
+    const listNotices = vi.fn((_q?: unknown) => answers.shift()!());
+    const s = createBeaconsStore(client({ listNotices }));
+    const ids = () => s.getState().notices.map((n) => n.id);
+    await s.getState().setFilters({});
+    await s.getState().setFilters({ level: 'critical' });
+    expect(s.getState().listStatus).toBe('error');
+    await s.getState().loadMore(); // the list's "Try again"
+    expect(ids()).toEqual(['tw/new']);
+    await s.getState().loadMore(); // a later page that fails is tried again as itself
+    await s.getState().loadMore();
+    expect(ids()).toEqual(['tw/new', 'tw/next']);
+    expect(listNotices.mock.calls[4]![0]).toMatchObject({ level: 'critical', cursor: 'c2' });
+  });
+
+  it.each(['answer', 'failure'])('keeps the audit of the source picked last, whatever a late %s says', async (late) => {
+    let settleFirst!: () => void;
+    const record = (source: string) => ({ source }) as never;
+    const audit = ({ source }: { source?: string } = {}) =>
+      source === 'a'
+        ? new Promise<never[]>((resolve, reject) => {
+            settleFirst = () => (late === 'answer' ? resolve([record('a')]) : reject(new Error('timed out')));
+          })
+        : Promise.resolve([record('b')]);
+    const s = createBeaconsStore(client({ audit }));
+    const first = s.getState().loadAudit('a');
+    await s.getState().loadAudit('b');
+    settleFirst();
+    await first;
+    expect(s.getState().audit.map((r) => r.source)).toEqual(['b']);
+    expect(s.getState().auditStatus).toBe('idle');
+  });
+});
+
 describe('knobs', () => {
   it('picks the widget from the declaration through zodal-dials', () => {
     const fields = knobFields({
