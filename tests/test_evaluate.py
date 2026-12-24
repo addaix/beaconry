@@ -466,6 +466,111 @@ def test_an_ack_covers_a_critical_whose_alert_got_no_answer(alerts, told_before)
     assert alerts.sent[-1][0] == "web1 server recovered"
 
 
+def test_ack_all_does_not_cover_a_critical_the_person_may_not_know_of(alerts):
+    db = Check("db", "DB", CRIT, "down")
+    alerts.run([_svc()], now=T0)
+    alerts.result["ok"] = False
+    alerts.run([_svc(), db], now=T0 + TICK)
+    alerts.result["ok"] = True
+    ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + TICK + 60)
+    alerts.run([_svc(), db], now=T0 + 2 * TICK)
+    assert alerts.sent[-1][0] == "web1 server CRITICAL: DB"
+
+
+def test_ack_all_covers_an_unanswered_critical_when_there_is_no_other(alerts):
+    alerts.result["ok"] = False
+    alerts.run([_svc()], now=T0)
+    alerts.result["ok"] = True
+    ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + 60)
+    for i in range(1, 6):
+        alerts.run([_svc()], now=T0 + i * TICK)
+    assert len(alerts.sent) == 1
+
+
+@pytest.mark.parametrize("told_before", [False, True])
+def test_an_ack_made_after_a_critical_eased_does_not_cover_the_next_one(
+    alerts, told_before
+):
+    if told_before:
+        alerts.run([_disk()], now=T0 - TICK)
+    alerts.result["ok"] = False
+    alerts.run([_disk(CRIT, "95% used")], now=T0)
+    alerts.result["ok"] = True
+    swap = Check("swap", "Swap", WARN, "95% used")
+    alerts.run([_disk(), swap], now=T0 + TICK, policy=Policy(group_minutes=1440))
+    ack(SOURCE, "disk", by="ops", store=alerts.settings, now=T0 + TICK + 60)
+    for i in (2, 3):
+        alerts.run([_disk(CRIT, "95% used")], now=T0 + i * TICK)
+        assert alerts.sent[-1][0] == "web1 server CRITICAL: Disk /"
+    assert len(alerts.sent) >= 3
+
+
+def test_an_ack_does_not_postpone_the_reminder_of_another_check(alerts):
+    alerts.run([_disk()], now=T0)
+    alerts.result["ok"] = False
+    alerts.run([_disk(), _svc()], now=T0 + 5 * HOUR)
+    alerts.result["ok"] = True
+    ack(SOURCE, "svc:caddy", by="o", store=alerts.settings, now=T0 + 5 * HOUR + 60)
+    alerts.run([_disk(), _svc()], now=T0 + 5 * HOUR + TICK)
+    assert len(alerts.sent) == 2
+    alerts.run([_disk(), _svc()], now=T0 + 6 * HOUR)
+    assert "reminder 1" in alerts.sent[-1][0]
+
+
+def test_every_unanswered_alert_is_settled_not_only_the_last(alerts):
+    """The disk's alert gets no answer, then, while it recovers, caddy's does not either."""
+    alerts.policy["p"] = Policy(recover_ticks=2)
+    alerts.result["ok"] = False
+    alerts.run([_disk()], now=T0)
+    alerts.run([_disk(OK), _svc()], now=T0 + TICK)
+    alerts.result["ok"] = True
+    for i in (2, 3, 4):
+        alerts.run([_disk(OK), _svc(OK)], now=T0 + i * TICK)
+    assert [t for t, _, _ in alerts.sent[2:]] == [
+        "web1 server: resolved Disk /",
+        "web1 server recovered",
+    ]
+    assert "(resolved: caddy)" in alerts.sent[-1][1]
+
+
+def test_a_delivered_alert_settles_the_checks_it_names(alerts):
+    alerts.result["ok"] = False
+    alerts.run([_svc()], now=T0)
+    alerts.result["ok"] = True
+    alerts.run([_svc()], now=T0 + HOUR)
+    assert "unanswered" not in alerts.state()
+
+
+def test_an_unanswered_escalation_that_clears_is_resolved_without_waiting(alerts):
+    swap = Check("swap", "Swap", WARN, "95% used")
+    alerts.run([_disk(), swap], now=T0)
+    alerts.result["ok"] = False
+    alerts.run([_disk(CRIT, "95% used"), swap], now=T0 + TICK)
+    alerts.result["ok"] = True
+    alerts.run([_disk(OK), swap], now=T0 + 2 * TICK)
+    assert alerts.sent[-1][0] == "web1 server: resolved Disk /"
+
+
+def test_a_check_that_fails_between_its_recovery_and_the_resolved_is_still_settled(alerts):
+    """Named once in an unanswered alert, it clears, fails and clears again, all within the
+    grouping wait of the disk's push: one "resolved" in the end."""
+    alerts.policy["p"] = Policy(recover_ticks=1, group_minutes=60)
+    app = Check("degraded:x", "App x", CRIT, "down")  # crit, not critical: no group wait
+    app_warn, app_ok = (Check("degraded:x", "App x", s, "v") for s in (WARN, OK))
+    alerts.run([_disk()], now=T0)
+    alerts.result["ok"] = False
+    alerts.run([_disk(), app], now=T0 + TICK)
+    alerts.result["ok"] = True
+    for i, c in enumerate((app_ok, app_warn, app_ok, app_ok, app_ok, app_ok, app_ok), 2):
+        alerts.run([_disk(), c], now=T0 + i * TICK)
+    assert [t for t, _, _ in alerts.sent[2:]] == ["web1 server: resolved App x"]
+
+
+def test_a_hand_edited_pending_record_does_not_stop_the_monitor(alerts):
+    alerts.state_store[SOURCE] = {"pending_resolved": [{"key": ["a"], "label": "A"}, 3]}
+    assert alerts.run([_disk()]).kind == "alert"
+
+
 def test_reminders_show_the_current_values(alerts):
     alerts.run([_connectors("1/7 broken")], now=T0)
     alerts.run([_connectors("4/7 broken")], now=T0 + 6 * HOUR)

@@ -241,7 +241,8 @@ def evaluate(
     alerted = _migrate_alerted(_dict(state.get("alerted")), levels, by_key, level)
     # What a failed push announced: it may have arrived, so nothing here counts as told.
     unanswered = {k: v for k, v in _dict(state.get("unanswered")).items() if v in LEVELS}
-    told_critical = critical_keys({"alerted": alerted, "unanswered": unanswered})
+    told_critical = critical_keys({"alerted": alerted})
+    maybe_critical = critical_keys({"unanswered": unanswered})
     last_run = _int(state.get("checked")) or last_push
     if state.get("legacy") and not alerted:
         # The one-line state kept no per-check record: adopt what fails now as already
@@ -253,23 +254,32 @@ def evaluate(
     unanswered = {k: v for k, v in unanswered.items() if k not in silenced}
     streaks = _dict(state.get("ok_streak"))
     resolved_at = _dict(state.get("resolved_at"))
-    pending = [x for x in state.get("pending_resolved") or [] if isinstance(x, dict)]
+    pending = [
+        x
+        for x in state.get("pending_resolved") or []
+        if isinstance(x, dict) and isinstance(x.get("key"), str)
+    ]
 
     def name(k):
         return by_key[k].label if k in by_key else k
 
-    # Acknowledged: an ack made since the last run covers the checks then critical, in
-    # the record or in a push that got no answer; it lasts while they stay critical.
+    # Acknowledged: an ack made since the last run covers the checks then critical, and
+    # lasts while they stay critical. One whose push got no answer may be unknown to whoever
+    # answers "all" to another alert: "all" covers it only when no critical was delivered.
     acked = _dict(state.get("acked"))
     for a in acks:
         t = ack_epoch(a)
         if t > last_run:
-            keys = a.get("keys") or ()
-            acked.update({k: int(t) for k in told_critical if "all" in keys or k in keys})
+            named = a.get("keys") or ()
+            covered = [k for k in told_critical + maybe_critical if k in named]
+            if "all" in named:
+                covered += told_critical or maybe_critical
+            acked.update({k: int(t) for k in covered})
     acked = {k: t for k, t in acked.items() if actionable.get(k) == CRITICAL}
-    for k in [k for k in acked if k in unanswered]:
-        alerted[k] = unanswered.pop(k)  # whoever acknowledges it was told
-        remind_ts = now
+    known = {k: unanswered.pop(k) for k in acked if k in unanswered}
+    if known and not alerted:
+        remind_ts = now  # the first the person knows of: its reminders start here
+    alerted.update(known)
 
     # Hysteresis: an alerted check that is no longer actionable counts good runs. One
     # that vanished from the run entirely is not held: nothing will report it good again.
@@ -309,6 +319,8 @@ def evaluate(
         # It fails again before its "resolved" went out: it may still have to be said.
         pending.remove(p)
         unanswered.setdefault(p["key"], p.get("level") or NEEDS_ACTION)
+    # As high as each is now: an ack covers what is critical, not what once was.
+    unanswered = {k: actionable.get(k, v) for k, v in unanswered.items()}
     loud = [k for k, lvl in actionable.items() if lvl == CRITICAL and k not in acked]
 
     def body_lines(*, resolved_line: bool = True) -> str:

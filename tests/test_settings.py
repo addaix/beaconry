@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import subprocess
+import time
 from contextlib import redirect_stdout
 
 import pytest
@@ -413,6 +414,26 @@ def test_an_ack_that_covers_nothing_is_refused(home, capsys):
     assert _cli("ack", "box", "svc:web", "--by", "o")[0] == 0
     tick([], source="box", send=lambda n: True, gather=lambda c: {})
     assert _cli("ack", "box", "all", "--by", "o")[0] != 0
+
+
+def test_an_ack_is_taken_when_the_state_cannot_tell(home):
+    """No state here, or an old one: the monitor may keep its own elsewhere."""
+    assert _cli("ack", "box", "svc:web", "--by", "o")[0] == 0
+    assert not (home / "state").exists()
+    checks = [Check("disk", "Disk", "warn", "85%")]
+    quiet = {"send": lambda n: True, "gather": lambda c: {}}
+    tick(checks, source="box", now=time.time() - 2 * 86400, **quiet)
+    assert _cli("ack", "box", "svc:web", "--by", "o")[0] == 0
+    tick(checks, source="box", **quiet)
+    assert _cli("ack", "box", "svc:web", "--by", "o")[0] != 0
+
+
+def test_the_refusal_of_an_ack_hides_what_looks_like_a_secret(home, capsys):
+    checks = [Check("token:gh-1", "Token", "crit", "expired")]
+    tick(checks, source="box", send=lambda n: True, gather=lambda c: {})
+    assert _cli("ack", "box", "disk", "--by", "o")[0] != 0
+    err = capsys.readouterr().err
+    assert "critical then: token:" in err and "gh-1" not in err
 
 
 def test_bad_acks_are_refused(store):
