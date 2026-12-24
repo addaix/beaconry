@@ -266,8 +266,6 @@ def test_settings_are_decided_once_a_file_written_later_is_not_read(
         "https://www.ntfy.sh",
         " https://ntfy.sh ",
         # spellings urllib and the socket layer read as ntfy.sh
-        "<https://ntfy.sh>",
-        "URL:https://ntfy.sh",
         "https://ntfy%2Esh",
         "https://ntfy\u200b.sh",
         "https://nt\u00adfy.sh",
@@ -289,6 +287,19 @@ def test_ntfy_url_naming_the_public_relay_does_not_make_a_file_channel_private(
     (_, _url, body), *_ = seen
     assert body["topic"] == "file-topic"
     assert "Disk" not in json.dumps(body) and "1 issue" not in json.dumps(body)
+
+
+@pytest.mark.parametrize("url", ["<https://ntfy.sh>", "URL:https://ntfy.sh"])
+def test_an_ntfy_url_that_is_no_address_sends_nothing_and_says_so(
+    monkeypatch, notices_home, url
+):
+    seen = []
+    notice = _post_to_ntfy(monkeypatch, seen, notices_home)
+    _settings_file(notices_home, _PHONE)
+    monkeypatch.setenv("NTFY_URL", url)
+    monkeypatch.setenv("NTFY_TOPIC", "env-topic")
+    sent, detail = channels.default_sender()(notice)
+    assert not sent and "$NTFY_URL" in detail and seen == []
 
 
 def test_a_channel_s_own_exposure_wins_over_the_filled_in_private(monkeypatch, notices_home):

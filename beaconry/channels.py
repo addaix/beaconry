@@ -148,6 +148,12 @@ def to_notices_notice(
     )
 
 
+def _is_out(receipt) -> bool:
+    """Whether this copy says what was just sent. A failed update keeps the receipt of the
+    copy already out, status and all, with the error beside it."""
+    return receipt.status in _NOTICES_DELIVERED and not receipt.error
+
+
 def _delivery(receipts) -> tuple[bool, str]:
     """``(ok, failures)`` from the facade's receipts: ok when any copy is out.
 
@@ -160,9 +166,9 @@ def _delivery(receipts) -> tuple[bool, str]:
     failures = "; ".join(
         f"{r.channel}: {r.error or ', '.join(r.notes) or r.status}"
         for r in receipts
-        if r.status not in _NOTICES_DELIVERED
+        if not _is_out(r)
     )
-    return any(r.status in _NOTICES_DELIVERED for r in receipts), failures
+    return any(map(_is_out, receipts)), failures
 
 
 def _notices_secrets(nf) -> tuple[Any, ...]:

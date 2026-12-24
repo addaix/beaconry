@@ -341,3 +341,41 @@ def test_without_thread_every_notice_is_new_and_a_resolution_is_pushed():
         send(_alert())
         send(_alert(kind="resolved", title="box: resolved"))
     assert len({e["notice"].id for e in rec.outbox if e["op"] == "send"}) == 2
+
+
+class UpdatesFail(RecordingChannel):
+    """Takes a new notice; refuses a change to one while ``down``."""
+
+    down = True
+
+    def update(self, *args, **kw):
+        if self.down:
+            raise ConnectionError("relay down")
+        return super().update(*args, **kw)
+
+
+def test_an_update_that_did_not_go_out_is_a_failed_delivery_until_it_does(tmp_path):
+    rec = UpdatesFail("rec")
+    send = _threaded(rec, tmp_path)
+    reminder = _alert(kind="reminder", ts="2026-12-05T00:00:00Z", body="still 91%")
+    with no_network():
+        assert send(_alert()) == (True, "")
+        for _ in range(2):  # the first push is still out, and still says the old thing
+            ok, why = send(reminder)
+            assert ok is False and "relay down" in why
+        rec.down = False
+        assert send(reminder) == (True, "")
+    assert rec.outbox[-1]["notice"].description == "still 91%"
+
+
+def test_an_update_that_reached_one_channel_is_delivered_and_the_other_reported(capsys):
+    good, bad = RecordingChannel("good"), UpdatesFail("bad")
+    nf = Notifier(
+        {"default": ["good", "bad"]}, ledger={}, channels={"good": good, "bad": bad}
+    )
+    send = notices_sender(notifier=nf, thread=True)
+    with no_network():
+        send(_alert())
+        assert send(_alert(kind="reminder", body="still 91%")) == (True, "")
+    err = capsys.readouterr().err
+    assert "partly delivered" in err and "bad" in err and "good" not in err
