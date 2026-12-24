@@ -63,6 +63,7 @@ ValueError: box: disk_warn_pct must be <= 99, not 120
 | [`ack_epoch`](#beaconry.settings.ack_epoch)(a)                                      | The time of acknowledgement `a` (epoch seconds; 0 if unreadable).                                                               |
 | [`acks`](#beaconry.settings.acks)(source, \*[, store])                         | The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).                                                      |
 | [`audit`](#beaconry.settings.audit)([source, since, limit, store])              | Settings changes, newest first: ts, source, what, name, old, new, by, reason.                                                   |
+| [`check_ack_key`](#beaconry.settings.check_ack_key)(key)                                | `ValueError` when `key` looks like a secret: see [`ack()`](#beaconry.settings.ack).                        |
 | [`configured_sources`](#beaconry.settings.configured_sources)(\*[, store])                   | The sources that have declared knobs or stored settings.                                                                        |
 | [`declarations`](#beaconry.settings.declarations)(source, \*[, store])                 | The knobs declared for `source` (name -> spec); `{}` when none are.                                                             |
 | [`declare`](#beaconry.settings.declare)(source, knobs, \*[, store])               | Declare what may be tuned for `source`; returns the normalised declaration.                                                     |
@@ -168,6 +169,13 @@ Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### beaconry.settings.check_ack_key(key)
+
+`ValueError` when `key` looks like a secret: see [`ack()`](#beaconry.settings.ack).
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### beaconry.settings.configured_sources(`*`, store=None)
 

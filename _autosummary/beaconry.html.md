@@ -624,3 +624,4 @@ End silence `id` of `source` now; returns it. It stays listed, as ended.
 | [`settings`](beaconry.settings.html.md#module-beaconry.settings)   | How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.                                               |
 | [`stores`](beaconry.stores.html.md#module-beaconry.stores)       | Where beaconry keeps its data by default: JSON files under one data root.                                                             |
 | [`tools`](beaconry.tools.html.md#module-beaconry.tools)         | The agent-facing tools: plain functions taking and returning JSON-ready data.                                                         |
+| [`util`](beaconry.util.html.md#module-beaconry.util)           | What several modules share: the one time format of every record, and the warning line.                                                |

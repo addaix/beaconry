@@ -15,6 +15,7 @@
 - [beaconry.settings](beaconry.settings.html.md): How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.
 - [beaconry.stores](beaconry.stores.html.md): Where beaconry keeps its data by default: JSON files under one data root.
 - [beaconry.tools](beaconry.tools.html.md): The agent-facing tools: plain functions taking and returning JSON-ready data.
+- [beaconry.util](beaconry.util.html.md): What several modules share: the one time format of every record, and the warning line.
 
 ## Optional
 

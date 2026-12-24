@@ -4,6 +4,12 @@ beaconry.stores
 .. automodule:: beaconry.stores
 
    
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      LOCK_WAIT_SECONDS
+   
    .. rubric:: Functions
 
    .. autosummary::
@@ -11,4 +17,5 @@ beaconry.stores
       beaconry_home
       default_store
       json_store
+      process_lock
    

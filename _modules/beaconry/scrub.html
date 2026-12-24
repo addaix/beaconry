@@ -212,6 +212,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.tools.html">beaconry.tools</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.util.html">beaconry.util</a></li>
 </ul>
 </li>
 </ul>
@@ -292,7 +293,7 @@
 <span class="n">_SECRET_KEY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"(?i)(?:[A-Za-z0-9]+_)*</span><span class="si">{</span><span class="n">_SECRET_WORD</span><span class="si">}</span><span class="s2">(?:_[A-Za-z0-9]+)*"</span><span class="p">)</span>
 <span class="n">_KV</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
     <span class="sa">rf</span><span class="s2">"(?i)(?&lt;![\w.-])(</span><span class="si">{</span><span class="n">_NAME</span><span class="si">}</span><span class="s2">)(?![\w.-])([</span><span class="se">\"</span><span class="s2">']?\s*([=:])\s*)"</span>
-    <span class="sa">r</span><span class="s2">"(</span><span class="se">\"</span><span class="s2">[^</span><span class="se">\"</span><span class="s2">\n]*</span><span class="se">\"</span><span class="s2">|'[^'\n]*'|[^\s</span><span class="se">\"</span><span class="s2">',;)\]}]+)"</span>
+    <span class="sa">r</span><span class="s2">"(</span><span class="se">\"</span><span class="s2">[^</span><span class="se">\"</span><span class="s2">\n]*</span><span class="se">\"</span><span class="s2">|'[^'\n]*'|(?:\[REDACTED\]|[^\s</span><span class="se">\"</span><span class="s2">',;)\]}])+)"</span>
 <span class="p">)</span>
 <span class="n">_PLAIN_WORD</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[A-Za-z]+"</span><span class="p">)</span>
 
@@ -383,6 +384,8 @@
 <span class="sd">    'tests passed: 12/12; tokenizer: broken; Deploy token: expires in 3d'</span>
 <span class="sd">    &gt;&gt;&gt; scrub_text("deployed 0123456789abcdef0123456789abcdef01234567")</span>
 <span class="sd">    'deployed 0123456789abcdef0123456789abcdef01234567'</span>
+<span class="sd">    &gt;&gt;&gt; scrub_text("token=ghp_" + "a1B2" * 6)</span>
+<span class="sd">    'token=[REDACTED]'</span>
 <span class="sd">    &gt;&gt;&gt; scrub_text("short sha 5d044a9 stays")</span>
 <span class="sd">    'short sha 5d044a9 stays'</span>
 <span class="sd">    &gt;&gt;&gt; scrub_text("/usr/lib/python3.12/site-packages/some_long_module_name/x.py")</span>
@@ -462,7 +465,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=7c40b9fe"></script>
+</div><script src="../../_static/documentation_options.js?v=d500cd98"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

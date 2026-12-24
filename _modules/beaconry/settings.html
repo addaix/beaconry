@@ -212,6 +212,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.stores.html">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.tools.html">beaconry.tools</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/beaconry.util.html">beaconry.util</a></li>
 </ul>
 </li>
 </ul>
@@ -306,15 +307,19 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">secrets</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">_secrets</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span><span class="p">,</span> <span class="n">nullcontext</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">fields</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_source</span><span class="p">,</span> <span class="n">parse_duration</span><span class="p">,</span> <span class="n">parse_since</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Policy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.scrub</span><span class="w"> </span><span class="kn">import</span> <span class="n">REDACTED</span><span class="p">,</span> <span class="n">scrub_text</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.stores</span><span class="w"> </span><span class="kn">import</span> <span class="n">beaconry_home</span><span class="p">,</span> <span class="n">default_store</span><span class="p">,</span> <span class="n">process_lock</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.util</span><span class="w"> </span><span class="kn">import</span> <span class="n">iso_utc</span><span class="p">,</span> <span class="n">warn</span>
 
 <span class="c1">#: The value types a knob may declare.</span>
 <span class="n">KNOB_TYPES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"int"</span><span class="p">,</span> <span class="s2">"float"</span><span class="p">,</span> <span class="s2">"str"</span><span class="p">,</span> <span class="s2">"bool"</span><span class="p">)</span>
@@ -394,15 +399,33 @@
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">store</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.stores</span><span class="w"> </span><span class="kn">import</span> <span class="n">beaconry_home</span><span class="p">,</span> <span class="n">default_store</span>
-
     <span class="k">if</span> <span class="ow">not</span> <span class="n">write</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">beaconry_home</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"settings"</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
         <span class="k">return</span> <span class="p">{}</span>
     <span class="k">return</span> <span class="n">default_store</span><span class="p">(</span><span class="s2">"settings"</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_warn</span><span class="p">(</span><span class="n">msg</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"beaconry: </span><span class="si">{</span><span class="n">msg</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">file</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">,</span> <span class="n">flush</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="c1">#: One settings change at a time in this process (threads of a server, for instance).</span>
+<span class="n">_CHANGING</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">RLock</span><span class="p">()</span>
+
+
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_change</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]]]:</span>
+<span class="w">    </span><span class="sd">"""``(document, records)`` of ``source`` for one change: the document is written back</span>
+<span class="sd">    when it is made, then the audit records the caller put in the list.</span>
+
+<span class="sd">    Every change reads the whole document, edits it and stores it: one at a time, or the</span>
+<span class="sd">    last to write drops what the others did. The default store is also locked between</span>
+<span class="sd">    processes; a caller's own store is guarded within this process only. A change that</span>
+<span class="sd">    raises writes nothing.</span>
+<span class="sd">    """</span>
+    <span class="n">between_processes</span> <span class="o">=</span> <span class="n">process_lock</span><span class="p">(</span><span class="sa">f</span><span class="s2">"settings-</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">with</span> <span class="n">_CHANGING</span><span class="p">,</span> <span class="n">between_processes</span> <span class="ow">or</span> <span class="n">nullcontext</span><span class="p">():</span>
+        <span class="n">doc</span><span class="p">,</span> <span class="n">records</span> <span class="o">=</span> <span class="n">_doc</span><span class="p">(</span><span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">source</span><span class="p">),</span> <span class="p">[]</span>
+        <span class="k">yield</span> <span class="n">doc</span><span class="p">,</span> <span class="n">records</span>
+        <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">store</span><span class="p">[</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">doc</span>
+        <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">records</span><span class="p">:</span>
+            <span class="n">_keep_record</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">record</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_doc</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -424,10 +447,6 @@
     <span class="k">return</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_iso</span><span class="p">(</span><span class="n">ts</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-    <span class="k">return</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="n">ts</span><span class="p">,</span> <span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">T%H:%M:%SZ"</span><span class="p">)</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_epoch</span><span class="p">(</span><span class="n">iso</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
     <span class="n">dt</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromisoformat</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">iso</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"Z"</span><span class="p">,</span> <span class="s2">"+00:00"</span><span class="p">))</span>
     <span class="k">return</span> <span class="p">(</span><span class="n">dt</span> <span class="k">if</span> <span class="n">dt</span><span class="o">.</span><span class="n">tzinfo</span> <span class="k">else</span> <span class="n">dt</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">))</span><span class="o">.</span><span class="n">timestamp</span><span class="p">()</span>
@@ -443,6 +462,40 @@
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">limit</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> is too long (</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="si">}</span><span class="s2"> &gt; </span><span class="si">{</span><span class="n">limit</span><span class="si">}</span><span class="s2"> characters)"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">value</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_plain_glob</span><span class="p">(</span><span class="n">match</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether nothing in ``match`` looks like a secret but for a wildcard in it.</span>
+
+<span class="sd">    Asked only of a text in which the scrubber hides something. Read both without its</span>
+<span class="sd">    wildcards (``token:a*1``) and piece by piece: joined to its neighbour, a secret may not</span>
+<span class="sd">    be recognised.</span>
+
+<span class="sd">    &gt;&gt;&gt; [_plain_glob(m) for m in ("topic:orders*", "token:a*1", "svc*token:abc1")]</span>
+<span class="sd">    [True, False, False]</span>
+<span class="sd">    """</span>
+    <span class="n">pieces</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[*?]+"</span><span class="p">,</span> <span class="n">match</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">all</span><span class="p">(</span><span class="n">scrub_text</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">==</span> <span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">pieces</span><span class="p">),</span> <span class="o">*</span><span class="n">pieces</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_refuse_secret_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">instead</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``ValueError`` for a check key that looks like a secret, in clear or hidden.</span>
+
+<span class="sd">    In clear it must not be stored. Hidden, as a notice shows it (``token:[REDACTED]``), it</span>
+<span class="sd">    names no check, and as a glob its brackets are a character class. ``instead`` turns the</span>
+<span class="sd">    glob of what may be shown (``""`` when nothing is) into what to do.</span>
+<span class="sd">    """</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="n">scrub_text</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">REDACTED</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">key</span> <span class="ow">and</span> <span class="p">(</span><span class="n">shown</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">REDACTED</span><span class="p">,</span> <span class="s2">"*"</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span> <span class="ow">or</span> <span class="n">_plain_glob</span><span class="p">(</span><span class="n">key</span><span class="p">)):</span>
+        <span class="k">return</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="n">shown</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">REDACTED</span><span class="p">,</span> <span class="s2">"*"</span><span class="p">)</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\s\[]"</span><span class="p">,</span> <span class="s2">"?"</span><span class="p">,</span> <span class="n">shown</span><span class="p">)</span>  <span class="c1"># no spaces in a match, and "[" starts a class</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="n">scrub_text</span><span class="p">(</span><span class="n">shown</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">REDACTED</span><span class="p">,</span> <span class="s2">"*"</span><span class="p">)</span>  <span class="c1"># what is offered is accepted</span>
+    <span class="n">hint</span> <span class="o">=</span> <span class="n">instead</span><span class="p">(</span><span class="n">shown</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">ch</span><span class="o">.</span><span class="n">isalnum</span><span class="p">()</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">shown</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+        <span class="s2">"this check key looks like a secret, so it is hidden in the notices and not stored: "</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">hint</span><span class="si">}</span><span class="s2">give the check a key that does not look like one"</span>
+    <span class="p">)</span>
 
 
 <span class="c1"># --------------------------------------------------------------------------- #</span>
@@ -598,7 +651,7 @@
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_validated</span><span class="p">(</span><span class="n">spec</span><span class="p">,</span> <span class="n">stored</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-        <span class="n">_warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ignoring the stored value: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">; using the default </span><span class="si">{</span><span class="n">spec</span><span class="p">[</span><span class="s1">'default'</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ignoring the stored value: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">; using the default </span><span class="si">{</span><span class="n">spec</span><span class="p">[</span><span class="s1">'default'</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">spec</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span>
 
 
@@ -674,22 +727,21 @@
     <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
     <span class="n">by</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="s2">"by"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_BY</span><span class="p">)</span>
     <span class="n">reason</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">reason</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_REASON</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="n">readable</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
-    <span class="n">part</span><span class="p">,</span> <span class="n">spec</span> <span class="o">=</span> <span class="n">_spec</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">readable</span><span class="p">)</span>
+    <span class="n">part</span><span class="p">,</span> <span class="n">spec</span> <span class="o">=</span> <span class="n">_spec</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">))</span>
     <span class="n">new</span> <span class="o">=</span> <span class="n">_validated</span><span class="p">(</span><span class="n">spec</span><span class="p">,</span> <span class="n">value</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="n">doc</span> <span class="o">=</span> <span class="n">_doc</span><span class="p">(</span><span class="n">readable</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span>
-    <span class="n">bucket</span> <span class="o">=</span> <span class="n">doc</span><span class="p">[</span><span class="n">_PARTS</span><span class="p">[</span><span class="n">part</span><span class="p">]]</span>
-    <span class="k">if</span> <span class="n">part</span> <span class="o">==</span> <span class="s2">"policy"</span><span class="p">:</span>
-        <span class="n">current</span> <span class="o">=</span> <span class="n">Policy</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">stored_policy</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">readable</span><span class="p">))</span>
-        <span class="n">Policy</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">new</span><span class="p">},</span> <span class="n">base</span><span class="o">=</span><span class="n">current</span><span class="p">)</span>  <span class="c1"># the Policy's own rules too</span>
-    <span class="n">old</span> <span class="o">=</span> <span class="n">_effective</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span><span class="p">,</span> <span class="n">bucket</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">new</span> <span class="o">==</span> <span class="n">spec</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]:</span>
-        <span class="n">bucket</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">bucket</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">new</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">store</span><span class="p">[</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">doc</span>
-    <span class="k">return</span> <span class="n">_record</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">part</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">_now</span><span class="p">(</span><span class="n">now</span><span class="p">))</span></div>
+    <span class="k">with</span> <span class="n">_change</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span> <span class="k">as</span> <span class="p">(</span><span class="n">doc</span><span class="p">,</span> <span class="n">records</span><span class="p">):</span>
+        <span class="n">bucket</span> <span class="o">=</span> <span class="n">doc</span><span class="p">[</span><span class="n">_PARTS</span><span class="p">[</span><span class="n">part</span><span class="p">]]</span>
+        <span class="k">if</span> <span class="n">part</span> <span class="o">==</span> <span class="s2">"policy"</span><span class="p">:</span>
+            <span class="n">current</span> <span class="o">=</span> <span class="n">Policy</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">stored_policy</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">))</span>
+            <span class="n">Policy</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">new</span><span class="p">},</span> <span class="n">base</span><span class="o">=</span><span class="n">current</span><span class="p">)</span>  <span class="c1"># the Policy's own rules too</span>
+        <span class="n">old</span> <span class="o">=</span> <span class="n">_effective</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span><span class="p">,</span> <span class="n">bucket</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">new</span> <span class="o">==</span> <span class="n">spec</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]:</span>
+            <span class="n">bucket</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">bucket</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">new</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">_record</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">part</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">_now</span><span class="p">(</span><span class="n">now</span><span class="p">))</span>
+        <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">record</span></div>
 
 
 
@@ -757,6 +809,7 @@
 <span class="sd">    """</span>
     <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
     <span class="n">match</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">match</span><span class="p">,</span> <span class="s2">"match"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_MATCH</span><span class="p">)</span>
+    <span class="n">_refuse_secret_key</span><span class="p">(</span><span class="n">match</span><span class="p">,</span> <span class="n">instead</span><span class="o">=</span><span class="k">lambda</span> <span class="n">g</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"use the glob </span><span class="si">{</span><span class="n">g</span><span class="si">!r}</span><span class="s2">, or "</span> <span class="k">if</span> <span class="n">g</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">ch</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">match</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"match must be a check key or a glob, without spaces: </span><span class="si">{</span><span class="n">match</span><span class="si">!r}</span><span class="s2">"</span>
@@ -776,27 +829,24 @@
         <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"until must be an ISO time, not </span><span class="si">{</span><span class="n">until</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
     <span class="k">if</span> <span class="n">end</span> <span class="o">&lt;=</span> <span class="n">now</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the silence would end in the past (</span><span class="si">{</span><span class="n">_iso</span><span class="p">(</span><span class="n">end</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the silence would end in the past (</span><span class="si">{</span><span class="n">iso_utc</span><span class="p">(</span><span class="n">end</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">end</span> <span class="o">-</span> <span class="n">now</span> <span class="o">&gt;</span> <span class="n">max_seconds</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"a silence lasts at most </span><span class="si">{</span><span class="n">max_seconds</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">86400</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> days; "</span>
             <span class="s2">"for longer, change the check or its knobs"</span>
         <span class="p">)</span>
-    <span class="n">readable</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
-    <span class="n">doc</span> <span class="o">=</span> <span class="n">_doc</span><span class="p">(</span><span class="n">readable</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span>
     <span class="n">sid</span> <span class="o">=</span> <span class="s2">"s-"</span> <span class="o">+</span> <span class="n">_secrets</span><span class="o">.</span><span class="n">token_hex</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
     <span class="n">new</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"id"</span><span class="p">:</span> <span class="n">sid</span><span class="p">,</span>
         <span class="s2">"match"</span><span class="p">:</span> <span class="n">match</span><span class="p">,</span>
-        <span class="s2">"until"</span><span class="p">:</span> <span class="n">_iso</span><span class="p">(</span><span class="n">end</span><span class="p">),</span>
+        <span class="s2">"until"</span><span class="p">:</span> <span class="n">iso_utc</span><span class="p">(</span><span class="n">end</span><span class="p">),</span>
         <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">,</span>
         <span class="s2">"by"</span><span class="p">:</span> <span class="n">by</span><span class="p">,</span>
-        <span class="s2">"created"</span><span class="p">:</span> <span class="n">_iso</span><span class="p">(</span><span class="n">now</span><span class="p">),</span>
+        <span class="s2">"created"</span><span class="p">:</span> <span class="n">iso_utc</span><span class="p">(</span><span class="n">now</span><span class="p">),</span>
     <span class="p">}</span>
-    <span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_pruned</span><span class="p">(</span><span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">],</span> <span class="n">now</span><span class="p">)</span> <span class="o">+</span> <span class="p">[</span><span class="n">new</span><span class="p">]</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">store</span><span class="p">[</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">doc</span>
-    <span class="n">_record</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="s2">"silence"</span><span class="p">,</span> <span class="n">sid</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">_change</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span> <span class="k">as</span> <span class="p">(</span><span class="n">doc</span><span class="p">,</span> <span class="n">records</span><span class="p">):</span>
+        <span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_pruned</span><span class="p">(</span><span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">],</span> <span class="n">now</span><span class="p">)</span> <span class="o">+</span> <span class="p">[</span><span class="n">new</span><span class="p">]</span>
+        <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_record</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="s2">"silence"</span><span class="p">,</span> <span class="n">sid</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">sid</span></div>
 
 
@@ -832,20 +882,23 @@
     <span class="n">by</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="s2">"by"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_BY</span><span class="p">)</span>
     <span class="n">reason</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">reason</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_REASON</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">now</span> <span class="o">=</span> <span class="n">_now</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>
-    <span class="n">readable</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
-    <span class="n">doc</span> <span class="o">=</span> <span class="n">_doc</span><span class="p">(</span><span class="n">readable</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">]):</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="ow">and</span> <span class="n">s</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="o">==</span> <span class="nb">id</span><span class="p">:</span>
-            <span class="k">break</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: no silence </span><span class="si">{</span><span class="nb">id</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">is_active</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">now</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: silence </span><span class="si">{</span><span class="nb">id</span><span class="si">!r}</span><span class="s2"> is not active (ended or expired)"</span><span class="p">)</span>
-    <span class="n">ended</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">s</span><span class="p">,</span> <span class="s2">"ended"</span><span class="p">:</span> <span class="n">_iso</span><span class="p">(</span><span class="n">now</span><span class="p">),</span> <span class="s2">"ended_by"</span><span class="p">:</span> <span class="n">by</span><span class="p">}</span>
-    <span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">ended</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">store</span><span class="p">[</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">doc</span>
-    <span class="n">_record</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="s2">"unsilence"</span><span class="p">,</span> <span class="nb">id</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">s</span><span class="p">),</span> <span class="n">ended</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span><span class="n">silences</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">silences</span><span class="p">):</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="ow">and</span> <span class="n">s</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="o">==</span> <span class="nb">id</span><span class="p">:</span>
+                <span class="k">break</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: no silence </span><span class="si">{</span><span class="nb">id</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">is_active</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">now</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: silence </span><span class="si">{</span><span class="nb">id</span><span class="si">!r}</span><span class="s2"> is not active (ended or expired)"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">i</span><span class="p">,</span> <span class="n">s</span>
+
+    <span class="n">find</span><span class="p">(</span><span class="n">_doc</span><span class="p">(</span><span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">source</span><span class="p">)[</span><span class="s2">"silences"</span><span class="p">])</span>  <span class="c1"># refused before any file is made</span>
+    <span class="k">with</span> <span class="n">_change</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span> <span class="k">as</span> <span class="p">(</span><span class="n">doc</span><span class="p">,</span> <span class="n">records</span><span class="p">):</span>
+        <span class="n">i</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">find</span><span class="p">(</span><span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">])</span>
+        <span class="n">ended</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">s</span><span class="p">,</span> <span class="s2">"ended"</span><span class="p">:</span> <span class="n">iso_utc</span><span class="p">(</span><span class="n">now</span><span class="p">),</span> <span class="s2">"ended_by"</span><span class="p">:</span> <span class="n">by</span><span class="p">}</span>
+        <span class="n">doc</span><span class="p">[</span><span class="s2">"silences"</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">ended</span>
+        <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_record</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="s2">"unsilence"</span><span class="p">,</span> <span class="nb">id</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">s</span><span class="p">),</span> <span class="n">ended</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">ended</span></div>
 
 
@@ -876,6 +929,14 @@
 <span class="c1"># --------------------------------------------------------------------------- #</span>
 
 
+<div class="viewcode-block" id="check_ack_key">
+<a class="viewcode-back" href="../../_autosummary/beaconry.settings.html#beaconry.check_ack_key">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_ack_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``ValueError`` when ``key`` looks like a secret: see :func:`ack`."""</span>
+    <span class="n">_refuse_secret_key</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">instead</span><span class="o">=</span><span class="k">lambda</span> <span class="n">_</span><span class="p">:</span> <span class="s2">"acknowledge 'all', or "</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="ack">
 <a class="viewcode-back" href="../../_autosummary/beaconry.settings.html#beaconry.ack">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">ack</span><span class="p">(</span>
@@ -900,26 +961,25 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">keys</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">k</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"keys: give a check key, several, or 'all'"</span><span class="p">)</span>
     <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"all"</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"all"</span> <span class="ow">in</span> <span class="n">keys</span> <span class="k">else</span> <span class="p">[</span><span class="n">k</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
+        <span class="n">check_ack_key</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
     <span class="n">by</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="s2">"by"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_BY</span><span class="p">)</span>
     <span class="n">reason</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">reason</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_REASON</span><span class="p">,</span> <span class="n">required</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">now</span> <span class="o">=</span> <span class="n">_now</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>
-    <span class="n">readable</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
-    <span class="n">doc</span> <span class="o">=</span> <span class="n">_doc</span><span class="p">(</span><span class="n">readable</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span>
     <span class="n">new</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"id"</span><span class="p">:</span> <span class="s2">"a-"</span> <span class="o">+</span> <span class="n">_secrets</span><span class="o">.</span><span class="n">token_hex</span><span class="p">(</span><span class="mi">4</span><span class="p">),</span>
         <span class="s2">"keys"</span><span class="p">:</span> <span class="n">keys</span><span class="p">,</span>
-        <span class="s2">"ts"</span><span class="p">:</span> <span class="n">_iso</span><span class="p">(</span><span class="n">now</span><span class="p">),</span>
+        <span class="s2">"ts"</span><span class="p">:</span> <span class="n">iso_utc</span><span class="p">(</span><span class="n">now</span><span class="p">),</span>
         <span class="s2">"by"</span><span class="p">:</span> <span class="n">by</span><span class="p">,</span>
         <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">,</span>
     <span class="p">}</span>
-    <span class="n">doc</span><span class="p">[</span><span class="s2">"acks"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="n">a</span>
-        <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">doc</span><span class="p">[</span><span class="s2">"acks"</span><span class="p">]</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="ow">and</span> <span class="n">now</span> <span class="o">-</span> <span class="n">ack_epoch</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">SILENCE_RETENTION_SECONDS</span>
-    <span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">new</span><span class="p">]</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">store</span><span class="p">[</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">doc</span>
-    <span class="n">_record</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="s2">"ack"</span><span class="p">,</span> <span class="n">new</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="kc">None</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">_change</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span> <span class="k">as</span> <span class="p">(</span><span class="n">doc</span><span class="p">,</span> <span class="n">records</span><span class="p">):</span>
+        <span class="n">doc</span><span class="p">[</span><span class="s2">"acks"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">a</span>
+            <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">doc</span><span class="p">[</span><span class="s2">"acks"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="ow">and</span> <span class="n">now</span> <span class="o">-</span> <span class="n">ack_epoch</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">SILENCE_RETENTION_SECONDS</span>
+        <span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">new</span><span class="p">]</span>
+        <span class="n">records</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_record</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="s2">"ack"</span><span class="p">,</span> <span class="n">new</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="kc">None</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">new</span></div>
 
 
@@ -952,9 +1012,9 @@
 <span class="c1"># --------------------------------------------------------------------------- #</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_record</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">what</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-    <span class="n">record</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="s2">"ts"</span><span class="p">:</span> <span class="n">_iso</span><span class="p">(</span><span class="n">now</span><span class="p">),</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_record</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">what</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">old</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"ts"</span><span class="p">:</span> <span class="n">iso_utc</span><span class="p">(</span><span class="n">now</span><span class="p">),</span>
         <span class="s2">"source"</span><span class="p">:</span> <span class="n">source</span><span class="p">,</span>
         <span class="s2">"what"</span><span class="p">:</span> <span class="n">what</span><span class="p">,</span>
         <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
@@ -963,13 +1023,15 @@
         <span class="s2">"by"</span><span class="p">:</span> <span class="n">by</span><span class="p">,</span>
         <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">,</span>
     <span class="p">}</span>
-    <span class="n">stamp</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y%m</span><span class="si">%d</span><span class="s2">T%H%M%SZ"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_keep_record</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">record</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">stamp</span> <span class="o">=</span> <span class="n">record</span><span class="p">[</span><span class="s2">"ts"</span><span class="p">]</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">":"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
     <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>  <span class="c1"># the clock's nanoseconds order two changes made in the same second</span>
-        <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_AUDIT</span><span class="si">}{</span><span class="n">source</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">stamp</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time_ns</span><span class="p">()</span><span class="si">:</span><span class="s2">020d</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_AUDIT</span><span class="si">}{</span><span class="n">record</span><span class="p">[</span><span class="s1">'source'</span><span class="p">]</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">stamp</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time_ns</span><span class="p">()</span><span class="si">:</span><span class="s2">020d</span><span class="si">}</span><span class="s2">"</span>
         <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">store</span><span class="p">:</span>
             <span class="k">break</span>
     <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">record</span>
-    <span class="k">return</span> <span class="n">record</span>
 
 
 <div class="viewcode-block" id="audit">
@@ -1092,7 +1154,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=7c40b9fe"></script>
+</div><script src="../../_static/documentation_options.js?v=d500cd98"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

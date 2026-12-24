@@ -215,6 +215,7 @@
 <li class="toctree-l3"><a class="reference internal" href="beaconry.settings.html">beaconry.settings</a></li>
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">beaconry.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="beaconry.tools.html">beaconry.tools</a></li>
+<li class="toctree-l3"><a class="reference internal" href="beaconry.util.html">beaconry.util</a></li>
 </ul>
 </li>
 </ul>
@@ -265,6 +266,16 @@ data has its own folder (<code class="docutils literal notranslate"><span class=
 <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> whose keys are <code class="docutils literal notranslate"><span class="pre">/</span></code>-separated relative paths without the <code class="docutils literal notranslate"><span class="pre">.json</span></code>
 extension. Any other <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> (a dict in tests, an S3 store later) can stand in
 wherever a store is taken.</p>
+<p class="rubric">Module Attributes</p>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.stores.LOCK_WAIT_SECONDS" title="beaconry.stores.LOCK_WAIT_SECONDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LOCK_WAIT_SECONDS</span></code></a></p></td>
+<td><p>How long to wait for another process's change, which takes milliseconds.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p class="rubric">Functions</p>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
@@ -278,9 +289,18 @@ wherever a store is taken.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.stores.json_store" title="beaconry.stores.json_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">json_store</span></code></a>(rootdir)</p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> of JSON-serialisable values stored as <code class="docutils literal notranslate"><span class="pre">&lt;key&gt;.json</span></code> files.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.stores.process_lock" title="beaconry.stores.process_lock"><code class="xref py py-obj docutils literal notranslate"><span class="pre">process_lock</span></code></a>(name)</p></td>
+<td><p>Hold the lock <code class="docutils literal notranslate"><span class="pre">name</span></code> of the data root: one process at a time gets past it.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
+<dl class="py data">
+<dt class="sig sig-object py" id="beaconry.stores.LOCK_WAIT_SECONDS">
+<span class="sig-prename descclassname"><span class="pre">beaconry.stores.</span></span><span class="sig-name descname"><span class="pre">LOCK_WAIT_SECONDS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">5.0</span></span><a class="headerlink" href="#beaconry.stores.LOCK_WAIT_SECONDS" title="Link to this definition">¶</a></dt>
+<dd><p>How long to wait for another process’s change, which takes milliseconds.</p>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.stores.beaconry_home">
 <span class="sig-prename descclassname"><span class="pre">beaconry.stores.</span></span><span class="sig-name descname"><span class="pre">beaconry_home</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/stores.html#beaconry_home"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.stores.beaconry_home" title="Link to this definition">¶</a></dt>
@@ -312,6 +332,20 @@ wherever a store is taken.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">MutableMapping</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="beaconry.stores.process_lock">
+<span class="sig-prename descclassname"><span class="pre">beaconry.stores.</span></span><span class="sig-name descname"><span class="pre">process_lock</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/stores.html#process_lock"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.stores.process_lock" title="Link to this definition">¶</a></dt>
+<dd><p>Hold the lock <code class="docutils literal notranslate"><span class="pre">name</span></code> of the data root: one process at a time gets past it.</p>
+<p>A lock that cannot be had (no <code class="docutils literal notranslate"><span class="pre">fcntl</span></code>, a file system without locks, a holder that
+does not let go) is reported and passed: losing a race is rare, and refusing every
+change would be worse.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Iterator</span></code></a>[<span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -370,9 +404,11 @@ wherever a store is taken.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">beaconry.stores</a><ul>
+<li><a class="reference internal" href="#beaconry.stores.LOCK_WAIT_SECONDS"><code class="docutils literal notranslate"><span class="pre">LOCK_WAIT_SECONDS</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.stores.beaconry_home"><code class="docutils literal notranslate"><span class="pre">beaconry_home()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.stores.default_store"><code class="docutils literal notranslate"><span class="pre">default_store()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.stores.json_store"><code class="docutils literal notranslate"><span class="pre">json_store()</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.stores.process_lock"><code class="docutils literal notranslate"><span class="pre">process_lock()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -384,7 +420,7 @@ wherever a store is taken.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=7c40b9fe"></script>
+</div><script src="../_static/documentation_options.js?v=d500cd98"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

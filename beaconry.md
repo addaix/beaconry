@@ -1,4 +1,4 @@
-> built 2026-12-24 18:29 UTC from ea374c6 (main) · beaconry 0.0.20. Details: build_info.json
+> built 2026-12-24 18:43 UTC from e6a29be (main) · beaconry 0.0.21. Details: build_info.json
 
 # index.html.md
 
@@ -764,6 +764,7 @@ End silence `id` of `source` now; returns it. It stays listed, as ended.
 | [`settings`](_autosummary/beaconry.settings.html.md#module-beaconry.settings)   | How a source alerts, as data: declared knobs, policy overrides, silences, and an audit.                                               |
 | [`stores`](_autosummary/beaconry.stores.html.md#module-beaconry.stores)       | Where beaconry keeps its data by default: JSON files under one data root.                                                             |
 | [`tools`](_autosummary/beaconry.tools.html.md#module-beaconry.tools)         | The agent-facing tools: plain functions taking and returning JSON-ready data.                                                         |
+| [`util`](_autosummary/beaconry.util.html.md#module-beaconry.util)           | What several modules share: the one time format of every record, and the warning line.                                                |
 
 
 # _autosummary/beaconry.channels.html.md
@@ -1551,6 +1552,7 @@ ValueError: box: disk_warn_pct must be <= 99, not 120
 | [`ack_epoch`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack_epoch)(a)                                      | The time of acknowledgement `a` (epoch seconds; 0 if unreadable).                                                               |
 | [`acks`](_autosummary/beaconry.settings.html.md#beaconry.settings.acks)(source, \*[, store])                         | The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).                                                      |
 | [`audit`](_autosummary/beaconry.settings.html.md#beaconry.settings.audit)([source, since, limit, store])              | Settings changes, newest first: ts, source, what, name, old, new, by, reason.                                                   |
+| [`check_ack_key`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_ack_key)(key)                                | `ValueError` when `key` looks like a secret: see [`ack()`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack).                        |
 | [`configured_sources`](_autosummary/beaconry.settings.html.md#beaconry.settings.configured_sources)(\*[, store])                   | The sources that have declared knobs or stored settings.                                                                        |
 | [`declarations`](_autosummary/beaconry.settings.html.md#beaconry.settings.declarations)(source, \*[, store])                 | The knobs declared for `source` (name -> spec); `{}` when none are.                                                             |
 | [`declare`](_autosummary/beaconry.settings.html.md#beaconry.settings.declare)(source, knobs, \*[, store])               | Declare what may be tuned for `source`; returns the normalised declaration.                                                     |
@@ -1656,6 +1658,13 @@ Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### beaconry.settings.check_ack_key(key)
+
+`ValueError` when `key` looks like a secret: see [`ack()`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack).
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### beaconry.settings.configured_sources(`*`, store=None)
 
@@ -1798,12 +1807,22 @@ data has its own folder (`history/`, `state/`), addressed through a `dol`
 extension. Any other `MutableMapping` (a dict in tests, an S3 store later) can stand in
 wherever a store is taken.
 
+### Module Attributes
+
+| [`LOCK_WAIT_SECONDS`](_autosummary/beaconry.stores.html.md#beaconry.stores.LOCK_WAIT_SECONDS)   | How long to wait for another process's change, which takes milliseconds.   |
+|----------------------------------------------------------------------|----------------------------------------------------------------------------|
+
 ### Functions
 
 | [`beaconry_home`](_autosummary/beaconry.stores.html.md#beaconry.stores.beaconry_home)()     | The data root: `$BEACONRY_HOME`, else `~/.local/share/beaconry`.             |
 |----------------------------------------------------------------------|------------------------------------------------------------------------------|
 | [`default_store`](_autosummary/beaconry.stores.html.md#beaconry.stores.default_store)(kind) | The default store for `kind` (`"history"` or `"state"`) under the data root. |
 | [`json_store`](_autosummary/beaconry.stores.html.md#beaconry.stores.json_store)(rootdir) | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files. |
+| [`process_lock`](_autosummary/beaconry.stores.html.md#beaconry.stores.process_lock)(name)  | Hold the lock `name` of the data root: one process at a time gets past it.   |
+
+### beaconry.stores.LOCK_WAIT_SECONDS *= 5.0*
+
+How long to wait for another process’s change, which takes milliseconds.
 
 ### beaconry.stores.beaconry_home()
 
@@ -1828,6 +1847,17 @@ Keys may contain `/` (subfolders are created on write). Files that are not
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### beaconry.stores.process_lock(name)
+
+Hold the lock `name` of the data root: one process at a time gets past it.
+
+A lock that cannot be had (no `fcntl`, a file system without locks, a holder that
+does not let go) is reported and passed: losing a race is rare, and refusing every
+change would be worse.
+
+* **Return type:**
+  [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`None`](https://docs.python.org/3/builtins/constants.html#None)]
 
 
 # _autosummary/beaconry.tools.html.md
@@ -2001,22 +2031,54 @@ End the silence `id` of `source` now; returns it, marked ended.
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 
+# _autosummary/beaconry.util.html.md
+
+# beaconry.util
+
+What several modules share: the one time format of every record, and the warning line.
+
+### Functions
+
+| [`iso_utc`](_autosummary/beaconry.util.html.md#beaconry.util.iso_utc)(ts)   | An epoch time as ISO-8601 UTC with a `Z`.                             |
+|----------------------------------------------------------------|-----------------------------------------------------------------------|
+| [`warn`](_autosummary/beaconry.util.html.md#beaconry.util.warn)(msg)     | Say on stderr that something went wrong without stopping the monitor. |
+
+### beaconry.util.iso_utc(ts)
+
+An epoch time as ISO-8601 UTC with a `Z`.
+
+```pycon
+>>> iso_utc(0)
+'1970-01-01T00:00:00Z'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### beaconry.util.warn(msg)
+
+Say on stderr that something went wrong without stopping the monitor.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+
 # about-this-build.html.md
 
 # About this build
 
-This documentation was built on **2026-12-24 18:29 UTC** from commit ea374c6 on branch main, for **beaconry 0.0.20** (from pyproject.toml).
+This documentation was built on **2026-12-24 18:43 UTC** from commit e6a29be on branch main, for **beaconry 0.0.21** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.20) is behind the latest release on PyPI (0.0.21): `pip install beaconry` gives newer code than these docs describe.
+- The documented version (0.0.21) is behind the latest release on PyPI (0.0.22): `pip install beaconry` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | ea374c6b914768151762428de4faa8a88f8ace69 |
+| Commit              | e6a29befd5d369d2370fadf32446350f32fdf777 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2027,9 +2089,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51643822499                                                                   |
+| Run          | 51646016613                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | ea374c6b914768151762428de4faa8a88f8ace69 (in the history of the built commit) |
+| Event commit | e6a29befd5d369d2370fadf32446350f32fdf777 (in the history of the built commit) |
 
 ## Tools
 
@@ -2054,13 +2116,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.21, newer than the documented version (0.0.20).
+Latest release: 0.0.22, newer than the documented version (0.0.21).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout ea374c6b914768151762428de4faa8a88f8ace69
+git checkout e6a29befd5d369d2370fadf32446350f32fdf777
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

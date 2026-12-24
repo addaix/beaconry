@@ -25,6 +25,7 @@ beaconry.settings
       ack_epoch
       acks
       audit
+      check_ack_key
       configured_sources
       declarations
       declare
