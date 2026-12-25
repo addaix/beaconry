@@ -384,6 +384,20 @@ def test_root_does_not_take_a_file_from_its_owner(tmp_path):
     assert store["box"] == {"n": 2}
 
 
+def test_a_file_in_a_folder_that_takes_no_new_file_is_written_in_place(
+    tmp_path, monkeypatch
+):
+    store, path = json_store(tmp_path), tmp_path / "box.json"
+    store["box"] = {"n": 1}
+    before = path.stat().st_ino
+    store["box"] = {"n": 2}
+    replaced = path.stat().st_ino
+    assert replaced != before
+    monkeypatch.setattr(os, "access", lambda *_, **__: False)  # root may write anywhere
+    store["box"] = {"n": 3}
+    assert path.stat().st_ino == replaced and store["box"] == {"n": 3}
+
+
 _HOLD = """
 import os, sys, time
 from beaconry.stores import process_lock
