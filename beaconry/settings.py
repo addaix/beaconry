@@ -64,7 +64,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import fields
-from functools import cache
+from functools import cache, lru_cache
 from datetime import datetime, timezone
 from typing import Any
 
@@ -132,6 +132,7 @@ MAX_BY, MAX_REASON, MAX_MATCH = 100, 1000, 200
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SILENCE_ID = re.compile(r"s-[0-9a-f]{8}")
+_NOT_AN_ID = "a silence is ended by its id (s-…), which the settings list"
 _TRUE = ("true", "yes", "on", "1")
 _FALSE = ("false", "no", "off", "0")
 _DECLARED, _AUDIT, _SHOWN = "_declared/", "_audit/", "_shown/"
@@ -255,41 +256,63 @@ def _refuse_secret_key(key: str, *, instead: Callable[[str], str]) -> None:
 # Check names that the notices hide
 # --------------------------------------------------------------------------- #
 
-#: The fields of a silence and of an acknowledgement in which a person names checks.
-_NAMING = ("match", "keys", "reason")
-#: How many hidden names are kept for a source; the oldest go first.
+#: The fields of a silence, an acknowledgement and an audit record that may name checks.
+_NAMING = ("match", "keys", "reason", "by")
+#: How many hidden names are kept for a source, beyond those in use; the oldest go first.
 _NAMES_KEPT = 1000
 
 
 def shown_names(
     source: str, *, store: MutableMapping[str, Any] | None = None
-) -> dict[str, str]:
+) -> dict[str, str] | None:
     """``{text: shown}``: how the notices of ``source`` show the check keys, and the matches
-    and keys in its settings, that they do not show as they are (as of the last run)."""
-    raw = _store(store).get(_SHOWN + check_source(source))
+    and keys in its settings, that they do not show as they are (as of the last run).
+    ``None``, and a line on stderr, when that cannot be read: :func:`as_shown` then hides
+    all names, and nothing else stops."""
+    try:
+        raw = _store(store).get(_SHOWN + check_source(source))
+    except (OSError, ValueError) as e:
+        warn(f"unreadable names of {source!r}, showing none: {type(e).__name__}")
+        return None
     names = raw.get("names") if isinstance(raw, Mapping) else None
     return {k: str(v) for k, v in names.items()} if isinstance(names, Mapping) else {}
 
 
-def as_shown(value: Any, names: Mapping[str, str]) -> Any:
+def as_shown(value: Any, names: Mapping[str, str] | None) -> Any:
     """``value`` with each text of ``names`` (:func:`shown_names`) replaced by how it is shown:
     a text, a list of them, or a silence, an acknowledgement or a record of the audit.
 
     >>> as_shown({"id": "s-1", "match": "q:red"}, {"q:red": "q:[REDACTED]"})
     {'id': 's-1', 'match': 'q:[REDACTED]'}
+    >>> as_shown({"id": "s-1", "match": "q:red"}, None)
+    {'id': 's-1', 'match': '[REDACTED]'}
     """
-    if not names:
+    if names is None:
+        known, name = re.compile("(?s).+"), lambda m: REDACTED
+    elif names:
+        known, name = _any_of(tuple(names)), lambda m: names[m.group()]
+    else:
         return value
-    if isinstance(value, str):
-        longest_first = sorted(names, key=len, reverse=True)
-        known = re.compile("|".join(map(re.escape, longest_first)))
-        return known.sub(lambda m: names[m.group()], value)
-    if isinstance(value, list):
-        return [as_shown(v, names) for v in value]
-    if isinstance(value, Mapping):
-        parts = (*_NAMING, "old", "new")
-        return {k: as_shown(v, names) if k in parts else v for k, v in value.items()}
-    return value
+
+    def show(v: Any) -> Any:
+        if isinstance(v, str):
+            return v if v == "all" else known.sub(name, v)
+        if isinstance(v, list):
+            return [show(x) for x in v]
+        if isinstance(v, Mapping):
+            return {k: show(x) if k in _NAMING else nested(x) for k, x in v.items()}
+        return v
+
+    def nested(v: Any) -> Any:  # what a record of the audit says was there, and is now
+        return show(v) if isinstance(v, Mapping) else v
+
+    return show(value)
+
+
+@lru_cache(maxsize=8)
+def _any_of(texts: tuple[str, ...]) -> re.Pattern[str]:
+    longest_first = sorted(texts, key=len, reverse=True)
+    return re.compile("|".join(map(re.escape, longest_first)))
 
 
 def named_texts(
@@ -305,44 +328,35 @@ def named_texts(
 
 def keep_names(
     source: str,
-    show: Callable[[str], str],
+    show: Callable[[str], str | None],
+    texts: Iterable[str],
     *,
-    keys: Iterable[str],
-    texts: Iterable[str] = (),
     store: MutableMapping[str, Any] | None = None,
 ) -> None:
-    """Record how the notices show the check ``keys`` of a run, and the ``texts`` that the
-    settings name checks by (:func:`named_texts`), for :func:`shown_names`.
+    """Record how the notices show ``texts``, the check keys of a run and what the settings
+    name checks by (:func:`named_texts`), for :func:`shown_names`.
 
-    ``show`` gives a text as the notices show it. A name once hidden stays so. A glob that
-    covers only checks with a hidden name, and says more than those names do, is shown as
-    what it covers. Written only when it changes, and never when nothing is hidden.
+    ``show`` gives a text as the notices show it, or ``None`` when it cannot say. Written only
+    when it changes, and never when nothing is hidden. A name once hidden stays so, since a
+    run may know fewer secrets than another: after a wrong secret, delete the record
+    ``_shown/<source>``, which the next run writes again.
     """
-    readable = _store(store)
-    try:
-        before = shown_names(source, store=readable)
-    except (OSError, ValueError) as e:  # the monitor owns this file: write it again
-        warn(f"unreadable names of {source!r}: {type(e).__name__}")
-        before = {}
-    names, keys, texts = dict(before), list(keys), list(texts)
-
-    def hide(text: str, shown: str) -> None:
-        if shown in (text, names.get(text)):
-            return
+    before = shown_names(source, store=store)
+    names, texts = (
+        dict(before or {}),
+        [t for t in dict.fromkeys(texts) if isinstance(t, str)],
+    )
+    for text in texts:
+        shown = show(text)
+        if shown is None or shown == text or shown == names.get(text):
+            continue
         # Hidden otherwise before: what either hides, by other secrets, stays hidden.
-        names[text] = show(names[text]) if text in names else shown
-
-    for text in dict.fromkeys((*keys, *texts)):
-        hide(text, show(text))
-    for glob in texts:
-        covered = [k for k in keys if fnmatch.fnmatchcase(k, glob)]
-        if glob not in names and covered and all(k in names for k in covered):
-            shown = list(dict.fromkeys(names[k] for k in covered))
-            if not any(fnmatch.fnmatchcase(name, glob) for name in shown):
-                names[glob] = f"{REDACTED} (covers {', '.join(shown)})"
-    if names != before:
-        kept = dict(list(names.items())[-_NAMES_KEPT:])
-        _store(store, write=True)[_SHOWN + source] = {"names": kept}
+        names[text] = (show(names[text]) or REDACTED) if text in names else shown
+    if names != before:  # also when it could not be read
+        unused = [t for t in names if t not in set(texts)]
+        for t in unused[: max(0, len(unused) - _NAMES_KEPT)]:
+            del names[t]
+        _store(store, write=True)[_SHOWN + source] = {"names": names}
 
 
 # --------------------------------------------------------------------------- #
@@ -729,7 +743,8 @@ def unsilence(
             if isinstance(s, Mapping) and s.get("id") == id:
                 break
         else:
-            raise KeyError(f"{source}: no silence {id!r}")
+            known = isinstance(id, str) and _SILENCE_ID.fullmatch(id)
+            raise KeyError(f"{source}: no silence {id!r}" if known else _NOT_AN_ID)
         if not is_active(s, now):
             raise ValueError(f"{source}: silence {id!r} is not active (ended or expired)")
         return i, s
@@ -871,8 +886,8 @@ def audit(
     limit: int | None = 50,
     store: MutableMapping[str, Any] | None = None,
 ) -> list[Any]:
-    """Settings changes, newest first: ts, source, what, name, old, new, by, reason. A
-    silence and an acknowledgement name checks as the notices do.
+    """Settings changes, newest first: ts, source, what, name, old, new, by, reason. They
+    name checks as the notices do.
 
     ``since`` is a duration (``"2d"``) or an ISO time.
     """
@@ -893,9 +908,7 @@ def audit(
             continue
         if floor and str(r.get("ts", "")) < floor:
             break
-        if r.get("what") in ("silence", "unsilence", "ack"):
-            r = as_shown(r, names(k[len(_AUDIT) :].split("/", 1)[0]))
-        out.append(r)
+        out.append(as_shown(r, names(k[len(_AUDIT) :].split("/", 1)[0])))
         if limit and len(out) >= limit:
             break
     return out

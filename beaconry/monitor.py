@@ -32,7 +32,7 @@ from contextlib import suppress
 from functools import cache, partial
 
 from beaconry import settings
-from beaconry.evaluate import evaluate, parse_state, signature
+from beaconry.evaluate import evaluate, parse_state
 from beaconry.history import History, check_source
 from beaconry.model import OK, Check, Notice, Policy, resolve_policy
 from beaconry.scrub import REDACTED
@@ -130,63 +130,59 @@ def _write_state(state_store, source, state) -> None:
         warn(f"could not save the state for {source!r}: {type(e).__name__}: {e}")
 
 
-def _namer(scrub, secrets) -> Callable[[str], str]:
-    """How the notices show a check key; ``[REDACTED]`` when ``scrub`` cannot say."""
+def _namer(scrub, secrets) -> Callable[[str], str | None]:
+    """How the notices show a check key; ``None`` when ``scrub`` cannot say."""
 
-    def name(key) -> str:
+    def name(key) -> str | None:
         try:
             shown = scrub({"key": key}, secrets=secrets)["key"]
         except Exception:  # noqa: BLE001 - the alert is out: the state must be saved
-            shown = None
-        return shown if isinstance(shown, str) else REDACTED
+            return None
+        return shown if isinstance(shown, str) else None
 
     return name
 
 
-def _with_shown(state: dict[str, Any], name: Callable[[str], str]) -> dict[str, Any]:
+def _with_shown(state: dict[str, Any], scrub, secrets) -> dict[str, Any]:
     """``state``, saying under ``"shown"`` how its notices show each alerted check key that
     they do not show as it is.
 
-    For whoever reads the state to name a check, knowing none of the secrets. A name given
-    before stays when those of this run (in ``name``) hide nothing. Empty when all are shown
-    as they are: a state without it does not say.
+    For whoever reads the state to name a check, knowing none of the ``secrets``. A name
+    given before stays when the ``secrets`` of this run hide nothing. Empty when all are
+    shown as they are: a state without it does not say.
     """
+    name = _namer(scrub, secrets)
     before = state.get("shown")
     before = before if isinstance(before, Mapping) else {}
     keys = [*(state.get("alerted") or ()), *(state.get("unanswered") or ())]
-    shown = {k: before.get(k, k) if (new := name(k)) == k else new for k in keys}
+    shown = {
+        k: before.get(k, k) if (new := name(k) or REDACTED) == k else new for k in keys
+    }
     shown = {k: v for k, v in shown.items() if v != k}
     return {**state, "shown": shown}
 
 
-def _with_names_kept(
-    state: dict[str, Any], source, checks, name, *, due: bool, settings_store
-) -> dict[str, Any]:
-    """``state``, once the settings hold how the notices show the checks of this run and what
-    the settings name checks by (:func:`beaconry.settings.keep_names`).
+def _keep_names(
+    state, *, source, checks, scrub, secrets, literal, due: bool, settings_store
+) -> None:
+    """Keep in the settings how the notices show the checks of this run and what the settings
+    name checks by (:func:`beaconry.settings.keep_names`), once the state is written.
 
-    Looked at when a notice is ``due``, or when these texts are not those of the last look
-    (their hash is in ``"named"``): a quiet run then asks nobody for a secret. ``name()``
-    gives the namer. The alert never depends on any of it.
+    ``literal()`` gives the ``secrets`` and those of the sender, which is asked only when a
+    notice was ``due`` or the settings name a check. A failure stops nothing: it is reported
+    with a notice, not at each quiet run, and the next run tries again.
     """
-    told = [*(state.get("alerted") or ()), *(state.get("unanswered") or ())]
-    keys = list(dict.fromkeys([*(c.key for c in checks), *told]))
     try:
         texts = settings.named_texts(source, store=settings_store)
-    except Exception:  # noqa: BLE001 - reported when the settings were read
-        return state
-    looked = signature([*keys, "", *texts])
-    if not due and state.get("named") == looked:
-        return state
-    try:
-        show = name()
-    except Exception:  # noqa: BLE001 - the sender cannot say its secrets: at another run
-        return state
-    try:
-        settings.keep_names(source, show, keys=keys, texts=texts, store=settings_store)
-    except Exception as e:  # noqa: BLE001 - reported once: no later quiet run tries again
-        warn(f"could not keep the shown names of {source!r}: {type(e).__name__}")
-    return {**state, "named": looked}
+        if due or texts:
+            with suppress(Exception):  # the sender may fail another day
+                secrets = literal()
+        told = [*(state.get("alerted") or ()), *(state.get("unanswered") or ())]
+        texts = [*(c.key for c in checks), *told, *texts]
+        settings.keep_names(source, _namer(scrub, secrets), texts, store=settings_store)
+    except Exception as e:  # noqa: BLE001 - the alert is out
+        if due:
+            warn(f"could not keep the shown names of {source!r}: {type(e).__name__}")
 
 
 def _state_store(state_store):
@@ -265,10 +261,12 @@ def tick(
         level=level,
     )
     keep_names = partial(
-        _with_names_kept,
+        _keep_names,
         source=source,
         checks=checks,
-        name=lambda: _namer(scrub, literal()),
+        scrub=scrub,
+        secrets=tuple(secrets),
+        literal=literal,
         settings_store=settings_store,
     )
     notice = decision.notice
@@ -276,8 +274,9 @@ def tick(
         state = decision.on_sent
         if "shown" not in state and (state.get("alerted") or state.get("unanswered")):
             with suppress(Exception):  # nothing is due: the sender may fail another day
-                state = _with_shown(state, _namer(scrub, literal()))
-        _write_state(state_store, source, keep_names(state, due=False))
+                state = _with_shown(state, scrub, literal())
+        _write_state(state_store, source, state)
+        keep_names(state, due=False)
         return None
 
     try:
@@ -288,8 +287,9 @@ def tick(
         notice.evidence = {"gather_error": f"{type(e).__name__}: {e}"}
     notice = _scrub_send_record(notice, send, history, scrub, literal())
     state = decision.on_sent if notice.delivery["ok"] else decision.on_failed
-    state = _with_shown(state, _namer(scrub, literal()))
-    _write_state(state_store, source, keep_names(state, due=True))
+    state = _with_shown(state, scrub, literal())
+    _write_state(state_store, source, state)
+    keep_names(state, due=True)
     return notice
 
 
@@ -313,8 +313,7 @@ def adopt_state(
     if current and not replace:
         return current
     state = parse_state(raw)
-    for of_other_settings in ("acks_read", "named"):  # perhaps
-        state.pop(of_other_settings, None)
+    state.pop("acks_read", None)  # acknowledgements of other settings, perhaps
     _write_state(state_store, source, state)
     return state
 

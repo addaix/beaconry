@@ -208,7 +208,8 @@ def set_knob(
     """
     if on:
         return _remote(on, "set", source, name, value, by=by, reason=reason)
-    return _settings.set_knob(source, name, value, by=by, reason=reason)
+    record = _settings.set_knob(source, name, value, by=by, reason=reason)
+    return _settings.as_shown(record, _settings.shown_names(source))
 
 
 def silence(
@@ -265,7 +266,7 @@ _STATE_IN_USE_SECONDS = 86400
 
 
 def _check_ack(
-    source: str, key: str, now: float, names: dict[str, str]
+    source: str, key: str, now: float, names: dict[str, str] | None
 ) -> tuple[list[str], float]:
     """``(uncovered, time)`` of an acknowledgement of ``key`` made ``now``.
 

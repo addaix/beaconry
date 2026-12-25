@@ -117,7 +117,6 @@ def test_a_check_that_told_nothing_yet_is_known_too(run):
     [
         (QUEUE, SHOWN),
         (f"*:{HIDDEN}", "*:[REDACTED]"),
-        ("queue:blue-*", f"[REDACTED] (covers {SHOWN})"),
     ],
 )
 def test_a_silence_made_before_the_check_is_known_is_named_by_the_next_run(
@@ -194,55 +193,123 @@ def test_nothing_is_written_when_nothing_is_hidden(run, home):
     assert not (home / "settings").exists()
 
 
-def test_a_quiet_run_asks_for_the_secrets_only_when_there_is_a_new_text(run, capsys):
+def test_a_quiet_run_asks_the_sender_only_while_the_settings_name_a_check(run, capsys):
     asked = []
 
     def send(notice):
         return True
 
-    send.secrets = lambda: asked.append(1) or (HIDDEN,)
-    run("disk", send=send, secrets=())
-    tools.ack("box", "disk", by="o")
-    counts = []
-    for _ in range(3):
+    def quiet():
         asked.clear()
         run("disk", send=send, secrets=())
-        counts.append(len(asked))
+        return len(asked)
+
+    send.secrets = lambda: asked.append(1) or ()
+    run("disk", send=send, secrets=())
+    tools.ack("box", "all", by="o")
+    assert quiet() == 0
     silenced(QUEUE)
-    assert counts == [1, 0, 0]
-    run("disk", send=send, secrets=())
-    assert shown_matches() == [SHOWN]
-    # a sender that cannot say is asked again, without a word
-    silenced("svc:*")
-    send.secrets = lambda: 1 / 0
-    run("disk", send=send, secrets=())
-    assert capsys.readouterr().err == ""
+    assert quiet() == 1 and shown_matches() == [QUEUE]
+    send.secrets = lambda: 1 / 0  # one that cannot say costs no word
+    quiet()
+    send.secrets = lambda: (HIDDEN,)  # and what it learns later counts
+    quiet()
+    assert shown_matches() == [SHOWN] and capsys.readouterr().err == ""
 
 
-def test_names_that_cannot_be_kept_are_reported_once_and_stop_nothing(
+def test_names_that_cannot_be_kept_stop_nothing_and_are_kept_later(
     run, monkeypatch, capsys
 ):
     def broken(*args, **kwargs):
         raise OSError(f"no write for {QUEUE}")
 
     run("web")
-    monkeypatch.setattr(settings, "keep_names", broken)
-    assert run("web", "disk").delivery["ok"]
-    tools.ack("box", "web", by="o")
-    tools.ack("box", "disk", by="o")
-    capsys.readouterr()
-    for _ in range(3):
-        run("web", "disk")
+    silenced(QUEUE)
+    with monkeypatch.context() as m:
+        m.setattr(settings, "keep_names", broken)
+        assert run("web", "disk").delivery["ok"]
+        tools.ack("box", "all", by="o")
+        for _ in range(3):
+            assert run("web", "disk") is None
     err = capsys.readouterr().err
     assert err.count("could not keep the shown names of 'box'") == 1 and HIDDEN not in err
+    assert run("web", "disk") is None
+    assert shown_matches() == [SHOWN]
 
 
-def test_unreadable_names_are_written_again(run, home):
+@pytest.mark.parametrize("key", ["file:\udcff", 5])
+def test_a_key_that_cannot_be_kept_repeats_no_alert(run, key):
+    sent, kwargs = [], {"state_store": {}}
+    for _ in range(3):
+        checks = [Check("web", "Web", "warn", "down"), Check(key, "Odd", "ok", "up")]
+        tick(checks, source="box", send=lambda n: sent.append(n) or True, **kwargs)
+    assert len(sent) == 1
+
+
+def test_a_scrubber_that_fails_for_once_hides_no_name_for_good(run):
+    def failing(obj, *, secrets=()):
+        raise RuntimeError
+
+    run("disk")
+    tools.ack("box", "all", by="o")
+    silenced("web")
+    run("disk", scrub=failing)
+    run("disk")
+    assert shown_matches() == ["web"]
+    assert tools.ack("box", "disk", by="o")["keys"] == ["disk"]
+
+
+def test_a_name_in_use_is_kept_among_many(run, monkeypatch):
+    monkeypatch.setattr(settings, "_NAMES_KEPT", 3)
+    run(QUEUE)
+    silenced(QUEUE)
+    for n in range(3):
+        run("web", ok=[f"job:{n}:{k}:{HIDDEN}" for k in range(5)])
+        assert shown_matches() == [SHOWN]
+    assert len(settings.shown_names("box")) == 1 + 5 + 3
+
+
+def test_unreadable_names_hide_all_names_and_stop_nothing(run, home, capsys):
     run(QUEUE)
     [path] = (home / "settings" / "_shown").glob("*.json")
     path.write_text("{")
+    made = silenced("web")
+    assert made["match"] == "[REDACTED]" and made["id"].startswith("s-")
+    assert tools.ack("box", "all", by="o")["keys"] == ["all"]
+    with pytest.raises(ValueError, match="nothing to acknowledge") as refused:
+        tools.ack("box", "disk", by="o")
+    assert HIDDEN not in str(refused.value) + said() + capsys.readouterr().err
+    assert tools.unsilence("box", made["id"], by="o")["match"] == "[REDACTED]"
+    kept = settings.silences("box", active_only=False)
+    assert [s["match"] for s in kept] == ["web"]
+    assert [v["source"] for v in tools.settings()] == ["box"]
+
+
+def test_a_reason_names_checks_as_the_notices_do(run):
     run(QUEUE)
-    assert silenced(QUEUE)["match"] == SHOWN
+    record = tools.set_knob("box", "recover_ticks", 3, by="o", reason=f"{QUEUE} flaps")
+    assert record["reason"] == f"{SHOWN} flaps" and record["new"] == 3
+    silenced("web*")
+    assert tools.audit("box")[1] == {**record, "ts": tools.audit("box")[1]["ts"]}
+    assert HIDDEN not in said()
+
+
+def test_a_silence_is_not_ended_by_its_key_nor_the_key_repeated(run):
+    run(QUEUE)
+    silenced(QUEUE)
+    with pytest.raises(KeyError) as refused:
+        tools.unsilence("box", QUEUE, by="o")
+    assert "by its id" in str(refused.value) and HIDDEN not in str(refused.value)
+
+
+@pytest.mark.parametrize("key, shown", [(QUEUE, SHOWN), ("web", "web")])
+def test_unreadable_names_are_written_again(run, home, capsys, key, shown):
+    run(QUEUE)
+    [path] = (home / "settings" / "_shown").glob("*.json")
+    path.write_text("{")
+    run(key)
+    assert silenced(key)["match"] == shown
+    assert capsys.readouterr().err.count("unreadable names") == 1
 
 
 def test_many_names_that_read_the_same_are_told_apart_quickly():
