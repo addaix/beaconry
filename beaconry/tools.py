@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 import json
+import math
 import os
 import re
 import shlex
@@ -273,7 +274,7 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
         last_run = float(state["checked"])
     except (KeyError, TypeError, ValueError):
         return [], now
-    if now - last_run > _STATE_IN_USE_SECONDS:
+    if not math.isfinite(last_run) or now - last_run > _STATE_IN_USE_SECONDS:
         return [], now
     key, critical = key.strip(), critical_keys(state)
     if not (critical if key == "all" else key in critical):
@@ -295,10 +296,11 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
         for k in critical
         if k not in before and k not in covers and not silenced_by(k, silences, now)
     ]
-    if left and all(k in before for k in covers):
+    if not covers or (left and all(k in before for k in covers)):
+        undelivered = left or [scrub_text(k) for k in critical if k not in covers]
         raise ValueError(
-            f"{source}: 'all' covers only critical alerts that were delivered, and "
-            f"these got no answer: {', '.join(left)}; acknowledge them by key, or once "
+            f"{source}: 'all' covers only critical alerts that were delivered, and these "
+            f"got no answer: {', '.join(undelivered)}; acknowledge them by key, or once "
             "the retry arrives"
         )
     return left, now

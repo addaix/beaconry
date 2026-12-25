@@ -735,6 +735,22 @@ def test_ack_all_does_not_name_a_check_silenced_since(home):
         assert "uncovered" not in tools.ack("box", "all", by="o")
 
 
+def test_ack_all_is_refused_when_it_covers_nothing_even_if_all_is_silenced(home):
+    _run(_DB, delivered=False)
+    tools.silence("box", "db", for_="1h", reason="r", by="o")
+    with pytest.raises(ValueError, match="got no answer: db; acknowledge them by key"):
+        tools.ack("box", "all", by="o")
+    assert st.acks("box") == []
+
+
+@pytest.mark.parametrize("checked", [float("inf"), float("nan")])
+def test_an_ack_is_taken_when_the_time_of_the_last_run_is_no_time(home, checked):
+    _run(_WEB)
+    state = json_store(home / "state")
+    state["box"] = {**state["box"], "checked": checked}
+    assert tools.ack("box", "svc:web", by="o")["keys"] == ["svc:web"]
+
+
 def test_an_ack_in_the_second_of_the_run_covers_what_it_told(home, monkeypatch):
     now, sent = int(time.time()) + 0.2, []
     quiet = {"source": "box", "send": lambda n: sent.append(n) or True, "gather": lambda c: {}}
