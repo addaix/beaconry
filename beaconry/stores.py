@@ -33,12 +33,14 @@ def json_store(rootdir: str | os.PathLike[str]) -> MutableMapping[str, Any]:
     """A ``MutableMapping`` of JSON-serialisable values stored as ``<key>.json`` files.
 
     Keys may contain ``/`` (subfolders are created on write). Files that are not
-    ``.json`` are ignored.
+    ``.json`` are ignored. A value is written beside its file, then renamed over it, so a
+    reader sees the old value or the new, never half of one. A file that is there and
+    cannot be read or written is an ``OSError``, not a missing key.
     """
     from dol import JsonFiles, filt_iter, mk_dirs_if_missing, wrap_kvs
 
     os.makedirs(rootdir, exist_ok=True)
-    store = mk_dirs_if_missing(JsonFiles(str(rootdir)))
+    store = mk_dirs_if_missing(JsonFiles(str(rootdir), atomic=True))
     store = filt_iter(store, filt=lambda k: k.endswith(_SUFFIX))
     return wrap_kvs(
         store,

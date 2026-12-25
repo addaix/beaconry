@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import errno
 import io
 import json
 import os
@@ -268,6 +269,65 @@ for i in range(25):
     records = audit("box", limit=None, store=json_store(tmp_path / "settings"))[::-1]
     knobs_set = [r for r in records if r["what"] == "policy"]
     assert [r["old"] for r in knobs_set[1:]] == [r["new"] for r in knobs_set[:-1]]
+
+
+def test_a_read_during_a_write_gives_the_old_value_or_the_new(tmp_path):
+    code = """
+import sys
+from beaconry.stores import default_store
+store = default_store("settings")
+values = [{"policy": {"recover_ticks": n}, "fill": [n] * 50_000} for n in (5, 6)]
+store["box"] = values[0]
+print("ready", flush=True)
+while True:
+    store["box"] = values[0]
+    store["box"] = values[1]
+"""
+    writer = _process(code, tmp_path)
+    store, seen = json_store(tmp_path / "settings"), []
+    deadline = time.monotonic() + 30
+    try:
+        while len(seen) < 200 or (set(seen) != {5, 6} and time.monotonic() < deadline):
+            seen.append(source_policy("box", store=store).recover_ticks)
+            assert writer.poll() is None
+    finally:
+        writer.kill()
+        writer.communicate()
+    assert set(seen) == {5, 6}
+
+
+def test_a_write_that_fails_half_way_keeps_the_old_value(tmp_path, monkeypatch):
+    store = json_store(tmp_path)
+    store["box"] = {"n": 1}
+
+    def full_disk(*args):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    with pytest.raises(OSError, match="No space left"):
+        store["box"] = {"n": 2}
+    assert dict(store) == {"box": {"n": 1}}
+    assert [p.name for p in tmp_path.iterdir()] == ["box.json"]
+
+
+def test_settings_that_cannot_be_read_are_not_replaced(home, monkeypatch, capsys):
+    set_knob("box", "recover_ticks", 5, by="a")
+    path = home / "settings" / "box.json"
+    before = path.read_text()
+    real_open = open
+
+    def refusing(file, *args, **kwargs):
+        if str(file) == str(path):
+            raise PermissionError(errno.EACCES, "Permission denied", str(file))
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refusing)
+    with pytest.raises(PermissionError):
+        silence("box", "disk", for_="1h", reason="r", by="a")
+    assert _cli("silence", "box", "disk", "--for", "1h", "--reason", "r", "--by", "a")[0]
+    assert "beaconry: [Errno 13] Permission denied" in capsys.readouterr().err
+    monkeypatch.undo()
+    assert path.read_text() == before
 
 
 _HOLD = """
