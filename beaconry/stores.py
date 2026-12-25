@@ -31,7 +31,9 @@ def beaconry_home() -> Path:
     )
 
 
-def json_store(rootdir: str | os.PathLike[str]) -> MutableMapping[str, Any]:
+def json_store(
+    rootdir: str | os.PathLike[str], *, atomic: bool = True
+) -> MutableMapping[str, Any]:
     """A ``MutableMapping`` of JSON-serialisable values stored as ``<key>.json`` files.
 
     Keys may contain ``/`` (subfolders are created on write). Files that are not
@@ -39,11 +41,15 @@ def json_store(rootdir: str | os.PathLike[str]) -> MutableMapping[str, Any]:
     reader sees the old value or the new, never half of one. Only a file of another user or
     group, or one in a folder the writer may not write in, is written in place. A file that
     is there and cannot be read or written is an ``OSError``, not a missing key.
+
+    ``atomic=False`` writes every file in place, which needs no free space for a second
+    copy: a write on a full disk can then still succeed.
     """
     from dol import JsonFiles, filt_iter, mk_dirs_if_missing, wrap_kvs
 
     os.makedirs(rootdir, exist_ok=True)
-    files = JsonFiles(str(rootdir), write_func=_write_file, strict_key_errors=True)
+    write = _write_file if atomic else _write_in_place
+    files = JsonFiles(str(rootdir), write_func=write, strict_key_errors=True)
     store = mk_dirs_if_missing(files)
     store = filt_iter(store, filt=lambda k: k.endswith(_SUFFIX))
     return wrap_kvs(
@@ -61,7 +67,11 @@ def _write_file(path: str, data: bytes) -> None:
     if _may_replace(path):
         atomic_write(path, data)
     else:
-        Path(path).write_bytes(data)
+        _write_in_place(path, data)
+
+
+def _write_in_place(path: str, data: bytes) -> None:
+    Path(path).write_bytes(data)
 
 
 def _may_replace(path: str) -> bool:
@@ -69,9 +79,15 @@ def _may_replace(path: str) -> bool:
 
     When root changes a setting, the file stays the monitor's user's.
     """
-    if not os.path.exists(path) or not hasattr(os, "geteuid"):
+    if not hasattr(os, "geteuid"):
         return True
-    file, folder = os.stat(path), os.path.dirname(os.path.realpath(path))
+    try:
+        file = os.stat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:  # not for this writer to see: writing in place says why
+        return False
+    folder = os.path.dirname(os.path.realpath(path))
     of_folder = os.stat(folder)
     inherits = sys.platform == "darwin" or of_folder.st_mode & stat.S_ISGID
     group = of_folder.st_gid if inherits else os.getegid()
@@ -80,8 +96,10 @@ def _may_replace(path: str) -> bool:
 
 
 def default_store(kind: str) -> MutableMapping[str, Any]:
-    """The default store for ``kind`` (``"history"`` or ``"state"``) under the data root."""
-    return json_store(beaconry_home() / kind)
+    """The default store for ``kind`` (``"history"``, ``"settings"`` or ``"state"``) under
+    the data root. The state is written in place: a monitor that cannot save it on a full
+    disk would send the same alert at every run."""
+    return json_store(beaconry_home() / kind, atomic=kind != "state")
 
 
 #: How long to wait for another process's change, which takes milliseconds.

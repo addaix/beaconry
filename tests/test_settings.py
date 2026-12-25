@@ -310,6 +310,19 @@ def test_a_write_that_fails_half_way_keeps_the_old_value(tmp_path, monkeypatch):
     assert [p.name for p in tmp_path.iterdir()] == ["box.json"]
 
 
+def test_an_alert_is_not_repeated_when_there_is_no_room_for_a_second_copy(
+    home, monkeypatch
+):
+    def full_disk(*args):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    sent, checks = [], [Check("disk", "Disk", "warn", "99%")]
+    for _ in range(3):
+        tick(checks, source="box", send=lambda n: sent.append(n) or True, history={})
+    assert len(sent) == 1
+
+
 def test_settings_that_cannot_be_read_are_not_replaced(home, monkeypatch, capsys):
     set_knob("box", "recover_ticks", 5, by="a")
     path = home / "settings" / "box.json"
