@@ -89,7 +89,44 @@ def test_a_name_is_kept_no_longer_than_its_alert(run, home):
     for _ in range(3):
         run(ok=(QUEUE,))
     assert run.sent == ["box CRITICAL: queue", "box recovered"]
-    assert "shown" not in json_store(home / "state")["box"]
+    assert json_store(home / "state")["box"]["shown"] == {}
+
+
+def test_a_state_that_does_not_say_is_completed_by_a_quiet_run(run, home):
+    """One adopted, say; also when the sender cannot name its secrets at once."""
+    run(QUEUE)
+    tools.ack("box", "all", by="o")
+    states = json_store(home / "state")
+    states["box"] = {k: v for k, v in states["box"].items() if k != "shown"}
+    run(QUEUE, topic=5)  # no tuple of secrets: it raises
+    assert "shown" not in states["box"]
+    run(QUEUE)
+    assert SHOWN in refusal("disk") and len(run.sent) == 1
+
+
+def test_the_sender_names_its_secrets_once_for_a_notice(home):
+    asked = []
+
+    def send(notice):
+        return True
+
+    send.secrets = lambda: asked.append(1) or ()
+    tick([Check("web", "web", "crit", "down")], source="box", send=send, gather=lambda c: {})
+    assert asked == [1]
+
+
+def test_the_refusal_of_all_names_one_silenced_since_as_the_notices_do(run):
+    run(QUEUE, told=False)
+    tools.silence("box", "queue:*", for_="1h", reason="r", by="o")
+    said = refusal("all")
+    assert f"got no answer: {SHOWN};" in said and HIDDEN not in said
+
+
+def test_a_state_that_does_not_say_still_hides_what_looks_like_a_secret(run, home):
+    run("token:gh-1")
+    states = json_store(home / "state")
+    states["box"] = {k: v for k, v in states["box"].items() if k != "shown"}
+    assert "token:[REDACTED]" in refusal("disk")
 
 
 def test_the_key_itself_is_still_acknowledged(run):
@@ -106,10 +143,10 @@ def test_a_refusal_shows_the_key_it_was_given_as_the_notices_do(run):
     assert f"nothing to acknowledge for {SHOWN!r}" in said and HIDDEN not in said
 
 
-def test_a_check_whose_key_hides_nothing_leaves_no_trace(run, home):
+def test_a_key_that_hides_nothing_is_shown_as_it_is(run, home):
     run("web")
-    assert "shown" not in json_store(home / "state")["box"]
-    assert REDACTED not in refusal("disk")
+    assert json_store(home / "state")["box"]["shown"] == {}
+    assert "critical then: web)" in refusal("disk")
 
 
 @pytest.mark.parametrize("answer", [ValueError(QUEUE), None, 5])
@@ -133,5 +170,5 @@ def test_a_state_with_names_nobody_can_read_goes_on(run, home, shown):
     states = json_store(home / "state")
     states["box"] = {**states["box"], "shown": shown}
     refusal("disk")
-    run(QUEUE)
+    run(QUEUE, "web")
     assert SHOWN in refusal("disk") and len(run.sent) == 2

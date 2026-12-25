@@ -28,6 +28,7 @@ from __future__ import annotations
 from typing import Any
 import time
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
+from contextlib import suppress
 
 from beaconry.evaluate import evaluate, parse_state
 from beaconry.history import History, check_source
@@ -95,6 +96,11 @@ def notify(
     """
     send, _, scrub = _defaults(send, False, scrub)
     literal = _literal_secrets(send, tuple(secrets))
+    return _scrub_send_record(notice, send, history, scrub, literal)
+
+
+def _scrub_send_record(notice, send, history, scrub, literal) -> Notice:
+    """:func:`notify`, once the defaults and the ``literal`` secrets are known."""
     notice = Notice.from_mapping(
         scrub(Notice.from_mapping(notice).to_dict(), secrets=literal)
     )
@@ -127,7 +133,8 @@ def _with_shown(state: dict[str, Any], scrub, secrets) -> dict[str, Any]:
     they do not show as it is.
 
     For whoever reads the state to name a check, knowing none of the ``secrets``. A name
-    given before stays when the ``secrets`` of this run hide nothing.
+    given before stays when the ``secrets`` of this run hide nothing. Empty when all are
+    shown as they are: a state without it does not say.
     """
 
     def name(key) -> str:
@@ -142,8 +149,7 @@ def _with_shown(state: dict[str, Any], scrub, secrets) -> dict[str, Any]:
     keys = [*(state.get("alerted") or ()), *(state.get("unanswered") or ())]
     shown = {k: before.get(k, k) if (new := name(k)) == k else new for k in keys}
     shown = {k: v for k, v in shown.items() if v != k}
-    rest = {k: v for k, v in state.items() if k != "shown"}
-    return {**rest, "shown": shown} if shown else rest
+    return {**state, "shown": shown}
 
 
 def _state_store(state_store):
@@ -220,7 +226,11 @@ def tick(
     )
     notice = decision.notice
     if notice is None:
-        _write_state(state_store, source, decision.on_sent)
+        state = decision.on_sent
+        if "shown" not in state and (state.get("alerted") or state.get("unanswered")):
+            with suppress(Exception):  # nothing is due: the sender may fail another day
+                state = _with_shown(state, scrub, _literal_secrets(send, tuple(secrets)))
+        _write_state(state_store, source, state)
         return None
 
     try:
@@ -229,10 +239,10 @@ def tick(
         notice.evidence = dict(gather(failing) or {})
     except Exception as e:  # noqa: BLE001 - missing evidence must not stop the alert
         notice.evidence = {"gather_error": f"{type(e).__name__}: {e}"}
-    secrets = _literal_secrets(send, tuple(secrets))
-    notice = notify(notice, send=send, history=history, scrub=scrub, secrets=secrets)
+    literal = _literal_secrets(send, tuple(secrets))
+    notice = _scrub_send_record(notice, send, history, scrub, literal)
     state = decision.on_sent if notice.delivery["ok"] else decision.on_failed
-    state = _with_shown(state, scrub, secrets)
+    state = _with_shown(state, scrub, literal)
     _write_state(state_store, source, state)
     return notice
 
