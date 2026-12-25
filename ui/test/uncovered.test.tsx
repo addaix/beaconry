@@ -28,7 +28,7 @@ describe('an acknowledgement of all', () => {
     const item = await acknowledged({ ...made, uncovered: ['db', 'svc:web'] });
     const said = screen.getByRole('alert');
     expect(item.contains(said)).toBe(true);
-    expect(said.textContent).toMatch(/db, svc:web/);
+    expect(said.textContent).toMatch(/db, svc:web\. .*each from its notice, or all again once the retry arrives/);
   });
 
   it.each([{}, { uncovered: [] }])('says nothing more when it covers them all', async (rest) => {
