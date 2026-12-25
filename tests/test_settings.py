@@ -824,6 +824,106 @@ def test_the_refusal_of_an_ack_hides_what_looks_like_a_secret(home, capsys):
     assert _cli("ack", "box", "all", "--by", "o")[0] == 0
 
 
+_WEB, _DB = Check("svc:web", "web", "crit", "down"), Check("db", "DB", "crit", "down")
+
+
+def _run(*checks, delivered=True):
+    """One run of box's monitor, a little earlier than an ack made now."""
+    before = time.time() - 60
+    send = lambda n: delivered or (False, "timed out")
+    return tick(checks, source="box", send=send, gather=lambda c: {}, now=before)
+
+
+def test_ack_all_names_the_critical_checks_it_leaves_out(home):
+    _run(_WEB)
+    _run(_WEB, _DB, delivered=False)
+    a = tools.ack("box", "all", by="o")
+    assert a["uncovered"] == ["db"] and "uncovered" not in st.acks("box")[0]
+    st.ack("box", "db", by="o")
+    assert "uncovered" not in tools.ack("box", "all", by="o")
+
+
+def test_cli_ack_all_says_what_still_repeats(home):
+    _run(_WEB)
+    _run(_WEB, _DB, delivered=False)
+    code, out = _cli("ack", "box", "all", "--by", "o")
+    assert code == 0 and "acknowledged all on box; not covered" in out and "db" in out
+
+
+def test_ack_all_that_adds_nothing_and_leaves_one_out_is_refused(home):
+    _run(_WEB)
+    tools.ack("box", "all", by="o")
+    _run(_WEB, _DB, delivered=False)
+    with pytest.raises(ValueError, match="got no answer: db; acknowledge them by key"):
+        tools.ack("box", "all", by="o")
+    assert len(st.acks("box")) == 1
+    assert "uncovered" not in tools.ack("box", "db", by="o")
+
+
+def test_a_check_that_is_recovering_cannot_be_acknowledged(home):
+    _run(_WEB)
+    _run(Check("svc:web", "web", "ok", "up"))
+    for key in ("svc:web", "all"):
+        with pytest.raises(ValueError, match="nothing to acknowledge"):
+            tools.ack("box", key, by="o")
+
+
+def test_ack_all_does_not_name_a_check_silenced_since(home):
+    _run(_WEB)
+    _run(_WEB, _DB, delivered=False)
+    tools.silence("box", "db", for_="1h", reason="r", by="o")
+    for _ in range(2):  # nor is it refused for that check, once the rest is acknowledged
+        assert "uncovered" not in tools.ack("box", "all", by="o")
+
+
+def test_ack_all_is_refused_when_it_covers_nothing_even_if_all_is_silenced(home):
+    _run(_DB, delivered=False)
+    tools.silence("box", "db", for_="1h", reason="r", by="o")
+    with pytest.raises(ValueError, match="got no answer: db; acknowledge them by key"):
+        tools.ack("box", "all", by="o")
+    assert st.acks("box") == []
+
+
+@pytest.mark.parametrize("checked", [float("inf"), float("nan")])
+def test_an_ack_is_taken_when_the_time_of_the_last_run_is_no_time(home, checked):
+    _run(_WEB)
+    state = json_store(home / "state")
+    state["box"] = {**state["box"], "checked": checked}
+    assert tools.ack("box", "svc:web", by="o")["keys"] == ["svc:web"]
+
+
+def test_an_ack_in_the_second_of_the_run_covers_what_it_told(home, monkeypatch):
+    now, sent = int(time.time()) + 0.2, []
+    quiet = {"source": "box", "send": lambda n: sent.append(n) or True, "gather": lambda c: {}}
+    tick([_WEB], now=now, **quiet)
+    monkeypatch.setattr(tools.time, "time", lambda: now + 0.5)
+    tools.ack("box", "svc:web", by="o")
+    for later in (60, 120):
+        tick([_WEB, _DB] if later == 120 else [_WEB], now=now + later, **quiet)
+    assert [n.title for n in sent] == ["box CRITICAL: web", "box CRITICAL: DB"]
+
+
+def test_named_keys_are_kept_beside_all(store):
+    a = st.ack("box", [" all ", "db", "db"], by="o", store=store)
+    assert a["keys"] == ["all", "db"] == st.acks("box", store=store)[0]["keys"]
+
+
+@pytest.mark.parametrize("key", [["svc:web", "db"], None, 3, "", " "])
+def test_the_ack_tool_takes_one_key_as_text(home, key):
+    with pytest.raises(ValueError, match="one check key as text"):
+        tools.ack("box", key, by="o")
+
+
+def test_a_key_is_checked_before_another_host_is_called(monkeypatch):
+    monkeypatch.setattr(tools.subprocess, "run", lambda *a, **kw: pytest.fail("called"))
+    fake = "token:" + "gh-1"
+    with pytest.raises(ValueError, match="looks like a secret"):
+        tools.ack("box", fake, by="o", on="h")
+    for match, error in ((fake, "looks like a secret"), ("svc web", "without spaces")):
+        with pytest.raises(ValueError, match=error):
+            tools.silence("box", match, for_="1h", reason="r", by="o", on="h")
+
+
 def test_bad_acks_are_refused(store):
     with pytest.raises(ValueError, match="keys"):
         st.ack("box", [], by="o", store=store)

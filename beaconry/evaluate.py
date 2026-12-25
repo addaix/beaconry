@@ -49,7 +49,7 @@ from typing import Any
 import hashlib
 import json
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from beaconry.model import (
@@ -152,7 +152,7 @@ def _int(x, default: int = 0) -> int:
     """``int(x)``, or ``default`` for a value a hand edit or an old version left behind."""
     try:
         return int(x)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -232,9 +232,9 @@ def evaluate(
     alerted = _migrate_alerted(_dict(state.get("alerted")), levels, by_key, level)
     # What a failed push announced: it may have arrived, so nothing here counts as told.
     unanswered = {k: v for k, v in _dict(state.get("unanswered")).items() if v in LEVELS}
-    told_critical = critical_keys({"alerted": alerted})
-    maybe_critical = critical_keys({"unanswered": unanswered})
-    last_run = _int(state.get("checked")) or last_push
+    # Acknowledged: an ack made since the last run covers the checks then critical, and
+    # lasts while they stay critical.
+    acked = acknowledged({**state, "alerted": alerted, "unanswered": unanswered}, acks)
     if state.get("legacy") and not alerted:
         # The one-line state kept no per-check record: adopt what fails now as already
         # told, so the upgrade does not re-push it (a critical one still repeats).
@@ -254,18 +254,6 @@ def evaluate(
     def name(k):
         return by_key[k].label if k in by_key else k
 
-    # Acknowledged: an ack made since the last run covers the checks then critical, and
-    # lasts while they stay critical. One whose push got no answer may be unknown to whoever
-    # answers "all" to another alert: it is covered by its key only.
-    acked = _dict(state.get("acked"))
-    for a in acks:
-        t = ack_epoch(a)
-        if t > last_run:
-            named = a.get("keys") or ()
-            covered = [k for k in told_critical + maybe_critical if k in named]
-            if "all" in named:
-                covered += told_critical
-            acked.update({k: int(t) for k in covered})
     acked = {k: t for k, t in acked.items() if actionable.get(k) == CRITICAL}
     known = {k: unanswered.pop(k) for k in acked if k in unanswered}
     if known and not alerted:
@@ -471,15 +459,51 @@ def _level(level: Callable[..., Any], c: Check) -> str:
 def critical_keys(state: Mapping[str, Any]) -> list[str]:
     """The checks an acknowledgement by key would cover now: critical at the last run of
     ``state``, whether their alert was delivered or got no answer. ``"all"`` covers only
-    the delivered ones.
+    the delivered ones. A check that was ok at that run and is still recovering is not
+    critical.
 
     >>> critical_keys({"alerted": {"a": "critical", "b": "needs-action"}})
     ['a']
     >>> critical_keys({"alerted": {}, "unanswered": {"c": "critical"}})
     ['c']
+    >>> critical_keys({"alerted": {"a": "critical"}, "ok_streak": {"a": 1}})
+    []
     """
     recorded = [_dict(state.get(part)) for part in ("alerted", "unanswered")]
-    return list({k: None for part in recorded for k, v in part.items() if v == CRITICAL})
+    ok_then = _dict(state.get("ok_streak"))
+    return list(
+        {
+            k: None
+            for part in recorded
+            for k, v in part.items()
+            if v == CRITICAL and _int(ok_then.get(k)) < 1
+        }
+    )
+
+
+def covered_by_ack(state: Mapping[str, Any], keys: Collection[str]) -> list[str]:
+    """The critical checks of ``state`` that an acknowledgement of ``keys`` covers.
+
+    One whose push got no answer may be unknown to whoever answers ``"all"`` to another
+    alert: it is covered by its key only.
+
+    >>> state = {"alerted": {"a": "critical"}, "unanswered": {"b": "critical"}}
+    >>> covered_by_ack(state, ["all"]), covered_by_ack(state, ["all", "b"])
+    (['a'], ['a', 'b'])
+    """
+    told = critical_keys({**state, "unanswered": {}}) if "all" in keys else []
+    return [k for k in critical_keys(state) if k in keys or k in told]
+
+
+def acknowledged(state: Mapping[str, Any], acks: Iterable[Any]) -> dict[str, Any]:
+    """``{key: time}`` of the checks acknowledged at the last run of ``state`` or since."""
+    acked = _dict(state.get("acked"))
+    last_run = _int(state.get("checked")) or _int(state.get("ts"))
+    for a in acks:
+        t = ack_epoch(a)
+        if t > last_run:
+            acked.update({k: int(t) for k in covered_by_ack(state, a.get("keys") or ())})
+    return acked
 
 
 def _dict(x) -> dict[str, Any]:

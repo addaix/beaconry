@@ -285,7 +285,15 @@ def ack(
 ) -> str:
     """Acknowledge critical check KEY of SOURCE (or all): it stops repeating every run."""
     a = tools.ack(source, key, by=by, reason=reason, on=on)
-    return _dumps(a) if json else f"acknowledged {', '.join(a['keys'])} on {source}"
+    if json:
+        return _dumps(a)
+    said = f"acknowledged {', '.join(a['keys'])} on {source}"
+    if a.get("uncovered"):
+        said += (
+            f"; not covered, their alert got no answer: {', '.join(a['uncovered'])} "
+            "(acknowledge them by key, or once the retry arrives)"
+        )
+    return said
 
 
 def schema() -> str:

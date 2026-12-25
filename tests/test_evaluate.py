@@ -285,6 +285,35 @@ def test_an_ack_covers_only_what_was_critical_when_it_was_made(alerts):
     ]
 
 
+def test_an_ack_does_not_cover_a_critical_that_was_ok_at_the_last_run(alerts):
+    alerts.policy["p"] = Policy(recover_ticks=3)
+    alerts.run([_svc()], now=T0)
+    alerts.run([_svc(OK)], now=T0 + TICK)  # recovering
+    ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + TICK + 60)
+    ack(SOURCE, "svc:caddy", by="ops", store=alerts.settings, now=T0 + TICK + 60)
+    alerts.run([_svc()], now=T0 + 2 * TICK)
+    assert [t for t, _, _ in alerts.sent] == ["web1 server CRITICAL: caddy"] * 2
+
+
+def test_a_streak_that_is_no_number_does_not_stop_the_monitor(alerts):
+    alerts.run([_svc()], now=T0)
+    alerts.state()["ok_streak"] = {"svc:caddy": float("inf")}
+    ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + 60)
+    alerts.run([_svc()], now=T0 + TICK)
+    assert len(alerts.sent) == 1
+
+
+def test_an_ack_of_all_and_a_key_covers_both(alerts):
+    alerts.run([_svc()], now=T0)
+    alerts.result["ok"] = False
+    alerts.run([_svc(), _disk(CRIT, "95% used")], now=T0 + TICK)
+    alerts.result["ok"] = True
+    told = len(alerts.sent)
+    ack(SOURCE, ["all", "disk"], by="ops", store=alerts.settings, now=T0 + TICK + 60)
+    alerts.run([_svc(), _disk(CRIT, "95% used")], now=T0 + 2 * TICK)
+    assert len(alerts.sent) == told
+
+
 def test_an_acked_critical_falls_back_to_reminders(alerts):
     alerts.run([_svc()], now=T0)
     ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + 60)
