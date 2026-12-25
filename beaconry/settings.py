@@ -357,7 +357,12 @@ def declare(
     declared = {"knobs": {name: _check_spec(name, spec) for name, spec in knobs.items()}}
     key = _DECLARED + source
     readable = _store(store)
-    if key not in readable or readable.get(key) != declared:
+    try:
+        changed = key not in readable or readable.get(key) != declared
+    except (OSError, ValueError) as e:  # the code owns this file: write it again
+        warn(f"unreadable declaration of {source!r}: {type(e).__name__}: {e}")
+        changed = True
+    if changed:
         _store(store, write=True)[key] = declared
     return declared["knobs"]
 
@@ -403,7 +408,7 @@ def _overrides(store, source: str, part: str) -> dict[str, Any]:
     check_source(source)
     try:
         return _doc(store, source)[part]
-    except (OSError, ValueError) as e:  # no access, a full disk, not JSON
+    except (OSError, ValueError) as e:  # no access, an I/O error, not JSON
         warn(
             f"unreadable settings for {source!r}, using the defaults: {type(e).__name__}: {e}"
         )

@@ -355,6 +355,35 @@ def test_a_monitor_goes_on_with_the_defaults_when_its_settings_are_unreadable(
     assert len(sent) == 1
 
 
+@pytest.mark.parametrize("error", [PermissionError(errno.EACCES, "no"), None])
+def test_an_unreadable_declaration_is_written_again(home, monkeypatch, capsys, error):
+    path = home / "settings" / "_declared" / "box.json"
+    path.write_text("{")
+    real_open, inode = open, path.stat().st_ino
+
+    def opened(file, *args, **kwargs):
+        if error and str(file) == str(path) and path.stat().st_ino == inode:
+            raise error
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", opened)
+    declare("box", DISK)
+    assert "unreadable declaration of 'box'" in capsys.readouterr().err
+    assert knobs("box") == {"disk_warn_pct": 85}
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="only root may give a file away")
+def test_root_does_not_take_a_file_from_its_owner(tmp_path):
+    store, path = json_store(tmp_path), tmp_path / "box.json"
+    store["box"] = {"n": 1}
+    os.chown(path, 65534, 65534)
+    path.chmod(0o600)
+    store["box"] = {"n": 2}
+    kept = path.stat()
+    assert (kept.st_uid, kept.st_gid, kept.st_mode & 0o777) == (65534, 65534, 0o600)
+    assert store["box"] == {"n": 2}
+
+
 _HOLD = """
 import os, sys, time
 from beaconry.stores import process_lock
