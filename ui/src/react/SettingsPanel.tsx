@@ -6,7 +6,8 @@
  *
  * Ending a silence offers undo through the provider's `offerUndo` (it puts a silence back
  * on the same checks until the same time); a knob shows its new value where it was moved,
- * with Reset beside it; adding a silence lists it at once.
+ * with Reset beside it; adding a silence lists it at once. An acknowledgement just made names
+ * the critical checks it leaves uncovered: only the answer to it says so, not the settings.
  */
 import { BellOff, CheckCheck, Plus, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -141,6 +142,12 @@ function Acks({ view }: { view: SourceSettings }) {
                   {shortTime(a.ts)} · {a.by}
                   {a.reason ? ` · ${a.reason}` : ''}
                 </span>
+                {a.uncovered?.length ? (
+                  <span className="bcn-error" role="alert">
+                    Not covered, their alert got no answer: {a.uncovered.join(', ')}. They still repeat: acknowledge each from
+                    its notice.
+                  </span>
+                ) : null}
               </div>
             </li>
           ))}

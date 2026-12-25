@@ -57,7 +57,7 @@ icons: {set: "lucide", stroke: 1.5}
 
 - **Empty, loading and error states:** skeleton rows while the first page loads; "No notices yet" (or "No notices match these filters" with Clear filters); a load error says the server's words and offers Try again.
 - **Filtering:** in a sheet; each choice applies at once; applied filters show as removable chips and a badge on the filter icon. Search replaces the bar while it has focus.
-- **Undo and confirmation (from `undo-toast` advice):** a knob change and an added silence need none (the result stays in view; Reset is beside the knob); ending a silence offers an undo toast that stays until closed (it is the only way back); acknowledging cannot be taken back, so it asks first, with the verb on the button.
+- **Undo and confirmation (from `undo-toast` advice):** a knob change and an added silence need none (the result stays in view; Reset is beside the knob); ending a silence offers an undo toast that stays until closed (it is the only way back); acknowledging cannot be taken back, so it asks first, with the verb on the button, and one of all names on its row the critical checks it does not cover.
 - **Writes:** a knob commits once, on release; the server's refusal shows on the control, in beaconry's words.
 
 ## 7. Components
