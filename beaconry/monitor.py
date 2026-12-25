@@ -27,11 +27,12 @@ from __future__ import annotations
 
 from typing import Any
 import time
-from collections.abc import Callable, Iterable, MutableMapping
+from collections.abc import Callable, Iterable, Mapping, MutableMapping
 
 from beaconry.evaluate import evaluate, parse_state
 from beaconry.history import History, check_source
 from beaconry.model import OK, Check, Notice, Policy, resolve_policy
+from beaconry.scrub import scrub_literals
 from beaconry.util import iso_utc, warn
 
 
@@ -121,6 +122,51 @@ def _write_state(state_store, source, state) -> None:
         warn(f"could not save the state for {source!r}: {type(e).__name__}: {e}")
 
 
+#: The parts of a state that are keyed by check.
+_BY_CHECK = ("alerted", "unanswered", "ok_streak", "resolved_at", "acked")
+
+
+def _stored_names(checks, secrets) -> dict[str, str]:
+    """``{key: name}``: how the stored state names each check, its key without the literal
+    ``secrets``. A number tells apart the keys that differ only in a secret.
+
+    >>> checks = [Check(k, k) for k in ("q:owl", "q:elk", "db")]
+    >>> _stored_names(checks, ["owl", "elk"])
+    {'db': 'db', 'q:elk': 'q:[REDACTED]', 'q:owl': 'q:[REDACTED]#2'}
+    """
+    hidden = {k: scrub_literals(k, secrets) for k in sorted({c.key for c in checks})}
+    names = {k: k for k, name in hidden.items() if name == k}
+    taken = set(names)
+    for key, base in hidden.items():
+        if key in names:
+            continue
+        name, n = base, 1
+        while name in taken:
+            n += 1
+            name = f"{base}#{n}"
+        names[key] = name
+        taken.add(name)
+    return names
+
+
+def _renamed(
+    state: Mapping[str, Any], name: Callable[[str], str], label
+) -> dict[str, Any]:
+    """``state`` with each check key passed through ``name``, and each label through ``label``."""
+    out = dict(state)
+    for part in _BY_CHECK:
+        if isinstance(out.get(part), Mapping):
+            out[part] = {name(k): v for k, v in out[part].items()}
+    if isinstance(out.get("pending_resolved"), list):
+        out["pending_resolved"] = [
+            {**p, "key": name(p["key"]), "label": label(str(p.get("label", p["key"])))}
+            if isinstance(p, Mapping) and isinstance(p.get("key"), str)
+            else p
+            for p in out["pending_resolved"]
+        ]
+    return out
+
+
 def _state_store(state_store):
     if state_store is None:
         from beaconry.stores import default_store
@@ -164,8 +210,8 @@ def tick(
     """Evaluate ``checks`` for ``source``; send, record and return the notice due, if any.
 
     ``checks`` are :class:`~beaconry.model.Check` objects or check dicts. ``secrets``
-    are literal values to scrub from the notice (the sender's own, such as the ntfy
-    topic, are added). ``label`` names the source in titles (default: ``source``).
+    are literal values to scrub from the notice and from the check names the state keeps
+    (the sender's own, such as the ntfy topic, are added). ``label`` names the source in titles (default: ``source``).
     ``level`` maps a failing check to info, needs-action or critical (default:
     :func:`~beaconry.model.default_level`: crit is critical, warn needs-action, unless
     the check sets its own ``level``).
@@ -180,11 +226,28 @@ def tick(
     state_store = _state_store(state_store)
     now = time.time() if now is None else now
     checks = [Check.from_mapping(c) for c in checks]
+    secrets = tuple(secrets)
     base, active, acks = _stored_settings(settings_store, source, now)
+
+    # The state names the checks without the secrets, as the notices do: whoever reads it to
+    # acknowledge one knows none of them.
+    stored = read_state(state_store, source)
+    failing = any(c.status != OK for c in checks)
+    named = failing or any(stored.get(part) for part in (*_BY_CHECK, "pending_resolved"))
+    literal = _literal_secrets(send, secrets) if named else ()
+    names = _stored_names(checks, literal)
+    keys = {name: key for key, name in names.items()}
+
+    def save(state) -> None:
+        def hide(text):
+            return scrub_literals(text, literal)
+
+        state = _renamed(state, lambda k: names.get(k) or hide(k), hide)
+        _write_state(state_store, source, state)
 
     decision = evaluate(
         checks,
-        read_state(state_store, source),
+        _renamed(stored, lambda k: keys.get(k, k), str),
         now=now,
         policy=resolve_policy(policy, source, base=base),
         source=source,
@@ -195,7 +258,7 @@ def tick(
     )
     notice = decision.notice
     if notice is None:
-        _write_state(state_store, source, decision.on_sent)
+        save(decision.on_sent)
         return None
 
     try:
@@ -206,7 +269,7 @@ def tick(
         notice.evidence = {"gather_error": f"{type(e).__name__}: {e}"}
     notice = notify(notice, send=send, history=history, scrub=scrub, secrets=secrets)
     ok = notice.delivery["ok"]
-    _write_state(state_store, source, decision.on_sent if ok else decision.on_failed)
+    save(decision.on_sent if ok else decision.on_failed)
     return notice
 
 

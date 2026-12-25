@@ -324,6 +324,7 @@ def ack(
     critical at the last run, or when every critical check not yet acknowledged is such a
     one. Returns the acknowledgement; after ``all``, ``uncovered`` lists the critical
     checks that still repeat, if any. ``key`` is one key: acknowledge several one by one.
+    A check shown with ``[REDACTED]`` in its key is acknowledged with ``all``.
     """
     _settings.check_ack_key(key)  # before the call, and before a refusal repeats the key
     if on:
