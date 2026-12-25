@@ -295,6 +295,14 @@ def test_an_ack_does_not_cover_a_critical_that_was_ok_at_the_last_run(alerts):
     assert [t for t, _, _ in alerts.sent] == ["web1 server CRITICAL: caddy"] * 2
 
 
+def test_a_streak_that_is_no_number_does_not_stop_the_monitor(alerts):
+    alerts.run([_svc()], now=T0)
+    alerts.state()["ok_streak"] = {"svc:caddy": float("inf")}
+    ack(SOURCE, "all", by="ops", store=alerts.settings, now=T0 + 60)
+    alerts.run([_svc()], now=T0 + TICK)
+    assert len(alerts.sent) == 1
+
+
 def test_an_ack_of_all_and_a_key_covers_both(alerts):
     alerts.run([_svc()], now=T0)
     alerts.result["ok"] = False

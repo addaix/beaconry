@@ -28,6 +28,7 @@ from beaconry.history import History, check_source
 from beaconry.model import notice_level
 from beaconry.monitor import read_state
 from beaconry.scrub import scrub_text
+from beaconry.settings import silenced_by
 from beaconry.stores import beaconry_home, default_store
 
 
@@ -254,24 +255,26 @@ def unsilence(
 _STATE_IN_USE_SECONDS = 86400
 
 
-def _left_uncovered(source: str, key: str) -> list[str]:
-    """The critical checks that still repeat after an acknowledgement of ``"all"``.
+def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
+    """``(uncovered, time)`` of an acknowledgement of ``key`` made ``now``.
 
-    ``ValueError`` when an acknowledgement of ``key`` would cover no check, or when
-    ``"all"`` would add nothing to what is acknowledged already and leave some out.
+    ``uncovered`` are the critical checks that still repeat after ``"all"``. ``time`` is the
+    one to record: an acknowledgement counts from the second after the last run.
+    ``ValueError`` when it would cover no check, or when ``"all"`` would add nothing to what
+    is acknowledged already and leave some out.
 
     Reads the state the monitor's last run left in the default store. A source with no
     recent record (its monitor keeps its state elsewhere) is not checked.
     """
     if not (beaconry_home() / "state").is_dir():  # reading must not create the folder
-        return []
+        return [], now
     state = read_state(default_store("state"), check_source(source))
     try:
-        age = time.time() - float(state["checked"])
+        last_run = float(state["checked"])
     except (KeyError, TypeError, ValueError):
-        return []
-    if age > _STATE_IN_USE_SECONDS:
-        return []
+        return [], now
+    if now - last_run > _STATE_IN_USE_SECONDS:
+        return [], now
     key, critical = key.strip(), critical_keys(state)
     if not (critical if key == "all" else key in critical):
         then = scrub_text(", ".join(critical)) or "none"
@@ -280,18 +283,25 @@ def _left_uncovered(source: str, key: str) -> list[str]:
             f"last run (critical then: {then}); if its alert has just arrived, try again "
             "in a moment"
         )
+    if int(now) == int(last_run):
+        now = last_run + 1
     if key != "all":
-        return []
+        return [], now
     before = acknowledged(state, _settings.acks(source))
     covers = covered_by_ack(state, [key])
-    left = [scrub_text(k) for k in critical if k not in before and k not in covers]
+    silences = _settings.silences(source, now=now)
+    left = [
+        scrub_text(k)
+        for k in critical
+        if k not in before and k not in covers and not silenced_by(k, silences, now)
+    ]
     if left and all(k in before for k in covers):
         raise ValueError(
             f"{source}: 'all' covers only critical alerts that were delivered, and "
             f"these got no answer: {', '.join(left)}; acknowledge them by key, or once "
             "the retry arrives"
         )
-    return left
+    return left, now
 
 
 def ack(
@@ -316,8 +326,8 @@ def ack(
     _settings.check_ack_key(key)  # before the call, and before a refusal repeats the key
     if on:
         return _remote(on, "ack", source, key, by=by, reason=reason)
-    uncovered = _left_uncovered(source, key)
-    done = _settings.ack(source, key, by=by, reason=reason)
+    uncovered, now = _check_ack(source, key, time.time())
+    done = _settings.ack(source, key, by=by, reason=reason, now=now)
     return {**done, "uncovered": uncovered} if uncovered else done
 
 

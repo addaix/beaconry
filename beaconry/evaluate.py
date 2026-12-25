@@ -49,7 +49,7 @@ from typing import Any
 import hashlib
 import json
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from beaconry.model import (
@@ -152,7 +152,7 @@ def _int(x, default: int = 0) -> int:
     """``int(x)``, or ``default`` for a value a hand edit or an old version left behind."""
     try:
         return int(x)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -481,7 +481,7 @@ def critical_keys(state: Mapping[str, Any]) -> list[str]:
     )
 
 
-def covered_by_ack(state: Mapping[str, Any], keys: Iterable[str]) -> list[str]:
+def covered_by_ack(state: Mapping[str, Any], keys: Collection[str]) -> list[str]:
     """The critical checks of ``state`` that an acknowledgement of ``keys`` covers.
 
     One whose push got no answer may be unknown to whoever answers ``"all"`` to another

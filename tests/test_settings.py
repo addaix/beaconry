@@ -727,6 +727,25 @@ def test_a_check_that_is_recovering_cannot_be_acknowledged(home):
             tools.ack("box", key, by="o")
 
 
+def test_ack_all_does_not_name_a_check_silenced_since(home):
+    _run(_WEB)
+    _run(_WEB, _DB, delivered=False)
+    tools.silence("box", "db", for_="1h", reason="r", by="o")
+    for _ in range(2):  # nor is it refused for that check, once the rest is acknowledged
+        assert "uncovered" not in tools.ack("box", "all", by="o")
+
+
+def test_an_ack_in_the_second_of_the_run_covers_what_it_told(home, monkeypatch):
+    now, sent = int(time.time()) + 0.2, []
+    quiet = {"source": "box", "send": lambda n: sent.append(n) or True, "gather": lambda c: {}}
+    tick([_WEB], now=now, **quiet)
+    monkeypatch.setattr(tools.time, "time", lambda: now + 0.5)
+    tools.ack("box", "svc:web", by="o")
+    for later in (60, 120):
+        tick([_WEB, _DB] if later == 120 else [_WEB], now=now + later, **quiet)
+    assert [n.title for n in sent] == ["box CRITICAL: web", "box CRITICAL: DB"]
+
+
 def test_named_keys_are_kept_beside_all(store):
     a = st.ack("box", [" all ", "db", "db"], by="o", store=store)
     assert a["keys"] == ["all", "db"] == st.acks("box", store=store)[0]["keys"]
