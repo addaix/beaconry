@@ -75,13 +75,14 @@ def format_notice(n: dict[str, Any]) -> str:
 
 
 def _errors_as_command_errors(func):
-    """Expected failures (unknown id, bad input, a remote error) as one line, no traceback."""
+    """Expected failures (unknown id, bad input, an unreadable file, a remote error) as one
+    line, no traceback."""
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
-        except (KeyError, ValueError, tools.RemoteError) as e:
+        except (KeyError, ValueError, OSError, tools.RemoteError) as e:
             msg = e.args[0] if isinstance(e, KeyError) and e.args else str(e)
             raise cw.CommandError(f"beaconry: {msg}") from None
 
