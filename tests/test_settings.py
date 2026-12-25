@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import resource
 import subprocess
 import sys
 import threading
@@ -348,6 +349,10 @@ while True:
     assert set(seen) == {5, 6}
 
 
+def _plain_store(path):
+    return json_store(path, atomic=False)
+
+
 def _refuse_to_replace(monkeypatch, code):
     def refuse(*args):
         raise OSError(code, os.strerror(code))
@@ -378,6 +383,80 @@ def test_a_file_that_cannot_be_replaced_is_written_in_place(home, monkeypatch, k
     _refuse_to_replace(monkeypatch, code)
     store["box"] = {"n": 2}
     assert store["box"] == {"n": 2}
+
+
+@pytest.fixture
+def room(monkeypatch):
+    """``room(n)``: from now on no file grows past ``n`` bytes, nor fits beside another."""
+    import signal
+
+    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)  # a write past the limit fails, no more
+
+    def no_second_copy(*args):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    def room(size):
+        monkeypatch.setattr("dol.atomic.atomic_write", no_second_copy)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (size, limits[1]))
+
+    yield room
+    resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+
+
+@pytest.mark.parametrize("make", [lambda p: default_store("state"), _plain_store])
+def test_a_write_in_place_with_no_room_keeps_the_old_value(home, room, make):
+    store = make(home / "state")
+    store["box"] = {"n": 1}
+    room(40)
+    with pytest.raises(OSError):
+        store["box"] = {"n": 2, "fill": "x" * 100}
+    assert dict(store) == {"box": {"n": 1}}
+    store["box"] = {"n": 33333}  # longer, and there is room for it
+    store["box"] = {"n": 4}  # shorter: nothing of the longer one stays
+    assert store["box"] == {"n": 4}
+
+
+@pytest.mark.parametrize("make", [lambda p: default_store("state"), _plain_store])
+def test_a_first_write_with_no_room_leaves_no_file(home, room, make):
+    store = make(home / "state")
+    room(10)
+    with pytest.raises(OSError):
+        store["box"] = {"fill": "x" * 100}
+    assert list((home / "state").iterdir()) == []
+
+
+def test_a_first_write_with_no_room_leaves_the_file_of_another(home, room, monkeypatch):
+    """Made by another process just before this one opens it, or put in its place after."""
+    store, path, open_file = _plain_store(home / "state"), home / "state" / "box.json", os.open
+
+    def made_before(p, *args):
+        path.write_text("{}")
+        return open_file(p, *args)
+
+    def replaced_after(p, *args):
+        file = open_file(p, *args)
+        (home / "other").write_text("{}")
+        os.replace(home / "other", path)
+        return file
+
+    room(10)
+    for other in (made_before, replaced_after):
+        with monkeypatch.context() as m, pytest.raises(OSError):
+            m.setattr("beaconry.stores.os.open", other)
+            store["box"] = {"fill": "x" * 100}
+        assert path.read_text() == "{}"
+        path.unlink()
+
+
+def test_a_first_write_with_no_room_keeps_a_link_to_a_missing_file(home, room):
+    store = _plain_store(home / "state")
+    link, target = home / "state" / "box.json", home / "elsewhere.json"
+    link.symlink_to(target)
+    room(10)
+    with pytest.raises(OSError):
+        store["box"] = {"fill": "x" * 100}
+    assert link.is_symlink() and not target.exists()
 
 
 def test_what_is_no_regular_file_is_not_replaced(tmp_path):

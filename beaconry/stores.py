@@ -57,9 +57,11 @@ def json_store(
     hard links to the old one keep the old value. So does a container into which the file
     alone is mounted: mount the folder.
 
-    ``in_place_if_full=True`` writes in place when there is no room for a second copy: a
-    write on a full disk can then still succeed, and one that fails can leave half a value.
-    ``atomic=False`` writes every file in place.
+    ``in_place_if_full=True`` writes over the old value when there is no room for a second
+    copy: a write on a full disk can then still succeed. ``atomic=False`` writes every file
+    in place. A write in place that finds no room to grow leaves the old value, or no file
+    where there was none. One that is killed half way can leave a mixture; so can one on a
+    file system that needs new room to write over what is there.
     """
     from dol import JsonFiles, filt_iter, mk_dirs_if_missing, wrap_kvs
 
@@ -92,7 +94,42 @@ def _write_file(path: str, data: bytes, *, in_place_on: Collection[int]) -> None
 
 
 def _write_in_place(path: str, data: bytes) -> None:
-    Path(path).write_bytes(data)
+    """Write ``data`` over what ``path`` holds, what needs new room first: when there is
+    none, the old value is still whole."""
+    first = not os.path.exists(path)
+    with open(path, "wb", buffering=0, opener=_open_untruncated) as file:
+        old = os.fstat(file.fileno())
+        if not stat.S_ISREG(old.st_mode):  # a pipe or a device has no old value
+            return _write_all(file, data)
+        try:
+            file.seek(old.st_size)
+            _write_all(file, data[old.st_size :])
+        except BaseException:
+            file.truncate(old.st_size)
+            if first and not old.st_size:  # else another process made it meanwhile
+                _remove_if_still(path, old)
+            raise
+        file.seek(0)
+        _write_all(file, data[: old.st_size])
+        file.truncate(len(data))
+
+
+def _open_untruncated(path: str, flags: int) -> int:
+    return os.open(path, flags & ~os.O_TRUNC, 0o666)
+
+
+def _write_all(file, data: bytes) -> None:
+    """Write all of ``data`` to an unbuffered ``file``, which may take it in parts."""
+    rest = memoryview(data)
+    while rest:
+        rest = rest[file.write(rest) :]
+
+
+def _remove_if_still(path: str, file: os.stat_result) -> None:
+    """Remove the empty ``file`` made at ``path``, unless another one took its place."""
+    with suppress(OSError):
+        if os.path.samestat(os.stat(path), file):
+            os.unlink(os.path.realpath(path))
 
 
 def _may_replace(path: str) -> bool:
