@@ -505,6 +505,17 @@ def silenced_by(
     return None
 
 
+def check_match(match: str) -> str:
+    """``match`` as :func:`silence` stores it, or ``ValueError``."""
+    match = _text(match, "match", limit=MAX_MATCH)
+    _refuse_secret_key(match, instead=lambda g: f"use the glob {g!r}, or " if g else "")
+    if any(ch.isspace() for ch in match):
+        raise ValueError(
+            f"match must be a check key or a glob, without spaces: {match!r}"
+        )
+    return match
+
+
 def silence(
     source: str,
     match: str,
@@ -527,12 +538,7 @@ def silence(
     ``silenced``.
     """
     check_source(source)
-    match = _text(match, "match", limit=MAX_MATCH)
-    _refuse_secret_key(match, instead=lambda g: f"use the glob {g!r}, or " if g else "")
-    if any(ch.isspace() for ch in match):
-        raise ValueError(
-            f"match must be a check key or a glob, without spaces: {match!r}"
-        )
+    match = check_match(match)
     reason = _text(reason, "reason", limit=MAX_REASON)
     by = _text(by, "by", limit=MAX_BY)
     now = _now(now)
@@ -642,7 +648,9 @@ def silences(
 
 
 def check_ack_key(key: str) -> None:
-    """``ValueError`` when ``key`` looks like a secret: see :func:`ack`."""
+    """``ValueError`` when ``key`` is not one check key, or looks like a secret."""
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError("key: give one check key as text, or 'all'")
     _refuse_secret_key(key, instead=lambda _: "acknowledge 'all', or ")
 
 
@@ -657,17 +665,17 @@ def ack(
 ) -> dict[str, Any]:
     """Acknowledge critical checks of ``source``: they stop repeating on every run.
 
-    ``keys`` is a check key, a list of them, or ``"all"``. An acknowledgement covers the
-    checks the last run recorded as critical (``"all"``: those whose alert was delivered;
-    one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns
-    critical again later it repeats again. Returns the acknowledgement (recorded in the
-    audit).
+    ``keys`` is a check key, a list of them, or ``"all"`` (alone, or beside named keys). An
+    acknowledgement covers the checks the last run recorded as critical (``"all"``: those
+    whose alert was delivered; one whose push got no answer is covered by its key), while
+    each stays critical: it then falls back to reminders, and if it turns critical again
+    later it repeats again. Returns the acknowledgement (recorded in the audit).
     """
     check_source(source)
     keys = [keys] if isinstance(keys, str) else list(keys or [])
     if not keys or not all(isinstance(k, str) and k.strip() for k in keys):
         raise ValueError("keys: give a check key, several, or 'all'")
-    keys = ["all"] if "all" in keys else [k.strip() for k in keys]
+    keys = list(dict.fromkeys(k.strip() for k in keys))
     for k in keys:
         check_ack_key(k)
     by = _text(by, "by", limit=MAX_BY)

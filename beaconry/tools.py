@@ -23,7 +23,7 @@ import subprocess
 import time
 
 from beaconry import settings as _settings
-from beaconry.evaluate import critical_keys
+from beaconry.evaluate import acknowledged, covered_by_ack, critical_keys
 from beaconry.history import History, check_source
 from beaconry.model import notice_level
 from beaconry.monitor import read_state
@@ -225,6 +225,7 @@ def silence(
     meanwhile; when the silence ends and it still fails, it is pushed again. Returns
     the silence (its ``id`` is what :func:`unsilence` takes).
     """
+    _settings.check_match(match)  # before the call: here or there, it is refused alike
     if on:
         return _remote(
             on, "silence", source, match, for_=for_, until=until, reason=reason, by=by
@@ -253,39 +254,44 @@ def unsilence(
 _STATE_IN_USE_SECONDS = 86400
 
 
-def _check_ack_covers(source: str, key: str) -> None:
-    """``ValueError`` when an acknowledgement of ``key`` would cover no check.
+def _left_uncovered(source: str, key: str) -> list[str]:
+    """The critical checks that still repeat after an acknowledgement of ``"all"``.
+
+    ``ValueError`` when an acknowledgement of ``key`` would cover no check, or when
+    ``"all"`` would add nothing to what is acknowledged already and leave some out.
 
     Reads the state the monitor's last run left in the default store. A source with no
     recent record (its monitor keeps its state elsewhere) is not checked.
     """
     if not (beaconry_home() / "state").is_dir():  # reading must not create the folder
-        return
+        return []
     state = read_state(default_store("state"), check_source(source))
     try:
         age = time.time() - float(state["checked"])
     except (KeyError, TypeError, ValueError):
-        return
+        return []
     if age > _STATE_IN_USE_SECONDS:
-        return
-    critical = critical_keys(state)
-    then = scrub_text(", ".join(critical)) or "none"
-    if key.strip() == "all":
-        if critical and not critical_keys({"alerted": state.get("alerted")}):
-            raise ValueError(
-                f"{source}: 'all' covers only critical alerts that were delivered, and "
-                f"these got no answer: {then}; acknowledge them by key, or once the "
-                "retry arrives"
-            )
-        covers = bool(critical)
-    else:
-        covers = key.strip() in critical
-    if not covers:
+        return []
+    key, critical = key.strip(), critical_keys(state)
+    if not (critical if key == "all" else key in critical):
+        then = scrub_text(", ".join(critical)) or "none"
         raise ValueError(
             f"{source}: nothing to acknowledge for {key!r}: it was not critical at the "
             f"last run (critical then: {then}); if its alert has just arrived, try again "
             "in a moment"
         )
+    if key != "all":
+        return []
+    before = acknowledged(state, _settings.acks(source))
+    covers = covered_by_ack(state, [key])
+    left = [scrub_text(k) for k in critical if k not in before and k not in covers]
+    if left and all(k in before for k in covers):
+        raise ValueError(
+            f"{source}: 'all' covers only critical alerts that were delivered, and "
+            f"these got no answer: {', '.join(left)}; acknowledge them by key, or once "
+            "the retry arrives"
+        )
+    return left
 
 
 def ack(
@@ -298,14 +304,21 @@ def ack(
 ) -> dict[str, Any]:
     """Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops
     repeating on every run and falls back to slow reminders until it clears. If it
-    turns critical again later, it repeats again. Returns the acknowledgement. Refused
-    when it would cover nothing: the check was not critical at the source's last run.
+    turns critical again later, it repeats again. Refused when it would cover nothing: the
+    check was not critical at the source's last run.
+
+    ``all`` covers the critical checks whose alert was delivered. One whose push got no
+    answer is not covered: acknowledge it by its key. ``all`` is refused when no check was
+    critical at the last run, or when every critical check not yet acknowledged is such a
+    one. Returns the acknowledgement; after ``all``, ``uncovered`` lists the critical
+    checks that still repeat, if any. ``key`` is one key: acknowledge several one by one.
     """
+    _settings.check_ack_key(key)  # before the call, and before a refusal repeats the key
     if on:
         return _remote(on, "ack", source, key, by=by, reason=reason)
-    _settings.check_ack_key(key)  # first: the other refusal repeats the key
-    _check_ack_covers(source, key)
-    return _settings.ack(source, key, by=by, reason=reason)
+    uncovered = _left_uncovered(source, key)
+    done = _settings.ack(source, key, by=by, reason=reason)
+    return {**done, "uncovered": uncovered} if uncovered else done
 
 
 def audit(
