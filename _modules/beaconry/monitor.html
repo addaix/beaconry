@@ -281,7 +281,9 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">suppress</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">cache</span><span class="p">,</span> <span class="n">partial</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.evaluate</span><span class="w"> </span><span class="kn">import</span> <span class="n">evaluate</span><span class="p">,</span> <span class="n">parse_state</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">History</span><span class="p">,</span> <span class="n">check_source</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">OK</span><span class="p">,</span> <span class="n">Check</span><span class="p">,</span> <span class="n">Notice</span><span class="p">,</span> <span class="n">Policy</span><span class="p">,</span> <span class="n">resolve_policy</span>
@@ -386,6 +388,19 @@
         <span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"could not save the state for </span><span class="si">{</span><span class="n">source</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_namer</span><span class="p">(</span><span class="n">scrub</span><span class="p">,</span> <span class="n">secrets</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""How the notices show a check key; ``None`` when ``scrub`` cannot say."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">shown</span> <span class="o">=</span> <span class="n">scrub</span><span class="p">({</span><span class="s2">"key"</span><span class="p">:</span> <span class="n">key</span><span class="p">},</span> <span class="n">secrets</span><span class="o">=</span><span class="n">secrets</span><span class="p">)[</span><span class="s2">"key"</span><span class="p">]</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the alert is out: the state must be saved</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="n">shown</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+
+    <span class="k">return</span> <span class="n">name</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_with_shown</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">secrets</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""``state``, saying under ``"shown"`` how its notices show each alerted check key that</span>
 <span class="sd">    they do not show as it is.</span>
@@ -394,20 +409,40 @@
 <span class="sd">    given before stays when the ``secrets`` of this run hide nothing. Empty when all are</span>
 <span class="sd">    shown as they are: a state without it does not say.</span>
 <span class="sd">    """</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">shown</span> <span class="o">=</span> <span class="n">scrub</span><span class="p">({</span><span class="s2">"key"</span><span class="p">:</span> <span class="n">key</span><span class="p">},</span> <span class="n">secrets</span><span class="o">=</span><span class="n">secrets</span><span class="p">)[</span><span class="s2">"key"</span><span class="p">]</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the alert is out: the state must be saved</span>
-            <span class="n">shown</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="k">return</span> <span class="n">shown</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="n">REDACTED</span>
-
+    <span class="n">name</span> <span class="o">=</span> <span class="n">_namer</span><span class="p">(</span><span class="n">scrub</span><span class="p">,</span> <span class="n">secrets</span><span class="p">)</span>
     <span class="n">before</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"shown"</span><span class="p">)</span>
     <span class="n">before</span> <span class="o">=</span> <span class="n">before</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
     <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()),</span> <span class="o">*</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"unanswered"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())]</span>
-    <span class="n">shown</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">new</span> <span class="o">:=</span> <span class="n">name</span><span class="p">(</span><span class="n">k</span><span class="p">))</span> <span class="o">==</span> <span class="n">k</span> <span class="k">else</span> <span class="n">new</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">}</span>
+    <span class="n">shown</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">k</span><span class="p">:</span> <span class="n">before</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">new</span> <span class="o">:=</span> <span class="n">name</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="ow">or</span> <span class="n">REDACTED</span><span class="p">)</span> <span class="o">==</span> <span class="n">k</span> <span class="k">else</span> <span class="n">new</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span>
+    <span class="p">}</span>
     <span class="n">shown</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">shown</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="o">!=</span> <span class="n">k</span><span class="p">}</span>
     <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">state</span><span class="p">,</span> <span class="s2">"shown"</span><span class="p">:</span> <span class="n">shown</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_keep_names</span><span class="p">(</span>
+    <span class="n">state</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">checks</span><span class="p">,</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">secrets</span><span class="p">,</span> <span class="n">literal</span><span class="p">,</span> <span class="n">due</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">settings_store</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Keep in the settings how the notices show the checks of this run and what the settings</span>
+<span class="sd">    name checks by (:func:`beaconry.settings.keep_names`), once the state is written.</span>
+
+<span class="sd">    ``literal()`` gives the ``secrets`` and those of the sender, which is asked only when a</span>
+<span class="sd">    notice was ``due`` or the settings name a check. A failure stops nothing: it is reported</span>
+<span class="sd">    with a notice, not at each quiet run, and the next run tries again.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">texts</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">named_texts</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">)</span>
+        <span class="n">all_known</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">if</span> <span class="n">due</span> <span class="ow">or</span> <span class="n">texts</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>  <span class="c1"># the sender may fail another day</span>
+                <span class="n">secrets</span><span class="p">,</span> <span class="n">all_known</span> <span class="o">=</span> <span class="n">literal</span><span class="p">(),</span> <span class="kc">True</span>
+        <span class="n">told</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()),</span> <span class="o">*</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"unanswered"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())]</span>
+        <span class="n">texts</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">key</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span><span class="p">),</span> <span class="o">*</span><span class="n">told</span><span class="p">,</span> <span class="o">*</span><span class="n">texts</span><span class="p">]</span>
+        <span class="n">show</span> <span class="o">=</span> <span class="n">_namer</span><span class="p">(</span><span class="n">scrub</span><span class="p">,</span> <span class="n">secrets</span><span class="p">)</span>
+        <span class="n">settings</span><span class="o">.</span><span class="n">keep_names</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">show</span><span class="p">,</span> <span class="n">texts</span><span class="p">,</span> <span class="n">afresh</span><span class="o">=</span><span class="n">all_known</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - the alert is out</span>
+        <span class="k">if</span> <span class="n">due</span><span class="p">:</span>
+            <span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"could not keep the shown names of </span><span class="si">{</span><span class="n">source</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_state_store</span><span class="p">(</span><span class="n">state_store</span><span class="p">):</span>
@@ -423,8 +458,6 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Policy</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The source's stored policy, silences and acks; if unreadable the defaults, and</span>
 <span class="sd">    ``None`` for the acks."""</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
-
     <span class="k">try</span><span class="p">:</span>
         <span class="n">base</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">source_policy</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">)</span>
         <span class="n">active</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">silences</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
@@ -471,6 +504,8 @@
 <span class="sd">    """</span>
     <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
     <span class="n">send</span><span class="p">,</span> <span class="n">gather</span><span class="p">,</span> <span class="n">scrub</span> <span class="o">=</span> <span class="n">_defaults</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="n">gather</span><span class="p">,</span> <span class="n">scrub</span><span class="p">)</span>
+    <span class="c1"># Asked once in a run, and only when needed.</span>
+    <span class="n">literal</span> <span class="o">=</span> <span class="n">cache</span><span class="p">(</span><span class="n">partial</span><span class="p">(</span><span class="n">_literal_secrets</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">secrets</span><span class="p">)))</span>
     <span class="n">state_store</span> <span class="o">=</span> <span class="n">_state_store</span><span class="p">(</span><span class="n">state_store</span><span class="p">)</span>
     <span class="n">now</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="k">if</span> <span class="n">now</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">now</span>
     <span class="n">checks</span> <span class="o">=</span> <span class="p">[</span><span class="n">Check</span><span class="o">.</span><span class="n">from_mapping</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">checks</span><span class="p">]</span>
@@ -487,13 +522,23 @@
         <span class="n">acks</span><span class="o">=</span><span class="n">acks</span><span class="p">,</span>
         <span class="n">level</span><span class="o">=</span><span class="n">level</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="n">keep_names</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span>
+        <span class="n">_keep_names</span><span class="p">,</span>
+        <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">,</span>
+        <span class="n">checks</span><span class="o">=</span><span class="n">checks</span><span class="p">,</span>
+        <span class="n">scrub</span><span class="o">=</span><span class="n">scrub</span><span class="p">,</span>
+        <span class="n">secrets</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">secrets</span><span class="p">),</span>
+        <span class="n">literal</span><span class="o">=</span><span class="n">literal</span><span class="p">,</span>
+        <span class="n">settings_store</span><span class="o">=</span><span class="n">settings_store</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="n">notice</span> <span class="o">=</span> <span class="n">decision</span><span class="o">.</span><span class="n">notice</span>
     <span class="k">if</span> <span class="n">notice</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">state</span> <span class="o">=</span> <span class="n">decision</span><span class="o">.</span><span class="n">on_sent</span>
         <span class="k">if</span> <span class="s2">"shown"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">state</span> <span class="ow">and</span> <span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"unanswered"</span><span class="p">)):</span>
             <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>  <span class="c1"># nothing is due: the sender may fail another day</span>
-                <span class="n">state</span> <span class="o">=</span> <span class="n">_with_shown</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">_literal_secrets</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">secrets</span><span class="p">)))</span>
+                <span class="n">state</span> <span class="o">=</span> <span class="n">_with_shown</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">literal</span><span class="p">())</span>
         <span class="n">_write_state</span><span class="p">(</span><span class="n">state_store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">state</span><span class="p">)</span>
+        <span class="n">keep_names</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">due</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
         <span class="k">return</span> <span class="kc">None</span>
 
     <span class="k">try</span><span class="p">:</span>
@@ -502,11 +547,11 @@
         <span class="n">notice</span><span class="o">.</span><span class="n">evidence</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">gather</span><span class="p">(</span><span class="n">failing</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - missing evidence must not stop the alert</span>
         <span class="n">notice</span><span class="o">.</span><span class="n">evidence</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"gather_error"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">}</span>
-    <span class="n">literal</span> <span class="o">=</span> <span class="n">_literal_secrets</span><span class="p">(</span><span class="n">send</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">secrets</span><span class="p">))</span>
-    <span class="n">notice</span> <span class="o">=</span> <span class="n">_scrub_send_record</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">history</span><span class="p">,</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">literal</span><span class="p">)</span>
+    <span class="n">notice</span> <span class="o">=</span> <span class="n">_scrub_send_record</span><span class="p">(</span><span class="n">notice</span><span class="p">,</span> <span class="n">send</span><span class="p">,</span> <span class="n">history</span><span class="p">,</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">literal</span><span class="p">())</span>
     <span class="n">state</span> <span class="o">=</span> <span class="n">decision</span><span class="o">.</span><span class="n">on_sent</span> <span class="k">if</span> <span class="n">notice</span><span class="o">.</span><span class="n">delivery</span><span class="p">[</span><span class="s2">"ok"</span><span class="p">]</span> <span class="k">else</span> <span class="n">decision</span><span class="o">.</span><span class="n">on_failed</span>
-    <span class="n">state</span> <span class="o">=</span> <span class="n">_with_shown</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">literal</span><span class="p">)</span>
+    <span class="n">state</span> <span class="o">=</span> <span class="n">_with_shown</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">scrub</span><span class="p">,</span> <span class="n">literal</span><span class="p">())</span>
     <span class="n">_write_state</span><span class="p">(</span><span class="n">state_store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">state</span><span class="p">)</span>
+    <span class="n">keep_names</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">due</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">notice</span></div>
 
 
@@ -593,7 +638,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9f547d6f"></script>
+</div><script src="../../_static/documentation_options.js?v=d8383de7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -734,7 +734,11 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">_level</span><span class="p">(</span><span class="n">level</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">c</span><span class="p">:</span> <span class="n">Check</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
     <span class="n">lvl</span> <span class="o">=</span> <span class="n">level</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">lvl</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">LEVELS</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"level(</span><span class="si">{</span><span class="n">c</span><span class="o">.</span><span class="n">key</span><span class="si">!r}</span><span class="s2">) must be one of </span><span class="si">{</span><span class="n">LEVELS</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">lvl</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="c1"># Neither the check nor the answer is quoted: this ends up in logs, unscrubbed.</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"what level= returns must be one of </span><span class="si">{</span><span class="n">LEVELS</span><span class="si">}</span><span class="s2">; for a check with status "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">c</span><span class="o">.</span><span class="n">status</span><span class="si">!r}</span><span class="s2"> it returned something else (a </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">lvl</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">)"</span>
+        <span class="p">)</span>
     <span class="k">return</span> <span class="n">lvl</span>
 
 
@@ -879,7 +883,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9f547d6f"></script>
+</div><script src="../../_static/documentation_options.js?v=d8383de7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

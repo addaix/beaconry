@@ -258,7 +258,8 @@
 <span class="sd">``name=value`` pairs whose name sounds secret, long hex strings, and long mixed-case</span>
 <span class="sd">base64-like runs. Literal values the caller knows to be secret (an ntfy topic, a</span>
 <span class="sd">password read from a config file) are passed as ``secrets=`` and replaced wherever</span>
-<span class="sd">they occur.</span>
+<span class="sd">they occur. The names in a mapping are read too, but for the field names of a check and</span>
+<span class="sd">of a notice.</span>
 
 <span class="sd">It is a safety net, not a guarantee: a secret with no recognisable shape and not passed</span>
 <span class="sd">as a literal gets through. The caller who knows a secret should pass it.</span>
@@ -274,10 +275,19 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Collection</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">fields</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">Check</span><span class="p">,</span> <span class="n">Notice</span>
+
 <span class="n">REDACTED</span> <span class="o">=</span> <span class="s2">"[REDACTED]"</span>
+
+<span class="c1">#: The names a recorded notice is read back by: they stay, even when a secret is spelled so.</span>
+<span class="n">_FIELD_NAMES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+    <span class="p">{</span><span class="n">f</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Check</span><span class="p">,</span> <span class="n">Notice</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">fields</span><span class="p">(</span><span class="n">record</span><span class="p">)}</span>
+    <span class="o">|</span> <span class="p">{</span><span class="s2">"silence"</span><span class="p">,</span> <span class="s2">"ok"</span><span class="p">,</span> <span class="s2">"channel"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">}</span>  <span class="c1"># of a silenced check, and of a delivery</span>
+<span class="p">)</span>
 
 <span class="c1">#: Words that make a name secret, matched as a whole segment of the name (split on</span>
 <span class="c1">#: ``_``, ``-``, ``.``), so ``DB_PASSWORD`` and ``SHARED_PW_X`` are secret names and</span>
@@ -408,10 +418,13 @@
 <span class="w">    </span><span class="sd">"""A copy of ``obj`` (str, mapping, list/tuple, or scalar) with secrets redacted.</span>
 
 <span class="sd">    A mapping value whose key sounds secret (``password``, ``api_key``, ``NTFY_TOPIC``)</span>
-<span class="sd">    is redacted whole. Other scalars are returned as they are.</span>
+<span class="sd">    is redacted whole. A key is scrubbed as text: two that then read the same are numbered,</span>
+<span class="sd">    so no value is lost. Other scalars are returned as they are.</span>
 
 <span class="sd">    &gt;&gt;&gt; scrub({"env": {"API_KEY": 12345}, "n": 3, "lines": ("ok", "Bearer abcdefghij")})</span>
 <span class="sd">    {'env': {'API_KEY': '[REDACTED]'}, 'n': 3, 'lines': ['ok', 'Bearer [REDACTED]']}</span>
+<span class="sd">    &gt;&gt;&gt; scrub({"q-red": 1, "q-blue": 2, "ok": 3}, secrets=["red", "blue", "ok"])</span>
+<span class="sd">    {'q-[REDACTED]': 1, 'q-[REDACTED] (2)': 2, 'ok': 3}</span>
 <span class="sd">    """</span>
     <span class="n">secrets</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">secrets</span><span class="p">)</span>
 
@@ -419,15 +432,31 @@
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">scrub_text</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">secrets</span><span class="o">=</span><span class="n">secrets</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
-            <span class="k">return</span> <span class="p">{</span>
-                <span class="n">k</span><span class="p">:</span> <span class="n">REDACTED</span> <span class="k">if</span> <span class="n">_is_secret_key</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">else</span> <span class="n">walk</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">o</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-            <span class="p">}</span>
+            <span class="n">values</span> <span class="o">=</span> <span class="p">(</span><span class="n">REDACTED</span> <span class="k">if</span> <span class="n">_is_secret_key</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">else</span> <span class="n">walk</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">o</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+            <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">_scrubbed_keys</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="n">secrets</span><span class="p">),</span> <span class="n">values</span><span class="p">))</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">o</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
             <span class="k">return</span> <span class="p">[</span><span class="n">walk</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">o</span><span class="p">]</span>
         <span class="k">return</span> <span class="n">o</span>
 
     <span class="k">return</span> <span class="n">walk</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_scrubbed_keys</span><span class="p">(</span><span class="n">keys</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span> <span class="n">secrets</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``keys`` in their order, scrubbed, each still different from all the others."""</span>
+    <span class="n">taken</span><span class="p">,</span> <span class="n">used</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">keys</span><span class="p">),</span> <span class="p">{},</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_FIELD_NAMES</span><span class="p">:</span>
+            <span class="n">shown</span> <span class="o">=</span> <span class="n">scrub_text</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">secrets</span><span class="o">=</span><span class="n">secrets</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">shown</span> <span class="o">!=</span> <span class="n">key</span><span class="p">:</span>
+                <span class="n">key</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">shown</span><span class="p">,</span> <span class="n">used</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">shown</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="k">while</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">taken</span><span class="p">:</span>
+                    <span class="n">n</span> <span class="o">+=</span> <span class="mi">1</span>
+                    <span class="n">key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">shown</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">)"</span>
+                <span class="n">taken</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+                <span class="n">used</span><span class="p">[</span><span class="n">shown</span><span class="p">]</span> <span class="o">=</span> <span class="n">n</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_secret_key</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -465,7 +494,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9f547d6f"></script>
+</div><script src="../../_static/documentation_options.js?v=d8383de7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

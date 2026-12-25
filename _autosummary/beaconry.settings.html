@@ -339,28 +339,34 @@ override), or <a class="reference internal" href="#beaconry.settings.unsilence" 
 <td><p>The time of acknowledgement <code class="docutils literal notranslate"><span class="pre">a</span></code> (epoch seconds; 0 if unreadable).</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.acks" title="beaconry.settings.acks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">acks</span></code></a>(source, *[, store])</p></td>
-<td><p>The acknowledgements of <code class="docutils literal notranslate"><span class="pre">source</span></code> (<code class="docutils literal notranslate"><span class="pre">{&quot;id&quot;,</span> <span class="pre">&quot;keys&quot;,</span> <span class="pre">&quot;ts&quot;,</span> <span class="pre">&quot;by&quot;,</span> <span class="pre">&quot;reason&quot;}</span></code>).</p></td>
+<td><p>The acknowledgements of <code class="docutils literal notranslate"><span class="pre">source</span></code> (<code class="docutils literal notranslate"><span class="pre">{&quot;id&quot;,</span> <span class="pre">&quot;keys&quot;,</span> <span class="pre">&quot;ts&quot;,</span> <span class="pre">&quot;by&quot;,</span> <span class="pre">&quot;reason&quot;}</span></code>), as they are stored: <a class="reference internal" href="#beaconry.settings.view" title="beaconry.settings.view"><code class="xref py py-func docutils literal notranslate"><span class="pre">view()</span></code></a> and <a class="reference internal" href="#beaconry.settings.as_shown" title="beaconry.settings.as_shown"><code class="xref py py-func docutils literal notranslate"><span class="pre">as_shown()</span></code></a> name checks as the notices do.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.audit" title="beaconry.settings.audit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">audit</span></code></a>([source, since, limit, store])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.as_shown" title="beaconry.settings.as_shown"><code class="xref py py-obj docutils literal notranslate"><span class="pre">as_shown</span></code></a>(value, names)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">value</span></code> with each text of <code class="docutils literal notranslate"><span class="pre">names</span></code> (<a class="reference internal" href="#beaconry.settings.shown_names" title="beaconry.settings.shown_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">shown_names()</span></code></a>) replaced by how it is shown: a text, a list of them, or a silence, an acknowledgement or a record of the audit.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.audit" title="beaconry.settings.audit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">audit</span></code></a>([source, since, limit, store])</p></td>
 <td><p>Settings changes, newest first: ts, source, what, name, old, new, by, reason.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.check_ack_key" title="beaconry.settings.check_ack_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_ack_key</span></code></a>(key)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.check_ack_key" title="beaconry.settings.check_ack_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_ack_key</span></code></a>(key)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when <code class="docutils literal notranslate"><span class="pre">key</span></code> is not one check key, or looks like a secret.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.check_match" title="beaconry.settings.check_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_match</span></code></a>(match)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.check_match" title="beaconry.settings.check_match"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_match</span></code></a>(match)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">match</span></code> as <a class="reference internal" href="#beaconry.settings.silence" title="beaconry.settings.silence"><code class="xref py py-func docutils literal notranslate"><span class="pre">silence()</span></code></a> stores it, or <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.configured_sources" title="beaconry.settings.configured_sources"><code class="xref py py-obj docutils literal notranslate"><span class="pre">configured_sources</span></code></a>(*[, store])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.configured_sources" title="beaconry.settings.configured_sources"><code class="xref py py-obj docutils literal notranslate"><span class="pre">configured_sources</span></code></a>(*[, store])</p></td>
 <td><p>The sources that have declared knobs or stored settings.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.declarations" title="beaconry.settings.declarations"><code class="xref py py-obj docutils literal notranslate"><span class="pre">declarations</span></code></a>(source, *[, store])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.declarations" title="beaconry.settings.declarations"><code class="xref py py-obj docutils literal notranslate"><span class="pre">declarations</span></code></a>(source, *[, store])</p></td>
 <td><p>The knobs declared for <code class="docutils literal notranslate"><span class="pre">source</span></code> (name -&gt; spec); <code class="docutils literal notranslate"><span class="pre">{}</span></code> when none are.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.declare" title="beaconry.settings.declare"><code class="xref py py-obj docutils literal notranslate"><span class="pre">declare</span></code></a>(source, knobs, *[, store])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.declare" title="beaconry.settings.declare"><code class="xref py py-obj docutils literal notranslate"><span class="pre">declare</span></code></a>(source, knobs, *[, store])</p></td>
 <td><p>Declare what may be tuned for <code class="docutils literal notranslate"><span class="pre">source</span></code>; returns the normalised declaration.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.is_active" title="beaconry.settings.is_active"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_active</span></code></a>(s, now)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.is_active" title="beaconry.settings.is_active"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_active</span></code></a>(s, now)</p></td>
 <td><p>Whether silence <code class="docutils literal notranslate"><span class="pre">s</span></code> applies at <code class="docutils literal notranslate"><span class="pre">now</span></code> (not ended, not expired).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.keep_names" title="beaconry.settings.keep_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">keep_names</span></code></a>(source, show, texts, *[, afresh, ...])</p></td>
+<td><p>Record how the notices show <code class="docutils literal notranslate"><span class="pre">texts</span></code>, the check keys of a run and what the settings name checks by (<a class="reference internal" href="#beaconry.settings.named_texts" title="beaconry.settings.named_texts"><code class="xref py py-func docutils literal notranslate"><span class="pre">named_texts()</span></code></a>), for <a class="reference internal" href="#beaconry.settings.shown_names" title="beaconry.settings.shown_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">shown_names()</span></code></a>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.knob" title="beaconry.settings.knob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">knob</span></code></a>(source, name, *[, store])</p></td>
 <td><p>The current value of a declared knob (or policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>: its default, with a warning, when the stored settings cannot be read.</p></td>
@@ -368,8 +374,14 @@ override), or <a class="reference internal" href="#beaconry.settings.unsilence" 
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.knobs" title="beaconry.settings.knobs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">knobs</span></code></a>(source, *[, store])</p></td>
 <td><p>The current value of every declared knob of <code class="docutils literal notranslate"><span class="pre">source</span></code> (override or default; the defaults, with a warning, when the stored settings cannot be read).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.set_knob" title="beaconry.settings.set_knob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_knob</span></code></a>(source, name, value, *, by[, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.named_texts" title="beaconry.settings.named_texts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">named_texts</span></code></a>(source, *[, store])</p></td>
+<td><p>What the silences and acknowledgements of <code class="docutils literal notranslate"><span class="pre">source</span></code> name checks by.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.set_knob" title="beaconry.settings.set_knob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_knob</span></code></a>(source, name, value, *, by[, ...])</p></td>
 <td><p>Set a declared knob (or a policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>; returns the audit record.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.shown_names" title="beaconry.settings.shown_names"><code class="xref py py-obj docutils literal notranslate"><span class="pre">shown_names</span></code></a>(source, *[, store])</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">{text:</span> <span class="pre">shown}</span></code>: how the notices of <code class="docutils literal notranslate"><span class="pre">source</span></code> show the check keys, and the matches and keys in its settings, that they do not show as they are (as of the last run).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.silence" title="beaconry.settings.silence"><code class="xref py py-obj docutils literal notranslate"><span class="pre">silence</span></code></a>(source, match, *[, until, for_, ...])</p></td>
 <td><p>Silence the failing checks of <code class="docutils literal notranslate"><span class="pre">source</span></code> that <code class="docutils literal notranslate"><span class="pre">match</span></code> covers; returns its id.</p></td>
@@ -378,7 +390,7 @@ override), or <a class="reference internal" href="#beaconry.settings.unsilence" 
 <td><p>The id of the first active silence whose <code class="docutils literal notranslate"><span class="pre">match</span></code> covers check <code class="docutils literal notranslate"><span class="pre">key</span></code>, if any.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.silences" title="beaconry.settings.silences"><code class="xref py py-obj docutils literal notranslate"><span class="pre">silences</span></code></a>(source, *[, active_only, store, now])</p></td>
-<td><p>The silences of <code class="docutils literal notranslate"><span class="pre">source</span></code> (each with <code class="docutils literal notranslate"><span class="pre">active</span></code>), oldest first.</p></td>
+<td><p>The silences of <code class="docutils literal notranslate"><span class="pre">source</span></code> (each with <code class="docutils literal notranslate"><span class="pre">active</span></code>), oldest first, as they are stored: <a class="reference internal" href="#beaconry.settings.view" title="beaconry.settings.view"><code class="xref py py-func docutils literal notranslate"><span class="pre">view()</span></code></a> and <a class="reference internal" href="#beaconry.settings.as_shown" title="beaconry.settings.as_shown"><code class="xref py py-func docutils literal notranslate"><span class="pre">as_shown()</span></code></a> name checks as the notices do.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.source_policy" title="beaconry.settings.source_policy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">source_policy</span></code></a>(source, *[, store])</p></td>
 <td><p>The <a class="reference internal" href="beaconry.model.html#beaconry.model.Policy" title="beaconry.model.Policy"><code class="xref py py-class docutils literal notranslate"><span class="pre">Policy</span></code></a> of <code class="docutils literal notranslate"><span class="pre">source</span></code>: code defaults &lt; stored settings.</p></td>
@@ -506,7 +518,8 @@ later it repeats again. Returns the acknowledgement (recorded in the audit).</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.settings.acks">
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">acks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#acks"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.acks" title="Link to this definition">¶</a></dt>
-<dd><p>The acknowledgements of <code class="docutils literal notranslate"><span class="pre">source</span></code> (<code class="docutils literal notranslate"><span class="pre">{&quot;id&quot;,</span> <span class="pre">&quot;keys&quot;,</span> <span class="pre">&quot;ts&quot;,</span> <span class="pre">&quot;by&quot;,</span> <span class="pre">&quot;reason&quot;}</span></code>).</p>
+<dd><p>The acknowledgements of <code class="docutils literal notranslate"><span class="pre">source</span></code> (<code class="docutils literal notranslate"><span class="pre">{&quot;id&quot;,</span> <span class="pre">&quot;keys&quot;,</span> <span class="pre">&quot;ts&quot;,</span> <span class="pre">&quot;by&quot;,</span> <span class="pre">&quot;reason&quot;}</span></code>), as
+they are stored: <a class="reference internal" href="#beaconry.settings.view" title="beaconry.settings.view"><code class="xref py py-func docutils literal notranslate"><span class="pre">view()</span></code></a> and <a class="reference internal" href="#beaconry.settings.as_shown" title="beaconry.settings.as_shown"><code class="xref py py-func docutils literal notranslate"><span class="pre">as_shown()</span></code></a> name checks as the notices do.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -515,9 +528,28 @@ later it repeats again. Returns the acknowledgement (recorded in the audit).</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="beaconry.settings.as_shown">
+<span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">as_shown</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#as_shown"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.as_shown" title="Link to this definition">¶</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">value</span></code> with each text of <code class="docutils literal notranslate"><span class="pre">names</span></code> (<a class="reference internal" href="#beaconry.settings.shown_names" title="beaconry.settings.shown_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">shown_names()</span></code></a>) replaced by how it is shown:
+a text, a list of them, or a silence, an acknowledgement or a record of the audit.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">as_shown</span><span class="p">({</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"s-1"</span><span class="p">,</span> <span class="s2">"match"</span><span class="p">:</span> <span class="s2">"q:red"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"q:red"</span><span class="p">:</span> <span class="s2">"q:[REDACTED]"</span><span class="p">})</span>
+<span class="go">{'id': 's-1', 'match': 'q:[REDACTED]'}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">as_shown</span><span class="p">({</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"s-1"</span><span class="p">,</span> <span class="s2">"match"</span><span class="p">:</span> <span class="s2">"q:red"</span><span class="p">},</span> <span class="kc">None</span><span class="p">)</span>
+<span class="go">{'id': 's-1', 'match': '[REDACTED]'}</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="beaconry.settings.audit">
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">audit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">since</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">50</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#audit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.audit" title="Link to this definition">¶</a></dt>
-<dd><p>Settings changes, newest first: ts, source, what, name, old, new, by, reason.</p>
+<dd><p>Settings changes, newest first: ts, source, what, name, old, new, by, reason. They
+name checks as the notices do.</p>
 <p><code class="docutils literal notranslate"><span class="pre">since</span></code> is a duration (<code class="docutils literal notranslate"><span class="pre">&quot;2d&quot;</span></code>) or an ISO time.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
@@ -598,6 +630,23 @@ value, unused, until it is declared again. A monitor calls this on every run.</p
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="beaconry.settings.keep_names">
+<span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">keep_names</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">show</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">texts</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">afresh</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#keep_names"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.keep_names" title="Link to this definition">¶</a></dt>
+<dd><p>Record how the notices show <code class="docutils literal notranslate"><span class="pre">texts</span></code>, the check keys of a run and what the settings
+name checks by (<a class="reference internal" href="#beaconry.settings.named_texts" title="beaconry.settings.named_texts"><code class="xref py py-func docutils literal notranslate"><span class="pre">named_texts()</span></code></a>), for <a class="reference internal" href="#beaconry.settings.shown_names" title="beaconry.settings.shown_names"><code class="xref py py-func docutils literal notranslate"><span class="pre">shown_names()</span></code></a>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">show</span></code> gives a text as the notices show it, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when it cannot say. Written only
+when it changes, and never when nothing is hidden. A name once hidden stays so, since a
+run may know fewer secrets than another: after a wrong secret, delete the record
+<code class="docutils literal notranslate"><span class="pre">_shown/&lt;source&gt;</span></code>, which the next run writes again. A record that is no JSON is written
+<code class="docutils literal notranslate"><span class="pre">afresh</span></code>, or left as it is; one that cannot be read is an <code class="docutils literal notranslate"><span class="pre">OSError</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="beaconry.settings.knob">
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">knob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#knob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.knob" title="Link to this definition">¶</a></dt>
 <dd><p>The current value of a declared knob (or policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>: its default,
@@ -622,6 +671,17 @@ defaults, with a warning, when the stored settings cannot be read).</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="beaconry.settings.named_texts">
+<span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">named_texts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#named_texts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.named_texts" title="Link to this definition">¶</a></dt>
+<dd><p>What the silences and acknowledgements of <code class="docutils literal notranslate"><span class="pre">source</span></code> name checks by.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="beaconry.settings.set_knob">
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">set_knob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#set_knob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.set_knob" title="Link to this definition">¶</a></dt>
 <dd><p>Set a declared knob (or a policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>; returns the audit record.</p>
@@ -632,6 +692,20 @@ change, <code class="docutils literal notranslate"><span class="pre">reason</spa
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="beaconry.settings.shown_names">
+<span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">shown_names</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#shown_names"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.shown_names" title="Link to this definition">¶</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">{text:</span> <span class="pre">shown}</span></code>: how the notices of <code class="docutils literal notranslate"><span class="pre">source</span></code> show the check keys, and the matches
+and keys in its settings, that they do not show as they are (as of the last run).
+<code class="docutils literal notranslate"><span class="pre">None</span></code>, and a line on stderr, when that cannot be read: <a class="reference internal" href="#beaconry.settings.as_shown" title="beaconry.settings.as_shown"><code class="xref py py-func docutils literal notranslate"><span class="pre">as_shown()</span></code></a> then hides
+all names, and nothing else stops.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>] | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -673,7 +747,8 @@ its expiry while the check still fails is news); recorded notices list it under
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.settings.silences">
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">silences</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">active_only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#silences"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.silences" title="Link to this definition">¶</a></dt>
-<dd><p>The silences of <code class="docutils literal notranslate"><span class="pre">source</span></code> (each with <code class="docutils literal notranslate"><span class="pre">active</span></code>), oldest first.</p>
+<dd><p>The silences of <code class="docutils literal notranslate"><span class="pre">source</span></code> (each with <code class="docutils literal notranslate"><span class="pre">active</span></code>), oldest first, as they are stored:
+<a class="reference internal" href="#beaconry.settings.view" title="beaconry.settings.view"><code class="xref py py-func docutils literal notranslate"><span class="pre">view()</span></code></a> and <a class="reference internal" href="#beaconry.settings.as_shown" title="beaconry.settings.as_shown"><code class="xref py py-func docutils literal notranslate"><span class="pre">as_shown()</span></code></a> name checks as the notices do.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -793,6 +868,7 @@ knobs no longer declared (unused), when there are any.</p>
 <li><a class="reference internal" href="#beaconry.settings.ack"><code class="docutils literal notranslate"><span class="pre">ack()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.ack_epoch"><code class="docutils literal notranslate"><span class="pre">ack_epoch()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.acks"><code class="docutils literal notranslate"><span class="pre">acks()</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.settings.as_shown"><code class="docutils literal notranslate"><span class="pre">as_shown()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.audit"><code class="docutils literal notranslate"><span class="pre">audit()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.check_ack_key"><code class="docutils literal notranslate"><span class="pre">check_ack_key()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.check_match"><code class="docutils literal notranslate"><span class="pre">check_match()</span></code></a></li>
@@ -800,9 +876,12 @@ knobs no longer declared (unused), when there are any.</p>
 <li><a class="reference internal" href="#beaconry.settings.declarations"><code class="docutils literal notranslate"><span class="pre">declarations()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.declare"><code class="docutils literal notranslate"><span class="pre">declare()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.is_active"><code class="docutils literal notranslate"><span class="pre">is_active()</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.settings.keep_names"><code class="docutils literal notranslate"><span class="pre">keep_names()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.knob"><code class="docutils literal notranslate"><span class="pre">knob()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.knobs"><code class="docutils literal notranslate"><span class="pre">knobs()</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.settings.named_texts"><code class="docutils literal notranslate"><span class="pre">named_texts()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.set_knob"><code class="docutils literal notranslate"><span class="pre">set_knob()</span></code></a></li>
+<li><a class="reference internal" href="#beaconry.settings.shown_names"><code class="docutils literal notranslate"><span class="pre">shown_names()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.silence"><code class="docutils literal notranslate"><span class="pre">silence()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.silenced_by"><code class="docutils literal notranslate"><span class="pre">silenced_by()</span></code></a></li>
 <li><a class="reference internal" href="#beaconry.settings.silences"><code class="docutils literal notranslate"><span class="pre">silences()</span></code></a></li>
@@ -821,7 +900,7 @@ knobs no longer declared (unused), when there are any.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=9f547d6f"></script>
+</div><script src="../_static/documentation_options.js?v=d8383de7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

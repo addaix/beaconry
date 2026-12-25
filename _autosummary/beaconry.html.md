@@ -54,7 +54,7 @@ reads who changed what ([`audit()`](#beaconry.audit)).
 | [`set_knob`](#beaconry.set_knob)(source, name, value, \*, by[, ...])       | Set a declared knob (or a policy field) of `source`; returns the audit record.                                                                     |
 | [`signature`](#beaconry.signature)(parts)                                   | A short hash naming the SET of `parts` (order-independent).                                                                                        |
 | [`silence`](#beaconry.silence)(source, match, \*[, until, for_, ...])     | Silence the failing checks of `source` that `match` covers; returns its id.                                                                        |
-| [`silences`](#beaconry.silences)(source, \*[, active_only, store, now])    | The silences of `source` (each with `active`), oldest first.                                                                                       |
+| [`silences`](#beaconry.silences)(source, \*[, active_only, store, now])    | The silences of `source` (each with `active`), oldest first, as they are stored: `view()` and `as_shown()` name checks as the notices do.          |
 | [`source_policy`](#beaconry.source_policy)(source, \*[, store])                 | The [`Policy`](beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings.                    |
 | [`tick`](#beaconry.tick)(checks, \*, source[, history, ...])           | Evaluate `checks` for `source`; send, record and return the notice due, if any.                                                                    |
 | [`unsilence`](#beaconry.unsilence)(source, id, \*, by[, reason, ...])       | End silence `id` of `source` now; returns it.                                                                                                      |
@@ -256,7 +256,8 @@ is not.
 
 ### beaconry.audit(source=None, `*`, since=None, limit=50, store=None)
 
-Settings changes, newest first: ts, source, what, name, old, new, by, reason.
+Settings changes, newest first: ts, source, what, name, old, new, by, reason. They
+name checks as the notices do.
 
 `since` is a duration (`"2d"`) or an ISO time.
 
@@ -532,11 +533,14 @@ ValueError: Policy.renotify_hours must be > 0, not 0.0
 A copy of `obj` (str, mapping, list/tuple, or scalar) with secrets redacted.
 
 A mapping value whose key sounds secret (`password`, `api_key`, `NTFY_TOPIC`)
-is redacted whole. Other scalars are returned as they are.
+is redacted whole. A key is scrubbed as text: two that then read the same are numbered,
+so no value is lost. Other scalars are returned as they are.
 
 ```pycon
 >>> scrub({"env": {"API_KEY": 12345}, "n": 3, "lines": ("ok", "Bearer abcdefghij")})
 {'env': {'API_KEY': '[REDACTED]'}, 'n': 3, 'lines': ['ok', 'Bearer [REDACTED]']}
+>>> scrub({"q-red": 1, "q-blue": 2, "ok": 3}, secrets=["red", "blue", "ok"])
+{'q-[REDACTED]': 1, 'q-[REDACTED] (2)': 2, 'ok': 3}
 ```
 
 * **Return type:**
@@ -591,7 +595,8 @@ its expiry while the check still fails is news); recorded notices list it under
 
 ### beaconry.silences(source, `*`, active_only=True, store=None, now=None)
 
-The silences of `source` (each with `active`), oldest first.
+The silences of `source` (each with `active`), oldest first, as they are stored:
+`view()` and `as_shown()` name checks as the notices do.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

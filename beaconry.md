@@ -1,4 +1,4 @@
-> built 2026-12-25 11:20 UTC from d714427 (main) · beaconry 0.0.29. Details: build_info.json
+> built 2026-12-25 11:23 UTC from 15307b8 (main) · beaconry 0.0.30. Details: build_info.json
 
 # index.html.md
 
@@ -194,7 +194,7 @@ reads who changed what ([`audit()`](_autosummary/beaconry.html.md#beaconry.audit
 | [`set_knob`](_autosummary/beaconry.html.md#beaconry.set_knob)(source, name, value, \*, by[, ...])       | Set a declared knob (or a policy field) of `source`; returns the audit record.                                                                     |
 | [`signature`](_autosummary/beaconry.html.md#beaconry.signature)(parts)                                   | A short hash naming the SET of `parts` (order-independent).                                                                                        |
 | [`silence`](_autosummary/beaconry.html.md#beaconry.silence)(source, match, \*[, until, for_, ...])     | Silence the failing checks of `source` that `match` covers; returns its id.                                                                        |
-| [`silences`](_autosummary/beaconry.html.md#beaconry.silences)(source, \*[, active_only, store, now])    | The silences of `source` (each with `active`), oldest first.                                                                                       |
+| [`silences`](_autosummary/beaconry.html.md#beaconry.silences)(source, \*[, active_only, store, now])    | The silences of `source` (each with `active`), oldest first, as they are stored: `view()` and `as_shown()` name checks as the notices do.          |
 | [`source_policy`](_autosummary/beaconry.html.md#beaconry.source_policy)(source, \*[, store])                 | The [`Policy`](_autosummary/beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings.                    |
 | [`tick`](_autosummary/beaconry.html.md#beaconry.tick)(checks, \*, source[, history, ...])           | Evaluate `checks` for `source`; send, record and return the notice due, if any.                                                                    |
 | [`unsilence`](_autosummary/beaconry.html.md#beaconry.unsilence)(source, id, \*, by[, reason, ...])       | End silence `id` of `source` now; returns it.                                                                                                      |
@@ -396,7 +396,8 @@ is not.
 
 ### beaconry.audit(source=None, `*`, since=None, limit=50, store=None)
 
-Settings changes, newest first: ts, source, what, name, old, new, by, reason.
+Settings changes, newest first: ts, source, what, name, old, new, by, reason. They
+name checks as the notices do.
 
 `since` is a duration (`"2d"`) or an ISO time.
 
@@ -672,11 +673,14 @@ ValueError: Policy.renotify_hours must be > 0, not 0.0
 A copy of `obj` (str, mapping, list/tuple, or scalar) with secrets redacted.
 
 A mapping value whose key sounds secret (`password`, `api_key`, `NTFY_TOPIC`)
-is redacted whole. Other scalars are returned as they are.
+is redacted whole. A key is scrubbed as text: two that then read the same are numbered,
+so no value is lost. Other scalars are returned as they are.
 
 ```pycon
 >>> scrub({"env": {"API_KEY": 12345}, "n": 3, "lines": ("ok", "Bearer abcdefghij")})
 {'env': {'API_KEY': '[REDACTED]'}, 'n': 3, 'lines': ['ok', 'Bearer [REDACTED]']}
+>>> scrub({"q-red": 1, "q-blue": 2, "ok": 3}, secrets=["red", "blue", "ok"])
+{'q-[REDACTED]': 1, 'q-[REDACTED] (2)': 2, 'ok': 3}
 ```
 
 * **Return type:**
@@ -731,7 +735,8 @@ its expiry while the check still fails is news); recorded notices list it under
 
 ### beaconry.silences(source, `*`, active_only=True, store=None, now=None)
 
-The silences of `source` (each with `active`), oldest first.
+The silences of `source` (each with `active`), oldest first, as they are stored:
+`view()` and `as_shown()` name checks as the notices do.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1565,27 +1570,31 @@ ValueError: box: disk_warn_pct must be <= 99, not 120
 
 ### Functions
 
-| [`ack`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack)(source, keys, \*, by[, reason, store, now])   | Acknowledge critical checks of `source`: they stop repeating on every run.                                                                         |
-|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`ack_epoch`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack_epoch)(a)                                      | The time of acknowledgement `a` (epoch seconds; 0 if unreadable).                                                                                  |
-| [`acks`](_autosummary/beaconry.settings.html.md#beaconry.settings.acks)(source, \*[, store])                         | The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).                                                                         |
-| [`audit`](_autosummary/beaconry.settings.html.md#beaconry.settings.audit)([source, since, limit, store])              | Settings changes, newest first: ts, source, what, name, old, new, by, reason.                                                                      |
-| [`check_ack_key`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_ack_key)(key)                                | `ValueError` when `key` is not one check key, or looks like a secret.                                                                              |
-| [`check_match`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_match)(match)                                | `match` as [`silence()`](_autosummary/beaconry.settings.html.md#beaconry.settings.silence) stores it, or `ValueError`.                                                  |
-| [`configured_sources`](_autosummary/beaconry.settings.html.md#beaconry.settings.configured_sources)(\*[, store])                   | The sources that have declared knobs or stored settings.                                                                                           |
-| [`declarations`](_autosummary/beaconry.settings.html.md#beaconry.settings.declarations)(source, \*[, store])                 | The knobs declared for `source` (name -> spec); `{}` when none are.                                                                                |
-| [`declare`](_autosummary/beaconry.settings.html.md#beaconry.settings.declare)(source, knobs, \*[, store])               | Declare what may be tuned for `source`; returns the normalised declaration.                                                                        |
-| [`is_active`](_autosummary/beaconry.settings.html.md#beaconry.settings.is_active)(s, now)                                 | Whether silence `s` applies at `now` (not ended, not expired).                                                                                     |
-| [`knob`](_autosummary/beaconry.settings.html.md#beaconry.settings.knob)(source, name, \*[, store])                   | The current value of a declared knob (or policy field) of `source`: its default, with a warning, when the stored settings cannot be read.          |
-| [`knobs`](_autosummary/beaconry.settings.html.md#beaconry.settings.knobs)(source, \*[, store])                        | The current value of every declared knob of `source` (override or default; the defaults, with a warning, when the stored settings cannot be read). |
-| [`set_knob`](_autosummary/beaconry.settings.html.md#beaconry.settings.set_knob)(source, name, value, \*, by[, ...])      | Set a declared knob (or a policy field) of `source`; returns the audit record.                                                                     |
-| [`silence`](_autosummary/beaconry.settings.html.md#beaconry.settings.silence)(source, match, \*[, until, for_, ...])    | Silence the failing checks of `source` that `match` covers; returns its id.                                                                        |
-| [`silenced_by`](_autosummary/beaconry.settings.html.md#beaconry.settings.silenced_by)(key, silences, now)                   | The id of the first active silence whose `match` covers check `key`, if any.                                                                       |
-| [`silences`](_autosummary/beaconry.settings.html.md#beaconry.settings.silences)(source, \*[, active_only, store, now])   | The silences of `source` (each with `active`), oldest first.                                                                                       |
-| [`source_policy`](_autosummary/beaconry.settings.html.md#beaconry.settings.source_policy)(source, \*[, store])                | The [`Policy`](_autosummary/beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings.                    |
-| [`stored_policy`](_autosummary/beaconry.settings.html.md#beaconry.settings.stored_policy)(source, \*[, store])                | The policy fields stored for `source` (only the valid overrides).                                                                                  |
-| [`unsilence`](_autosummary/beaconry.settings.html.md#beaconry.settings.unsilence)(source, id, \*, by[, reason, ...])      | End silence `id` of `source` now; returns it.                                                                                                      |
-| [`view`](_autosummary/beaconry.settings.html.md#beaconry.settings.view)(source, \*[, store, now])                    | Everything about how `source` alerts: knobs, policy, active silences.                                                                              |
+| [`ack`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack)(source, keys, \*, by[, reason, store, now])    | Acknowledge critical checks of `source`: they stop repeating on every run.                                                                                                                                                                            |
+|-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`ack_epoch`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack_epoch)(a)                                       | The time of acknowledgement `a` (epoch seconds; 0 if unreadable).                                                                                                                                                                                     |
+| [`acks`](_autosummary/beaconry.settings.html.md#beaconry.settings.acks)(source, \*[, store])                          | The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`), as they are stored: [`view()`](_autosummary/beaconry.settings.html.md#beaconry.settings.view) and [`as_shown()`](_autosummary/beaconry.settings.html.md#beaconry.settings.as_shown) name checks as the notices do. |
+| [`as_shown`](_autosummary/beaconry.settings.html.md#beaconry.settings.as_shown)(value, names)                             | `value` with each text of `names` ([`shown_names()`](_autosummary/beaconry.settings.html.md#beaconry.settings.shown_names)) replaced by how it is shown: a text, a list of them, or a silence, an acknowledgement or a record of the audit.                                    |
+| [`audit`](_autosummary/beaconry.settings.html.md#beaconry.settings.audit)([source, since, limit, store])               | Settings changes, newest first: ts, source, what, name, old, new, by, reason.                                                                                                                                                                         |
+| [`check_ack_key`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_ack_key)(key)                                 | `ValueError` when `key` is not one check key, or looks like a secret.                                                                                                                                                                                 |
+| [`check_match`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_match)(match)                                 | `match` as [`silence()`](_autosummary/beaconry.settings.html.md#beaconry.settings.silence) stores it, or `ValueError`.                                                                                                                                                     |
+| [`configured_sources`](_autosummary/beaconry.settings.html.md#beaconry.settings.configured_sources)(\*[, store])                    | The sources that have declared knobs or stored settings.                                                                                                                                                                                              |
+| [`declarations`](_autosummary/beaconry.settings.html.md#beaconry.settings.declarations)(source, \*[, store])                  | The knobs declared for `source` (name -> spec); `{}` when none are.                                                                                                                                                                                   |
+| [`declare`](_autosummary/beaconry.settings.html.md#beaconry.settings.declare)(source, knobs, \*[, store])                | Declare what may be tuned for `source`; returns the normalised declaration.                                                                                                                                                                           |
+| [`is_active`](_autosummary/beaconry.settings.html.md#beaconry.settings.is_active)(s, now)                                  | Whether silence `s` applies at `now` (not ended, not expired).                                                                                                                                                                                        |
+| [`keep_names`](_autosummary/beaconry.settings.html.md#beaconry.settings.keep_names)(source, show, texts, \*[, afresh, ...]) | Record how the notices show `texts`, the check keys of a run and what the settings name checks by ([`named_texts()`](_autosummary/beaconry.settings.html.md#beaconry.settings.named_texts)), for [`shown_names()`](_autosummary/beaconry.settings.html.md#beaconry.settings.shown_names).               |
+| [`knob`](_autosummary/beaconry.settings.html.md#beaconry.settings.knob)(source, name, \*[, store])                    | The current value of a declared knob (or policy field) of `source`: its default, with a warning, when the stored settings cannot be read.                                                                                                             |
+| [`knobs`](_autosummary/beaconry.settings.html.md#beaconry.settings.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default; the defaults, with a warning, when the stored settings cannot be read).                                                                                                    |
+| [`named_texts`](_autosummary/beaconry.settings.html.md#beaconry.settings.named_texts)(source, \*[, store])                   | What the silences and acknowledgements of `source` name checks by.                                                                                                                                                                                    |
+| [`set_knob`](_autosummary/beaconry.settings.html.md#beaconry.settings.set_knob)(source, name, value, \*, by[, ...])       | Set a declared knob (or a policy field) of `source`; returns the audit record.                                                                                                                                                                        |
+| [`shown_names`](_autosummary/beaconry.settings.html.md#beaconry.settings.shown_names)(source, \*[, store])                   | `{text: shown}`: how the notices of `source` show the check keys, and the matches and keys in its settings, that they do not show as they are (as of the last run).                                                                                   |
+| [`silence`](_autosummary/beaconry.settings.html.md#beaconry.settings.silence)(source, match, \*[, until, for_, ...])     | Silence the failing checks of `source` that `match` covers; returns its id.                                                                                                                                                                           |
+| [`silenced_by`](_autosummary/beaconry.settings.html.md#beaconry.settings.silenced_by)(key, silences, now)                    | The id of the first active silence whose `match` covers check `key`, if any.                                                                                                                                                                          |
+| [`silences`](_autosummary/beaconry.settings.html.md#beaconry.settings.silences)(source, \*[, active_only, store, now])    | The silences of `source` (each with `active`), oldest first, as they are stored: [`view()`](_autosummary/beaconry.settings.html.md#beaconry.settings.view) and [`as_shown()`](_autosummary/beaconry.settings.html.md#beaconry.settings.as_shown) name checks as the notices do.               |
+| [`source_policy`](_autosummary/beaconry.settings.html.md#beaconry.settings.source_policy)(source, \*[, store])                 | The [`Policy`](_autosummary/beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings.                                                                                                                       |
+| [`stored_policy`](_autosummary/beaconry.settings.html.md#beaconry.settings.stored_policy)(source, \*[, store])                 | The policy fields stored for `source` (only the valid overrides).                                                                                                                                                                                     |
+| [`unsilence`](_autosummary/beaconry.settings.html.md#beaconry.settings.unsilence)(source, id, \*, by[, reason, ...])       | End silence `id` of `source` now; returns it.                                                                                                                                                                                                         |
+| [`view`](_autosummary/beaconry.settings.html.md#beaconry.settings.view)(source, \*[, store, now])                     | Everything about how `source` alerts: knobs, policy, active silences.                                                                                                                                                                                 |
 
 ### beaconry.settings.KNOB_TYPES *= ('int', 'float', 'str', 'bool')*
 
@@ -1665,14 +1674,31 @@ The time of acknowledgement `a` (epoch seconds; 0 if unreadable).
 
 ### beaconry.settings.acks(source, `*`, store=None)
 
-The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).
+The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`), as
+they are stored: [`view()`](_autosummary/beaconry.settings.html.md#beaconry.settings.view) and [`as_shown()`](_autosummary/beaconry.settings.html.md#beaconry.settings.as_shown) name checks as the notices do.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
+### beaconry.settings.as_shown(value, names)
+
+`value` with each text of `names` ([`shown_names()`](_autosummary/beaconry.settings.html.md#beaconry.settings.shown_names)) replaced by how it is shown:
+a text, a list of them, or a silence, an acknowledgement or a record of the audit.
+
+```pycon
+>>> as_shown({"id": "s-1", "match": "q:red"}, {"q:red": "q:[REDACTED]"})
+{'id': 's-1', 'match': 'q:[REDACTED]'}
+>>> as_shown({"id": "s-1", "match": "q:red"}, None)
+{'id': 's-1', 'match': '[REDACTED]'}
+```
+
+* **Return type:**
+  [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
+
 ### beaconry.settings.audit(source=None, `*`, since=None, limit=50, store=None)
 
-Settings changes, newest first: ts, source, what, name, old, new, by, reason.
+Settings changes, newest first: ts, source, what, name, old, new, by, reason. They
+name checks as the notices do.
 
 `since` is a duration (`"2d"`) or an ISO time.
 
@@ -1727,6 +1753,20 @@ Whether silence `s` applies at `now` (not ended, not expired).
 * **Return type:**
   [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
+### beaconry.settings.keep_names(source, show, texts, `*`, afresh=True, store=None)
+
+Record how the notices show `texts`, the check keys of a run and what the settings
+name checks by ([`named_texts()`](_autosummary/beaconry.settings.html.md#beaconry.settings.named_texts)), for [`shown_names()`](_autosummary/beaconry.settings.html.md#beaconry.settings.shown_names).
+
+`show` gives a text as the notices show it, or `None` when it cannot say. Written only
+when it changes, and never when nothing is hidden. A name once hidden stays so, since a
+run may know fewer secrets than another: after a wrong secret, delete the record
+`_shown/<source>`, which the next run writes again. A record that is no JSON is written
+`afresh`, or left as it is; one that cannot be read is an `OSError`.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
 ### beaconry.settings.knob(source, name, `*`, store=None)
 
 The current value of a declared knob (or policy field) of `source`: its default,
@@ -1743,6 +1783,13 @@ defaults, with a warning, when the stored settings cannot be read).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
+### beaconry.settings.named_texts(source, `*`, store=None)
+
+What the silences and acknowledgements of `source` name checks by.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
 ### beaconry.settings.set_knob(source, name, value, `*`, by, reason=None, store=None, now=None)
 
 Set a declared knob (or a policy field) of `source`; returns the audit record.
@@ -1754,6 +1801,16 @@ change, `reason` why; both go to the audit.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### beaconry.settings.shown_names(source, `*`, store=None)
+
+`{text: shown}`: how the notices of `source` show the check keys, and the matches
+and keys in its settings, that they do not show as they are (as of the last run).
+`None`, and a line on stderr, when that cannot be read: [`as_shown()`](_autosummary/beaconry.settings.html.md#beaconry.settings.as_shown) then hides
+all names, and nothing else stops.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### beaconry.settings.silence(source, match, `*`, until=None, for_=None, reason, by, store=None, now=None, max_seconds=2592000)
 
@@ -1786,7 +1843,8 @@ The id of the first active silence whose `match` covers check `key`, if any.
 
 ### beaconry.settings.silences(source, `*`, active_only=True, store=None, now=None)
 
-The silences of `source` (each with `active`), oldest first.
+The silences of `source` (each with `active`), oldest first, as they are stored:
+[`view()`](_autosummary/beaconry.settings.html.md#beaconry.settings.view) and [`as_shown()`](_autosummary/beaconry.settings.html.md#beaconry.settings.as_shown) name checks as the notices do.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -2118,7 +2176,7 @@ Say on stderr that something went wrong without stopping the monitor.
 
 # About this build
 
-This documentation was built on **2026-12-25 11:20 UTC** from commit d714427 on branch main, for **beaconry 0.0.29** (from pyproject.toml).
+This documentation was built on **2026-12-25 11:23 UTC** from commit 15307b8 on branch main, for **beaconry 0.0.30** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2127,7 +2185,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | d7144274944973130e2e04936e3532ea0fc0262c |
+| Commit              | 15307b8d5fc46c92cd0a70d3a6d057a87decd3f2 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2138,9 +2196,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51776760618                                                                   |
+| Run          | 51777173190                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | d7144274944973130e2e04936e3532ea0fc0262c (in the history of the built commit) |
+| Event commit | 15307b8d5fc46c92cd0a70d3a6d057a87decd3f2 (in the history of the built commit) |
 
 ## Tools
 
@@ -2165,13 +2223,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.29, the same as the documented version.
+Latest release: 0.0.30, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout d7144274944973130e2e04936e3532ea0fc0262c
+git checkout 15307b8d5fc46c92cd0a70d3a6d057a87decd3f2
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

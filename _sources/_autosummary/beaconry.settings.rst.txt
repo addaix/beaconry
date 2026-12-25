@@ -24,6 +24,7 @@ beaconry.settings
       ack
       ack_epoch
       acks
+      as_shown
       audit
       check_ack_key
       check_match
@@ -31,9 +32,12 @@ beaconry.settings
       declarations
       declare
       is_active
+      keep_names
       knob
       knobs
+      named_texts
       set_knob
+      shown_names
       silence
       silenced_by
       silences
