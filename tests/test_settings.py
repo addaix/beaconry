@@ -961,6 +961,19 @@ def test_a_spent_ack_is_not_new_when_the_settings_come_back(clock, home, missing
     assert clock.sent[2:] == ["box CRITICAL: DB"] * 3
 
 
+@pytest.mark.parametrize("no_id", [{}, {"id": None}, {"id": ["a"]}])
+def test_an_ack_without_an_id_goes_by_the_time(clock, home, no_id):
+    clock.run(_WEB, at=0)
+    clock.ack("all", at=1)
+    settings = json_store(home / "settings")
+    kept = {k: v for k, v in settings["box"]["acks"][0].items() if k != "id"}
+    settings["box"] = {**settings["box"], "acks": [{**kept, **no_id}]}
+    clock.run(_WEB, at=60)
+    clock.run(_WEB, _DB, at=120)
+    clock.run(_WEB, _DB, at=180)
+    assert clock.sent == ["box CRITICAL: web"] + ["box CRITICAL: DB"] * 2
+
+
 def test_an_ack_read_late_does_not_cover_what_failed_meanwhile(clock, home):
     """No run could read the settings between the acknowledgement and the new alert."""
     clock.run(_WEB, at=0)
