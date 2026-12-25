@@ -10,17 +10,21 @@ wherever a store is taken.
 from __future__ import annotations
 
 from typing import Any
+import errno
 import os
 import stat
 import sys
 import time
-from collections.abc import Iterator, MutableMapping
+from collections.abc import Collection, Iterator, MutableMapping
 from contextlib import contextmanager, suppress
+from functools import partial
 from pathlib import Path
 
 from beaconry.util import warn
 
 _SUFFIX = ".json"
+#: What a write beside the file fails with when there is no room for a second copy.
+_NO_ROOM = (errno.ENOSPC, errno.EDQUOT)
 
 
 def beaconry_home() -> Path:
@@ -32,23 +36,32 @@ def beaconry_home() -> Path:
 
 
 def json_store(
-    rootdir: str | os.PathLike[str], *, atomic: bool = True
+    rootdir: str | os.PathLike[str],
+    *,
+    atomic: bool = True,
+    in_place_if_full: bool = False,
 ) -> MutableMapping[str, Any]:
     """A ``MutableMapping`` of JSON-serialisable values stored as ``<key>.json`` files.
 
     Keys may contain ``/`` (subfolders are created on write). Files that are not
     ``.json`` are ignored. A value is written beside its file, then renamed over it, so a
     reader sees the old value or the new, never half of one. Only a file of another user or
-    group, or one in a folder the writer may not write in, is written in place. A file that
-    is there and cannot be read or written is an ``OSError``, not a missing key.
+    group, one in a folder the writer may not write in, and one that is a mount point (a
+    file mounted into a container) are written in place. A file that is there and cannot be
+    read or written is an ``OSError``, not a missing key.
 
-    ``atomic=False`` writes every file in place, which needs no free space for a second
-    copy: a write on a full disk can then still succeed.
+    The file that replaces another keeps its mode, not its access control list, and the
+    hard links to the old one keep the old value.
+
+    ``in_place_if_full=True`` writes in place when there is no room for a second copy: a
+    write on a full disk can then still succeed, and one that fails can leave half a value.
+    ``atomic=False`` writes every file in place.
     """
     from dol import JsonFiles, filt_iter, mk_dirs_if_missing, wrap_kvs
 
     os.makedirs(rootdir, exist_ok=True)
-    write = _write_file if atomic else _write_in_place
+    in_place_on = (errno.EBUSY, *(_NO_ROOM if in_place_if_full else ()))
+    write = partial(_write_file, in_place_on=in_place_on) if atomic else _write_in_place
     files = JsonFiles(str(rootdir), write_func=write, strict_key_errors=True)
     store = mk_dirs_if_missing(files)
     store = filt_iter(store, filt=lambda k: k.endswith(_SUFFIX))
@@ -59,15 +72,19 @@ def json_store(
     )
 
 
-def _write_file(path: str, data: bytes) -> None:
+def _write_file(path: str, data: bytes, *, in_place_on: Collection[int]) -> None:
     """Write ``data`` beside ``path`` and rename it over, or in place when that would take
-    the file from its owner or the folder takes no new file."""
+    the file from its owner, the folder takes no new file, or it fails with an error number
+    of ``in_place_on``."""
     from dol.atomic import atomic_write
 
     if _may_replace(path):
-        atomic_write(path, data)
-    else:
-        _write_in_place(path, data)
+        try:
+            return atomic_write(path, data)
+        except OSError as e:
+            if e.errno not in in_place_on:
+                raise
+    _write_in_place(path, data)
 
 
 def _write_in_place(path: str, data: bytes) -> None:
@@ -97,9 +114,9 @@ def _may_replace(path: str) -> bool:
 
 def default_store(kind: str) -> MutableMapping[str, Any]:
     """The default store for ``kind`` (``"history"``, ``"settings"`` or ``"state"``) under
-    the data root. The state is written in place: a monitor that cannot save it on a full
-    disk would send the same alert at every run."""
-    return json_store(beaconry_home() / kind, atomic=kind != "state")
+    the data root. On a full disk the state is written in place: a monitor that cannot save
+    it would send the same alert at every run."""
+    return json_store(beaconry_home() / kind, in_place_if_full=kind == "state")
 
 
 #: How long to wait for another process's change, which takes milliseconds.

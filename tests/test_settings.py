@@ -39,7 +39,7 @@ from beaconry import (
 from beaconry import __main__ as cli
 from beaconry import settings as st
 from beaconry import stores
-from beaconry.stores import json_store
+from beaconry.stores import default_store, json_store
 
 T0 = 1_800_000_000
 HOUR = 3600
@@ -321,6 +321,69 @@ def test_an_alert_is_not_repeated_when_there_is_no_room_for_a_second_copy(
     for _ in range(3):
         tick(checks, source="box", send=lambda n: sent.append(n) or True, history={})
     assert len(sent) == 1
+
+
+def test_a_read_of_the_state_during_a_write_gives_the_old_or_the_new(tmp_path):
+    code = """
+from beaconry.stores import default_store
+store = default_store("state")
+values = [{"checked": n, "fill": [n] * 50_000} for n in (5, 6)]
+store["box"] = values[0]
+print("ready", flush=True)
+while True:
+    store["box"] = values[1]
+    store["box"] = values[0]
+"""
+    writer = _process(code, tmp_path)
+    store, seen = json_store(tmp_path / "state"), []
+    deadline = time.monotonic() + 30
+    try:
+        while len(seen) < 200 or (set(seen) != {5, 6} and time.monotonic() < deadline):
+            seen.append(store["box"]["checked"])  # half a file is no JSON
+            assert writer.poll() is None
+    finally:
+        writer.kill()
+        writer.communicate()
+    assert set(seen) == {5, 6}
+
+
+def _refuse_to_replace(monkeypatch, code):
+    def refuse(*args):
+        raise OSError(code, os.strerror(code))
+
+    monkeypatch.setattr(os, "replace", refuse)
+
+
+@pytest.mark.parametrize("code", [errno.ENOSPC, errno.EDQUOT])
+def test_only_the_state_is_written_in_place_when_there_is_no_room(home, monkeypatch, code):
+    for kind in ("state", "settings", "history"):
+        default_store(kind)["box"] = {"n": 1}
+    _refuse_to_replace(monkeypatch, code)
+    default_store("state")["box"] = {"n": 2}
+    for kind in ("settings", "history"):
+        with pytest.raises(OSError):
+            default_store(kind)["box"] = {"n": 2}
+    now = {kind: default_store(kind)["box"]["n"] for kind in ("state", "settings", "history")}
+    assert now == {"state": 2, "settings": 1, "history": 1}
+    assert [p.name for p in (home / "state").iterdir()] == ["box.json"]
+
+
+@pytest.mark.parametrize("kind", ["state", "settings"])
+def test_a_file_that_is_a_mount_point_is_written_in_place(home, monkeypatch, kind):
+    store = default_store(kind)
+    store["box"] = {"n": 1}
+    _refuse_to_replace(monkeypatch, errno.EBUSY)
+    store["box"] = {"n": 2}
+    assert store["box"] == {"n": 2}
+
+
+def test_any_other_failure_to_replace_the_state_is_reported(home, monkeypatch):
+    store = default_store("state")
+    store["box"] = {"n": 1}
+    _refuse_to_replace(monkeypatch, errno.EIO)
+    with pytest.raises(OSError):
+        store["box"] = {"n": 2}
+    assert store["box"] == {"n": 1}
 
 
 def test_settings_that_cannot_be_read_are_not_replaced(home, monkeypatch, capsys):
