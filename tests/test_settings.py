@@ -369,12 +369,26 @@ def test_only_the_state_is_written_in_place_when_there_is_no_room(home, monkeypa
 
 
 @pytest.mark.parametrize("kind", ["state", "settings"])
-def test_a_file_that_is_a_mount_point_is_written_in_place(home, monkeypatch, kind):
+@pytest.mark.parametrize("code", [errno.EBUSY, errno.EACCES, errno.EPERM])
+def test_a_file_that_cannot_be_replaced_is_written_in_place(home, monkeypatch, kind, code):
+    """A mount point, or a folder that takes no new file though its mode says so."""
     store = default_store(kind)
     store["box"] = {"n": 1}
-    _refuse_to_replace(monkeypatch, errno.EBUSY)
+    _refuse_to_replace(monkeypatch, code)
     store["box"] = {"n": 2}
     assert store["box"] == {"n": 2}
+
+
+def test_what_is_no_regular_file_is_not_replaced(tmp_path):
+    pipe = tmp_path / "box.json"
+    os.mkfifo(pipe)
+    reader = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        json_store(tmp_path)["box"] = {"n": 1}
+        assert json.loads(os.read(reader, 100)) == {"n": 1}
+        assert pipe.is_fifo()
+    finally:
+        os.close(reader)
 
 
 def test_any_other_failure_to_replace_the_state_is_reported(home, monkeypatch):

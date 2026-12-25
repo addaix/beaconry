@@ -23,6 +23,9 @@ from pathlib import Path
 from beaconry.util import warn
 
 _SUFFIX = ".json"
+#: What a write beside the file fails with where one in place may succeed: the file is a
+#: mount point, or the folder takes no new file though its mode says so (AppArmor, chattr).
+_NOT_BESIDE = (errno.EBUSY, errno.EACCES, errno.EPERM)
 #: What a write beside the file fails with when there is no room for a second copy.
 _NO_ROOM = (errno.ENOSPC, errno.EDQUOT)
 
@@ -46,12 +49,13 @@ def json_store(
     Keys may contain ``/`` (subfolders are created on write). Files that are not
     ``.json`` are ignored. A value is written beside its file, then renamed over it, so a
     reader sees the old value or the new, never half of one. Only a file of another user or
-    group, one in a folder the writer may not write in, and one that is a mount point (a
-    file mounted into a container) are written in place. A file that is there and cannot be
-    read or written is an ``OSError``, not a missing key.
+    group, one in a folder the writer may not write in, one that is a mount point where the
+    writer runs, and one that is no regular file are written in place. A file that is there
+    and cannot be read or written is an ``OSError``, not a missing key.
 
     The file that replaces another keeps its mode, not its access control list, and the
-    hard links to the old one keep the old value.
+    hard links to the old one keep the old value. So does a container into which the file
+    alone is mounted: mount the folder.
 
     ``in_place_if_full=True`` writes in place when there is no room for a second copy: a
     write on a full disk can then still succeed, and one that fails can leave half a value.
@@ -60,7 +64,7 @@ def json_store(
     from dol import JsonFiles, filt_iter, mk_dirs_if_missing, wrap_kvs
 
     os.makedirs(rootdir, exist_ok=True)
-    in_place_on = (errno.EBUSY, *(_NO_ROOM if in_place_if_full else ()))
+    in_place_on = (*_NOT_BESIDE, *(_NO_ROOM if in_place_if_full else ()))
     write = partial(_write_file, in_place_on=in_place_on) if atomic else _write_in_place
     files = JsonFiles(str(rootdir), write_func=write, strict_key_errors=True)
     store = mk_dirs_if_missing(files)
@@ -103,6 +107,8 @@ def _may_replace(path: str) -> bool:
     except FileNotFoundError:
         return True
     except OSError:  # not for this writer to see: writing in place says why
+        return False
+    if not stat.S_ISREG(file.st_mode):  # a link to a device, say
         return False
     folder = os.path.dirname(os.path.realpath(path))
     of_folder = os.stat(folder)
