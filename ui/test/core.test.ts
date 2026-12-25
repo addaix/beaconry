@@ -44,6 +44,14 @@ describe('httpClient', () => {
     expect(seen[0]['X-CSRF-Token']).toBe('k');
     expect(seen[1]['X-CSRF-Token']).toBeUndefined();
   });
+
+  it('keeps what an acknowledgement leaves uncovered, and takes an answer that does not say', async () => {
+    const made = { id: 'a-1', keys: ['all'], ts: '2026-12-04T10:00:00Z', by: 'me', reason: null };
+    const answers = [{ ...made, uncovered: ['db'] }, made];
+    const c = httpClient({ baseUrl: '', fetch: fakeFetch(() => [200, answers.shift()]) });
+    expect((await c.ack('tw', 'all')).uncovered).toEqual(['db']);
+    expect(await c.ack('tw', 'all')).toEqual(made);
+  });
 });
 
 function client(over: Partial<BeaconsClient> = {}): BeaconsClient {
