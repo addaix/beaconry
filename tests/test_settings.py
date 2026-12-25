@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import errno
 import io
 import json
 import os
@@ -268,6 +269,146 @@ for i in range(25):
     records = audit("box", limit=None, store=json_store(tmp_path / "settings"))[::-1]
     knobs_set = [r for r in records if r["what"] == "policy"]
     assert [r["old"] for r in knobs_set[1:]] == [r["new"] for r in knobs_set[:-1]]
+
+
+def test_a_read_during_a_write_gives_the_old_value_or_the_new(tmp_path):
+    code = """
+import sys
+from beaconry.stores import default_store
+store = default_store("settings")
+values = [{"policy": {"recover_ticks": n}, "fill": [n] * 50_000} for n in (5, 6)]
+store["box"] = values[0]
+print("ready", flush=True)
+while True:
+    store["box"] = values[0]
+    store["box"] = values[1]
+"""
+    writer = _process(code, tmp_path)
+    store, seen = json_store(tmp_path / "settings"), []
+    deadline = time.monotonic() + 30
+    try:
+        while len(seen) < 200 or (set(seen) != {5, 6} and time.monotonic() < deadline):
+            seen.append(source_policy("box", store=store).recover_ticks)
+            assert writer.poll() is None
+    finally:
+        writer.kill()
+        writer.communicate()
+    assert set(seen) == {5, 6}
+
+
+def test_a_write_that_fails_half_way_keeps_the_old_value(tmp_path, monkeypatch):
+    store = json_store(tmp_path)
+    store["box"] = {"n": 1}
+
+    def full_disk(*args):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    with pytest.raises(OSError, match="No space left"):
+        store["box"] = {"n": 2}
+    assert dict(store) == {"box": {"n": 1}}
+    assert [p.name for p in tmp_path.iterdir()] == ["box.json"]
+
+
+def test_an_alert_is_not_repeated_when_there_is_no_room_for_a_second_copy(
+    home, monkeypatch
+):
+    def full_disk(*args):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    sent, checks = [], [Check("disk", "Disk", "warn", "99%")]
+    for _ in range(3):
+        tick(checks, source="box", send=lambda n: sent.append(n) or True, history={})
+    assert len(sent) == 1
+
+
+def test_settings_that_cannot_be_read_are_not_replaced(home, monkeypatch, capsys):
+    set_knob("box", "recover_ticks", 5, by="a")
+    path = home / "settings" / "box.json"
+    before = path.read_text()
+    real_open = open
+
+    def refusing(file, *args, **kwargs):
+        if str(file) == str(path):
+            raise PermissionError(errno.EACCES, "Permission denied", str(file))
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refusing)
+    with pytest.raises(PermissionError):
+        silence("box", "disk", for_="1h", reason="r", by="a")
+    assert _cli("silence", "box", "disk", "--for", "1h", "--reason", "r", "--by", "a")[0]
+    assert "beaconry: [Errno 13] Permission denied" in capsys.readouterr().err
+    monkeypatch.undo()
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("error", [PermissionError(errno.EACCES, "no"), None])
+def test_a_monitor_goes_on_with_the_defaults_when_its_settings_are_unreadable(
+    home, monkeypatch, capsys, error
+):
+    set_knob("box", "disk_warn_pct", 90, by="a")
+    path = home / "settings" / "box.json"
+    path.write_text("{")
+    real_open = open
+
+    def opened(file, *args, **kwargs):
+        if error and str(file) == str(path):
+            raise error
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", opened)
+    declare("box", DISK)
+    assert knob("box", "disk_warn_pct") == 85 and knob("box", "recover_ticks") == 3
+    assert knobs("box") == {"disk_warn_pct": 85}
+    assert "unreadable settings for 'box'" in capsys.readouterr().err
+    sent = []
+    checks = [Check("disk", "Disk", "warn", "91%")]
+    tick(checks, source="box", send=lambda n: sent.append(n) or True, gather=lambda c: {})
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("error", [PermissionError(errno.EACCES, "no"), None])
+def test_an_unreadable_declaration_is_written_again(home, monkeypatch, capsys, error):
+    path = home / "settings" / "_declared" / "box.json"
+    path.write_text("{")
+    real_open, inode = open, path.stat().st_ino
+
+    def opened(file, *args, **kwargs):
+        if error and str(file) == str(path) and path.stat().st_ino == inode:
+            raise error
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", opened)
+    declare("box", DISK)
+    assert "unreadable declaration of 'box'" in capsys.readouterr().err
+    assert knobs("box") == {"disk_warn_pct": 85}
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason="only root may give a file away")
+def test_root_does_not_take_a_file_from_its_owner(tmp_path):
+    store, path = json_store(tmp_path), tmp_path / "box.json"
+    store["box"] = {"n": 1}
+    os.chown(path, 65534, 65534)
+    path.chmod(0o600)
+    store["box"] = {"n": 2}
+    kept = path.stat()
+    assert (kept.st_uid, kept.st_gid, kept.st_mode & 0o777) == (65534, 65534, 0o600)
+    assert store["box"] == {"n": 2}
+
+
+def test_a_file_in_a_folder_that_takes_no_new_file_is_written_in_place(
+    tmp_path, monkeypatch
+):
+    store, path = json_store(tmp_path), tmp_path / "box.json"
+    store["box"] = {"n": 1}
+    before = path.stat().st_ino
+    store["box"] = {"n": 2}
+    replaced = path.stat().st_ino
+    assert replaced != before
+    monkeypatch.setattr(os, "access", lambda *_, **__: False)  # root may write anywhere
+    store["box"] = {"n": 3}
+    assert path.stat().st_ino == replaced and store["box"] == {"n": 3}
 
 
 _HOLD = """

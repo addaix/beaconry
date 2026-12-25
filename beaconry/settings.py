@@ -357,7 +357,12 @@ def declare(
     declared = {"knobs": {name: _check_spec(name, spec) for name, spec in knobs.items()}}
     key = _DECLARED + source
     readable = _store(store)
-    if key not in readable or readable.get(key) != declared:
+    try:
+        changed = key not in readable or readable.get(key) != declared
+    except (OSError, ValueError) as e:  # the code owns this file: write it again
+        warn(f"unreadable declaration of {source!r}: {type(e).__name__}: {e}")
+        changed = True
+    if changed:
         _store(store, write=True)[key] = declared
     return declared["knobs"]
 
@@ -397,19 +402,34 @@ def _effective(
         return spec["default"]
 
 
+def _overrides(store, source: str, part: str) -> dict[str, Any]:
+    """What is stored in ``part`` for a monitor to read: nothing, with a warning, when it
+    cannot be read. A monitor goes on with the defaults; a change does not (``_change``)."""
+    check_source(source)
+    try:
+        return _doc(store, source)[part]
+    except (OSError, ValueError) as e:  # no access, an I/O error, not JSON
+        warn(
+            f"unreadable settings for {source!r}, using the defaults: {type(e).__name__}: {e}"
+        )
+        return {}
+
+
 def knob(source: str, name: str, *, store: MutableMapping[str, Any] | None = None) -> Any:
-    """The current value of a declared knob (or policy field) of ``source``."""
+    """The current value of a declared knob (or policy field) of ``source``: its default,
+    with a warning, when the stored settings cannot be read."""
     store = _store(store)
     part, spec = _spec(source, name, store)
-    return _effective(source, name, spec, _doc(store, source)[_PARTS[part]])
+    return _effective(source, name, spec, _overrides(store, source, _PARTS[part]))
 
 
 def knobs(
     source: str, *, store: MutableMapping[str, Any] | None = None
 ) -> dict[str, Any]:
-    """The current value of every declared knob of ``source`` (override or default)."""
+    """The current value of every declared knob of ``source`` (override or default; the
+    defaults, with a warning, when the stored settings cannot be read)."""
     store = _store(store)
-    stored = _doc(store, source)["knobs"]
+    stored = _overrides(store, source, "knobs")
     return {
         name: _effective(source, name, spec, stored)
         for name, spec in declarations(source, store=store).items()
