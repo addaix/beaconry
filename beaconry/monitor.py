@@ -174,12 +174,14 @@ def _keep_names(
     """
     try:
         texts = settings.named_texts(source, store=settings_store)
+        all_known = False
         if due or texts:
             with suppress(Exception):  # the sender may fail another day
-                secrets = literal()
+                secrets, all_known = literal(), True
         told = [*(state.get("alerted") or ()), *(state.get("unanswered") or ())]
         texts = [*(c.key for c in checks), *told, *texts]
-        settings.keep_names(source, _namer(scrub, secrets), texts, store=settings_store)
+        show = _namer(scrub, secrets)
+        settings.keep_names(source, show, texts, afresh=all_known, store=settings_store)
     except Exception as e:  # noqa: BLE001 - the alert is out
         if due:
             warn(f"could not keep the shown names of {source!r}: {type(e).__name__}")

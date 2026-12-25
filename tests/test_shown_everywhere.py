@@ -287,8 +287,9 @@ def test_unreadable_names_hide_all_names_and_stop_nothing(run, home, capsys):
 
 def test_a_reason_names_checks_as_the_notices_do(run):
     run(QUEUE)
-    record = tools.set_knob("box", "recover_ticks", 3, by="o", reason=f"{QUEUE} flaps")
-    assert record["reason"] == f"{SHOWN} flaps" and record["new"] == 3
+    record = tools.set_knob("box", "recover_ticks", 3, by=QUEUE, reason=f"{QUEUE} flaps")
+    assert (record["reason"], record["by"]) == (f"{SHOWN} flaps", SHOWN)
+    assert record["new"] == 3
     silenced("web*")
     assert tools.audit("box")[1] == {**record, "ts": tools.audit("box")[1]["ts"]}
     assert HIDDEN not in said()
@@ -300,6 +301,9 @@ def test_a_silence_is_not_ended_by_its_key_nor_the_key_repeated(run):
     with pytest.raises(KeyError) as refused:
         tools.unsilence("box", QUEUE, by="o")
     assert "by its id" in str(refused.value) and HIDDEN not in str(refused.value)
+    with pytest.raises(KeyError, match="no notice") as unknown:
+        tools.show(QUEUE)
+    assert HIDDEN not in str(unknown.value)
 
 
 @pytest.mark.parametrize("key, shown", [(QUEUE, SHOWN), ("web", "web")])
@@ -309,7 +313,32 @@ def test_unreadable_names_are_written_again(run, home, capsys, key, shown):
     path.write_text("{")
     run(key)
     assert silenced(key)["match"] == shown
-    assert capsys.readouterr().err.count("unreadable names") == 1
+    assert capsys.readouterr().err == ""
+
+
+def test_names_that_cannot_be_read_for_once_are_not_forgotten(
+    run, home, monkeypatch, capsys
+):
+    run(QUEUE)
+    silenced(QUEUE)
+
+    def no_read(*args):
+        raise OSError("too many open files")
+
+    for _ in range(3):
+        with monkeypatch.context() as m:
+            m.setattr(settings, "_read_names", no_read)
+            run(QUEUE, ok=(f"mail:{HIDDEN}",))
+    assert shown_matches() == [SHOWN] and capsys.readouterr().err == ""
+
+
+def test_a_run_that_knows_not_all_secrets_leaves_a_broken_record(run, home):
+    run(QUEUE)
+    while run(ok=("web",)):  # until the recovery is told
+        pass
+    [path] = (home / "settings" / "_shown").glob("*.json")
+    path.write_text("{")
+    assert run(ok=("web",)) is None and path.read_text() == "{"
 
 
 def test_many_names_that_read_the_same_are_told_apart_quickly():

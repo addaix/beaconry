@@ -270,10 +270,14 @@ def shown_names(
     ``None``, and a line on stderr, when that cannot be read: :func:`as_shown` then hides
     all names, and nothing else stops."""
     try:
-        raw = _store(store).get(_SHOWN + check_source(source))
+        return _read_names(source, store)
     except (OSError, ValueError) as e:
         warn(f"unreadable names of {source!r}, showing none: {type(e).__name__}")
         return None
+
+
+def _read_names(source: str, store: MutableMapping[str, Any] | None) -> dict[str, str]:
+    raw = _store(store).get(_SHOWN + check_source(source))
     names = raw.get("names") if isinstance(raw, Mapping) else None
     return {k: str(v) for k, v in names.items()} if isinstance(names, Mapping) else {}
 
@@ -331,6 +335,7 @@ def keep_names(
     show: Callable[[str], str | None],
     texts: Iterable[str],
     *,
+    afresh: bool = True,
     store: MutableMapping[str, Any] | None = None,
 ) -> None:
     """Record how the notices show ``texts``, the check keys of a run and what the settings
@@ -339,9 +344,15 @@ def keep_names(
     ``show`` gives a text as the notices show it, or ``None`` when it cannot say. Written only
     when it changes, and never when nothing is hidden. A name once hidden stays so, since a
     run may know fewer secrets than another: after a wrong secret, delete the record
-    ``_shown/<source>``, which the next run writes again.
+    ``_shown/<source>``, which the next run writes again. A record that is no JSON is written
+    ``afresh``, or left as it is; one that cannot be read is an ``OSError``.
     """
-    before = shown_names(source, store=store)
+    try:
+        before = _read_names(source, store)
+    except ValueError:
+        if not afresh:
+            return
+        before = None
     names, texts = (
         dict(before or {}),
         [t for t in dict.fromkeys(texts) if isinstance(t, str)],
@@ -352,8 +363,9 @@ def keep_names(
             continue
         # Hidden otherwise before: what either hides, by other secrets, stays hidden.
         names[text] = (show(names[text]) or REDACTED) if text in names else shown
-    if names != before:  # also when it could not be read
-        unused = [t for t in names if t not in set(texts)]
+    if names != before:
+        in_use = set(texts)
+        unused = [t for t in names if t not in in_use]
         for t in unused[: max(0, len(unused) - _NAMES_KEPT)]:
             del names[t]
         _store(store, write=True)[_SHOWN + source] = {"names": names}

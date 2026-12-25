@@ -25,6 +25,7 @@ import time
 
 from beaconry import settings as _settings
 from beaconry.evaluate import acknowledged, covered_by_ack, critical_keys
+from beaconry.history import _ID as _NOTICE_ID
 from beaconry.history import History, check_source
 from beaconry.model import notice_level
 from beaconry.monitor import read_state
@@ -162,7 +163,9 @@ def show(id: str, *, on: str | None = None) -> dict[str, Any]:
     try:
         return History().get(id).to_dict()
     except KeyError:
-        raise KeyError(f"no notice {id!r}") from None
+        known = isinstance(id, str) and _NOTICE_ID.fullmatch(id)
+        said = repr(id) if known else "with such an id: the list gives them"
+        raise KeyError(f"no notice {said}") from None
 
 
 def sources(*, on: str | None = None) -> list[Any]:
