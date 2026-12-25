@@ -56,9 +56,11 @@ The file that replaces another keeps its mode, not its access control list, and 
 hard links to the old one keep the old value. So does a container into which the file
 alone is mounted: mount the folder.
 
-`in_place_if_full=True` writes in place when there is no room for a second copy: a
-write on a full disk can then still succeed, and one that fails can leave half a value.
-`atomic=False` writes every file in place.
+`in_place_if_full=True` writes over the old value when there is no room for a second
+copy: a write on a full disk can then still succeed. `atomic=False` writes every file
+in place. A write in place that finds no room to grow leaves the old value, or no file
+where there was none. One that is killed half way can leave a mixture; so can one on a
+file system that needs new room to write over what is there.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

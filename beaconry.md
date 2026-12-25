@@ -1,4 +1,4 @@
-> built 2026-12-25 10:01 UTC from e0da64f (main) · beaconry 0.0.27. Details: build_info.json
+> built 2026-12-25 11:17 UTC from 24aa445 (main) · beaconry 0.0.28. Details: build_info.json
 
 # index.html.md
 
@@ -525,9 +525,11 @@ The file that replaces another keeps its mode, not its access control list, and 
 hard links to the old one keep the old value. So does a container into which the file
 alone is mounted: mount the folder.
 
-`in_place_if_full=True` writes in place when there is no room for a second copy: a
-write on a full disk can then still succeed, and one that fails can leave half a value.
-`atomic=False` writes every file in place.
+`in_place_if_full=True` writes over the old value when there is no room for a second
+copy: a write on a full disk can then still succeed. `atomic=False` writes every file
+in place. A write in place that finds no room to grow leaves the old value, or no file
+where there was none. One that is killed half way can leave a mixture; so can one on a
+file system that needs new room to write over what is there.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1882,9 +1884,11 @@ The file that replaces another keeps its mode, not its access control list, and 
 hard links to the old one keep the old value. So does a container into which the file
 alone is mounted: mount the folder.
 
-`in_place_if_full=True` writes in place when there is no room for a second copy: a
-write on a full disk can then still succeed, and one that fails can leave half a value.
-`atomic=False` writes every file in place.
+`in_place_if_full=True` writes over the old value when there is no room for a second
+copy: a write on a full disk can then still succeed. `atomic=False` writes every file
+in place. A write in place that finds no room to grow leaves the old value, or no file
+where there was none. One that is killed half way can leave a mixture; so can one on a
+file system that needs new room to write over what is there.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -2114,7 +2118,7 @@ Say on stderr that something went wrong without stopping the monitor.
 
 # About this build
 
-This documentation was built on **2026-12-25 10:01 UTC** from commit e0da64f on branch main, for **beaconry 0.0.27** (from pyproject.toml).
+This documentation was built on **2026-12-25 11:17 UTC** from commit 24aa445 on branch main, for **beaconry 0.0.28** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2123,7 +2127,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | e0da64f792cc80001dcccf065a6e9c608cee8048 |
+| Commit              | 24aa445419f1e356874d4c683ff5b825cea630da |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2134,9 +2138,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51766980438                                                                   |
+| Run          | 51776422947                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | e0da64f792cc80001dcccf065a6e9c608cee8048 (in the history of the built commit) |
+| Event commit | 24aa445419f1e356874d4c683ff5b825cea630da (in the history of the built commit) |
 
 ## Tools
 
@@ -2161,13 +2165,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.27, the same as the documented version.
+Latest release: 0.0.28, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout e0da64f792cc80001dcccf065a6e9c608cee8048
+git checkout 24aa445419f1e356874d4c683ff5b825cea630da
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -18,7 +18,7 @@
 - [beaconry.stores](_autosummary/beaconry.stores.html.md): Where beaconry keeps its data by default: JSON files under one data root.
 - [beaconry.tools](_autosummary/beaconry.tools.html.md): The agent-facing tools: plain functions taking and returning JSON-ready data.
 - [beaconry.util](_autosummary/beaconry.util.html.md): What several modules share: the one time format of every record, and the warning line.
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-25 10:01 UTC from commit e0da64f on branch main, for beaconr...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-25 11:17 UTC from commit 24aa445 on branch main, for beaconr...
 
 ## Optional
 

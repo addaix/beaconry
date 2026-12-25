@@ -314,9 +314,11 @@
 <span class="sd">    hard links to the old one keep the old value. So does a container into which the file</span>
 <span class="sd">    alone is mounted: mount the folder.</span>
 
-<span class="sd">    ``in_place_if_full=True`` writes in place when there is no room for a second copy: a</span>
-<span class="sd">    write on a full disk can then still succeed, and one that fails can leave half a value.</span>
-<span class="sd">    ``atomic=False`` writes every file in place.</span>
+<span class="sd">    ``in_place_if_full=True`` writes over the old value when there is no room for a second</span>
+<span class="sd">    copy: a write on a full disk can then still succeed. ``atomic=False`` writes every file</span>
+<span class="sd">    in place. A write in place that finds no room to grow leaves the old value, or no file</span>
+<span class="sd">    where there was none. One that is killed half way can leave a mixture; so can one on a</span>
+<span class="sd">    file system that needs new room to write over what is there.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">dol</span><span class="w"> </span><span class="kn">import</span> <span class="n">JsonFiles</span><span class="p">,</span> <span class="n">filt_iter</span><span class="p">,</span> <span class="n">mk_dirs_if_missing</span><span class="p">,</span> <span class="n">wrap_kvs</span>
 
@@ -350,7 +352,42 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_write_in_place</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">write_bytes</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+<span class="w">    </span><span class="sd">"""Write ``data`` over what ``path`` holds, what needs new room first: when there is</span>
+<span class="sd">    none, the old value is still whole."""</span>
+    <span class="n">first</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"wb"</span><span class="p">,</span> <span class="n">buffering</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">opener</span><span class="o">=</span><span class="n">_open_untruncated</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+        <span class="n">old</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fstat</span><span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">fileno</span><span class="p">())</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISREG</span><span class="p">(</span><span class="n">old</span><span class="o">.</span><span class="n">st_mode</span><span class="p">):</span>  <span class="c1"># a pipe or a device has no old value</span>
+            <span class="k">return</span> <span class="n">_write_all</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">file</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="n">old</span><span class="o">.</span><span class="n">st_size</span><span class="p">)</span>
+            <span class="n">_write_all</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">data</span><span class="p">[</span><span class="n">old</span><span class="o">.</span><span class="n">st_size</span> <span class="p">:])</span>
+        <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+            <span class="n">file</span><span class="o">.</span><span class="n">truncate</span><span class="p">(</span><span class="n">old</span><span class="o">.</span><span class="n">st_size</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">first</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">old</span><span class="o">.</span><span class="n">st_size</span><span class="p">:</span>  <span class="c1"># else another process made it meanwhile</span>
+                <span class="n">_remove_if_still</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">old</span><span class="p">)</span>
+            <span class="k">raise</span>
+        <span class="n">file</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">_write_all</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">data</span><span class="p">[:</span> <span class="n">old</span><span class="o">.</span><span class="n">st_size</span><span class="p">])</span>
+        <span class="n">file</span><span class="o">.</span><span class="n">truncate</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_open_untruncated</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">flags</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">os</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">flags</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">os</span><span class="o">.</span><span class="n">O_TRUNC</span><span class="p">,</span> <span class="mo">0o666</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_all</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write all of ``data`` to an unbuffered ``file``, which may take it in parts."""</span>
+    <span class="n">rest</span> <span class="o">=</span> <span class="nb">memoryview</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+    <span class="k">while</span> <span class="n">rest</span><span class="p">:</span>
+        <span class="n">rest</span> <span class="o">=</span> <span class="n">rest</span><span class="p">[</span><span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">rest</span><span class="p">)</span> <span class="p">:]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_remove_if_still</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">file</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">stat_result</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Remove the empty ``file`` made at ``path``, unless another one took its place."""</span>
+    <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">samestat</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">file</span><span class="p">):</span>
+            <span class="n">os</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_may_replace</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -466,7 +503,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=9463f84e"></script>
+</div><script src="../../_static/documentation_options.js?v=36140909"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
