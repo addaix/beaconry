@@ -35,7 +35,8 @@ def json_store(rootdir: str | os.PathLike[str]) -> MutableMapping[str, Any]:
     Keys may contain ``/`` (subfolders are created on write). Files that are not
     ``.json`` are ignored. A value is written beside its file, then renamed over it, so a
     reader sees the old value or the new, never half of one. A file that is there and
-    cannot be read or written is an ``OSError``, not a missing key.
+    cannot be read or written is an ``OSError``, not a missing key. So a writer needs a
+    folder it may write in, and a file it replaces keeps its mode and becomes the writer's.
     """
     from dol import JsonFiles, filt_iter, mk_dirs_if_missing, wrap_kvs
 

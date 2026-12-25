@@ -330,6 +330,31 @@ def test_settings_that_cannot_be_read_are_not_replaced(home, monkeypatch, capsys
     assert path.read_text() == before
 
 
+@pytest.mark.parametrize("error", [PermissionError(errno.EACCES, "no"), None])
+def test_a_monitor_goes_on_with_the_defaults_when_its_settings_are_unreadable(
+    home, monkeypatch, capsys, error
+):
+    set_knob("box", "disk_warn_pct", 90, by="a")
+    path = home / "settings" / "box.json"
+    path.write_text("{")
+    real_open = open
+
+    def opened(file, *args, **kwargs):
+        if error and str(file) == str(path):
+            raise error
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", opened)
+    declare("box", DISK)
+    assert knob("box", "disk_warn_pct") == 85 and knob("box", "recover_ticks") == 3
+    assert knobs("box") == {"disk_warn_pct": 85}
+    assert "unreadable settings for 'box'" in capsys.readouterr().err
+    sent = []
+    checks = [Check("disk", "Disk", "warn", "91%")]
+    tick(checks, source="box", send=lambda n: sent.append(n) or True, gather=lambda c: {})
+    assert len(sent) == 1
+
+
 _HOLD = """
 import os, sys, time
 from beaconry.stores import process_lock
