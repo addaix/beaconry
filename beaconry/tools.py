@@ -256,11 +256,9 @@ def unsilence(
 _STATE_IN_USE_SECONDS = 86400
 
 
-def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
-    """``(uncovered, time)`` of an acknowledgement of ``key`` made ``now``.
+def _check_ack(source: str, key: str, now: float) -> list[str]:
+    """The critical checks that still repeat after an acknowledgement of ``"all"`` made ``now``.
 
-    ``uncovered`` are the critical checks that still repeat after ``"all"``. ``time`` is the
-    one to record: an acknowledgement counts from the second after the last run.
     ``ValueError`` when it would cover no check, or when ``"all"`` would add nothing to what
     is acknowledged already and leave some out.
 
@@ -268,14 +266,14 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
     recent record (its monitor keeps its state elsewhere) is not checked.
     """
     if not (beaconry_home() / "state").is_dir():  # reading must not create the folder
-        return [], now
+        return []
     state = read_state(default_store("state"), check_source(source))
     try:
         last_run = float(state["checked"])
     except (KeyError, TypeError, ValueError):
-        return [], now
+        return []
     if not math.isfinite(last_run) or now - last_run > _STATE_IN_USE_SECONDS:
-        return [], now
+        return []
     key, critical = key.strip(), critical_keys(state)
     if not (critical if key == "all" else key in critical):
         then = scrub_text(", ".join(critical)) or "none"
@@ -284,10 +282,8 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
             f"last run (critical then: {then}); if its alert has just arrived, try again "
             "in a moment"
         )
-    if int(now) == int(last_run):
-        now = last_run + 1
     if key != "all":
-        return [], now
+        return []
     before = acknowledged(state, _settings.acks(source))
     covers = covered_by_ack(state, [key])
     silences = _settings.silences(source, now=now)
@@ -303,7 +299,7 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
             f"got no answer: {', '.join(undelivered)}; acknowledge them by key, or once "
             "the retry arrives"
         )
-    return left, now
+    return left
 
 
 def ack(
@@ -328,7 +324,8 @@ def ack(
     _settings.check_ack_key(key)  # before the call, and before a refusal repeats the key
     if on:
         return _remote(on, "ack", source, key, by=by, reason=reason)
-    uncovered, now = _check_ack(source, key, time.time())
+    now = time.time()
+    uncovered = _check_ack(source, key, now)
     done = _settings.ack(source, key, by=by, reason=reason, now=now)
     return {**done, "uncovered": uncovered} if uncovered else done
 

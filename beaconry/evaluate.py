@@ -178,7 +178,7 @@ def evaluate(
     source: str = "",
     label: str | None = None,
     silences: Iterable[Any] = (),
-    acks: Iterable[Any] = (),
+    acks: Iterable[Any] | None = (),
     level: Callable[..., Any] | None = None,
 ) -> Decision:
     """Decide what to notify about ``checks``, given the last ``state``, at time ``now``.
@@ -189,7 +189,8 @@ def evaluate(
     :func:`~beaconry.model.resolve_policy`); ``label`` names the source in titles
     (default: ``source``). ``silences`` and ``acks`` are the source's silence and
     acknowledgement records (:func:`beaconry.settings.silence`,
-    :func:`beaconry.settings.ack`). ``level`` maps a failing check to ``info``,
+    :func:`beaconry.settings.ack`); ``acks=None`` when they could not be read, so that none
+    is taken for new later. ``level`` maps a failing check to ``info``,
     ``needs-action`` or ``critical`` (default: :func:`~beaconry.model.default_level`).
 
     >>> T = 1_800_000_000
@@ -232,9 +233,13 @@ def evaluate(
     alerted = _migrate_alerted(_dict(state.get("alerted")), levels, by_key, level)
     # What a failed push announced: it may have arrived, so nothing here counts as told.
     unanswered = {k: v for k, v in _dict(state.get("unanswered")).items() if v in LEVELS}
-    # Acknowledged: an ack made since the last run covers the checks then critical, and
+    # Acknowledged: an ack the last run had not read covers the checks then critical, and
     # lasts while they stay critical.
-    acked = acknowledged({**state, "alerted": alerted, "unanswered": unanswered}, acks)
+    if acks is not None:
+        acks = [a for a in acks if isinstance(a, Mapping)]
+    acked = acknowledged(
+        {**state, "alerted": alerted, "unanswered": unanswered}, acks or ()
+    )
     if state.get("legacy") and not alerted:
         # The one-line state kept no per-check record: adopt what fails now as already
         # told, so the upgrade does not re-push it (a critical one still repeats).
@@ -324,6 +329,8 @@ def evaluate(
         out = dict(state)
         out.pop("legacy", None)
         out.pop("unanswered", None)
+        if acks is not None:
+            out["acks_read"] = [a["id"] for a in acks if a.get("id")]
         if unanswered:
             out["unanswered"] = dict(unanswered)
         if alerted or held or pending or "sig" in state:
@@ -496,12 +503,22 @@ def covered_by_ack(state: Mapping[str, Any], keys: Collection[str]) -> list[str]
 
 
 def acknowledged(state: Mapping[str, Any], acks: Iterable[Any]) -> dict[str, Any]:
-    """``{key: time}`` of the checks acknowledged at the last run of ``state`` or since."""
+    """``{key: time}`` of the checks acknowledged at the last run of ``state`` or since.
+
+    Since: the last run had not read it, whatever the clocks said. A state that does not
+    name the acknowledgements its run read goes by the time.
+
+    >>> state = {"alerted": {"a": "critical"}, "checked": 60, "acks_read": ["a-1"]}
+    >>> made = {"keys": ["a"], "ts": "1970-01-01T00:00:59Z"}
+    >>> acknowledged(state, [{**made, "id": "a-1"}]), acknowledged(state, [{**made, "id": "a-2"}])
+    ({}, {'a': 59})
+    """
     acked = _dict(state.get("acked"))
     last_run = _int(state.get("checked")) or _int(state.get("ts"))
+    read = state.get("acks_read")
     for a in acks:
-        t = ack_epoch(a)
-        if t > last_run:
+        t, by_id = ack_epoch(a), isinstance(read, list) and a.get("id")
+        if (a["id"] not in read) if by_id else (t > last_run):
             acked.update({k: int(t) for k in covered_by_ack(state, a.get("keys") or ())})
     return acked
 

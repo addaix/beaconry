@@ -129,8 +129,11 @@ def _state_store(state_store):
     return state_store
 
 
-def _stored_settings(settings_store, source, now) -> tuple[Policy, list[Any], list[Any]]:
-    """The source's stored policy, silences and acks; the defaults if unreadable."""
+def _stored_settings(
+    settings_store, source, now
+) -> tuple[Policy, list[Any], list[Any] | None]:
+    """The source's stored policy, silences and acks; if unreadable the defaults, and
+    ``None`` for the acks."""
     from beaconry import settings
 
     try:
@@ -141,7 +144,7 @@ def _stored_settings(settings_store, source, now) -> tuple[Policy, list[Any], li
         warn(
             f"unreadable settings for {source!r}, using the defaults: {type(e).__name__}: {e}"
         )
-        return Policy(), [], []
+        return Policy(), [], None
     return base, active, acks
 
 

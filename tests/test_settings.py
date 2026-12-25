@@ -39,7 +39,7 @@ from beaconry import (
 from beaconry import __main__ as cli
 from beaconry import settings as st
 from beaconry import stores
-from beaconry.stores import json_store
+from beaconry.stores import beaconry_home, json_store
 
 T0 = 1_800_000_000
 HOUR = 3600
@@ -901,6 +901,84 @@ def test_an_ack_in_the_second_of_the_run_covers_what_it_told(home, monkeypatch):
     for later in (60, 120):
         tick([_WEB, _DB] if later == 120 else [_WEB], now=now + later, **quiet)
     assert [n.title for n in sent] == ["box CRITICAL: web", "box CRITICAL: DB"]
+
+
+class _Clock:
+    """A monitor of box and a person who acknowledges, each at the time a test says."""
+
+    def __init__(self, monkeypatch):
+        self.sent, self.t0 = [], int(time.time())
+        self._patch = monkeypatch
+
+    def ack(self, key, at):
+        self._patch.setattr(tools.time, "time", lambda: self.t0 + at)
+        return tools.ack("box", key, by="o")
+
+    def run(self, *checks, at, during=lambda: None):
+        def send(notice):
+            self.sent.append(notice.title)
+            during()
+            return True
+
+        tick(checks, source="box", send=send, gather=lambda c: {}, now=self.t0 + at)
+
+
+@pytest.fixture
+def clock(home, monkeypatch):
+    return _Clock(monkeypatch)
+
+
+@pytest.mark.parametrize("key", ["svc:web", "all"])
+@pytest.mark.parametrize("at", [60.0, 60.5, 61.5])
+def test_an_ack_made_while_a_run_is_sending_counts_from_the_next(clock, key, at):
+    clock.run(_WEB, at=0)
+    clock.run(_WEB, at=60.2, during=lambda: clock.ack(key, at))
+    clock.run(_WEB, at=120)
+    clock.run(_WEB, at=180)
+    assert len(clock.sent) == 2
+
+
+@pytest.mark.parametrize("ahead", [0.4, 30, 3000])
+def test_an_ack_counts_when_the_clock_of_the_last_run_is_ahead(clock, ahead):
+    clock.run(_WEB, at=ahead)
+    clock.ack("svc:web", at=0)
+    clock.run(_WEB, at=ahead + 60)
+    assert len(clock.sent) == 1
+    clock.run(_WEB, _DB, at=ahead + 120)
+    assert clock.sent[1:] == ["box CRITICAL: DB"]
+
+
+def test_an_ack_covers_one_time_only(clock):
+    """Also when a run in between could not read the settings."""
+    clock.run(_WEB, at=0)
+    clock.ack("all", at=1)
+    for n in range(1, 5):
+        clock.run(Check("svc:web", "web", "ok", "up"), at=60 * n)
+    assert clock.sent == ["box CRITICAL: web", "box recovered"]
+    path = beaconry_home() / "settings" / "box.json"
+    kept = path.read_text()
+    path.write_text("{")
+    clock.run(_WEB, at=300)
+    path.write_text(kept)
+    clock.run(_WEB, at=360)
+    assert clock.sent[2:] == ["box CRITICAL: web"] * 2
+
+
+def test_a_state_that_does_not_say_which_acks_it_read_goes_by_the_time(clock, home):
+    clock.run(_WEB, at=0)
+    clock.ack("all", at=1)
+    states = json_store(home / "state")
+
+    def forget():
+        states["box"] = {k: v for k, v in states["box"].items() if k != "acks_read"}
+
+    forget()
+    clock.run(_WEB, at=60)  # made after the run: it counts
+    assert len(clock.sent) == 1
+    states["box"] = {**states["box"], "acked": {}}
+    forget()
+    clock.run(_WEB, at=120)  # made before it: it does not count again
+    assert len(clock.sent) == 2
 
 
 def test_named_keys_are_kept_beside_all(store):
