@@ -319,7 +319,8 @@ def test_unreadable_names_are_written_again(run, home, capsys, key, shown):
 def test_names_that_cannot_be_read_for_once_are_not_forgotten(
     run, home, monkeypatch, capsys
 ):
-    run(QUEUE)
+    mail = f"mail:{HIDDEN}"
+    run(QUEUE, ok=(mail,))
     silenced(QUEUE)
 
     def no_read(*args):
@@ -328,13 +329,15 @@ def test_names_that_cannot_be_read_for_once_are_not_forgotten(
     for _ in range(3):
         with monkeypatch.context() as m:
             m.setattr(settings, "_read_names", no_read)
-            run(QUEUE, ok=(f"mail:{HIDDEN}",))
+            run(QUEUE)
+    run(QUEUE, ok=(f"job:{HIDDEN}",))
+    assert mail in settings.shown_names("box")
     assert shown_matches() == [SHOWN] and capsys.readouterr().err == ""
 
 
 def test_a_run_that_knows_not_all_secrets_leaves_a_broken_record(run, home):
     run(QUEUE)
-    while run(ok=("web",)):  # until the recovery is told
+    while run(ok=("web",)):  # until a run is quiet
         pass
     [path] = (home / "settings" / "_shown").glob("*.json")
     path.write_text("{")
