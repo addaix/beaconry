@@ -115,17 +115,6 @@ def _looks_random(s: str) -> bool:
     )
 
 
-def scrub_literals(text: str, secrets: Iterable[str]) -> str:
-    """``text`` with the literal ``secrets`` redacted, and nothing else.
-
-    >>> scrub_literals("queue:blue-otter", ["otter", "blue-otter"])
-    'queue:[REDACTED]'
-    """
-    for s in sorted({s for s in secrets if s}, key=len, reverse=True):
-        text = text.replace(s, REDACTED)
-    return text
-
-
 def scrub_text(text: str, *, secrets: Iterable[str] = ()) -> str:
     """``text`` with secret-looking substrings and the literal ``secrets`` redacted.
 
@@ -152,7 +141,8 @@ def scrub_text(text: str, *, secrets: Iterable[str] = ()) -> str:
     >>> scrub_text("key Zx81kQp0LmN3vB7tR2yW9sD4fG6hJ1aE")
     'key [REDACTED]'
     """
-    text = scrub_literals(text, secrets)
+    for s in sorted({s for s in secrets if s}, key=len, reverse=True):
+        text = text.replace(s, REDACTED)
     for pattern, repl in _PATTERNS:
         text = pattern.sub(repl, text)
     return _LONG_RUN.sub(
