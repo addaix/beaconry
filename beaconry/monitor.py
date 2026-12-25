@@ -233,6 +233,7 @@ def adopt_state(
     if current and not replace:
         return current
     state = parse_state(raw)
+    state.pop("acks_read", None)  # acknowledgements of other settings, perhaps
     _write_state(state_store, source, state)
     return state
 

@@ -19,6 +19,7 @@ import pytest
 
 from beaconry import (
     CRIT,
+    adopt_state,
     OK,
     WARN,
     Check,
@@ -936,6 +937,85 @@ def test_an_ack_made_while_a_run_is_sending_counts_from_the_next(clock, key, at)
     clock.run(_WEB, at=120)
     clock.run(_WEB, at=180)
     assert len(clock.sent) == 2
+
+
+def _spent_ack_of(clock, key):
+    """box's web acknowledged with ``key``, then resolved."""
+    clock.run(_WEB, at=0)
+    clock.ack(key, at=1)
+    for n in range(1, 5):
+        clock.run(Check("svc:web", "web", "ok", "up"), at=60 * n)
+    assert clock.sent == ["box CRITICAL: web", "box recovered"]
+
+
+@pytest.mark.parametrize("missing", ["{", "null", None])
+def test_a_spent_ack_is_not_new_when_the_settings_come_back(clock, home, missing):
+    _spent_ack_of(clock, "all")
+    path = home / "settings" / "box.json"
+    kept = path.read_text()
+    path.unlink() if missing is None else path.write_text(missing)
+    clock.run(_DB, at=300)
+    path.write_text(kept)
+    clock.run(_DB, at=360)
+    clock.run(_DB, at=420)
+    assert clock.sent[2:] == ["box CRITICAL: DB"] * 3
+
+
+def test_an_ack_read_late_does_not_cover_what_failed_meanwhile(clock, home):
+    """No run could read the settings between the acknowledgement and the new alert."""
+    clock.run(_WEB, at=0)
+    clock.ack("all", at=1)
+    path = home / "settings" / "box.json"
+    kept = path.read_text()
+    path.write_text("{")
+    clock.run(_WEB, _DB, at=60)
+    path.write_text(kept)
+    clock.run(_WEB, _DB, at=120)
+    assert "DB" in clock.sent[-1] and len(clock.sent) == 3
+
+
+def test_a_list_handed_on_by_an_earlier_version_is_not_believed(clock, home):
+    clock.run(_WEB, at=0)
+    states = json_store(home / "state")
+    listed = states["box"]["acks_read"]
+    clock.ack("all", at=1)
+    clock.run(Check("svc:web", "web", "ok", "up"), at=60)
+    states["box"] = {**states["box"], "acks_read": listed, "acked": {}}
+    states["box"] = {**states["box"], "alerted": {"db": "critical"}, "ok_streak": {}}
+    clock.run(_DB, at=120)
+    assert clock.sent[-1] == "box CRITICAL: DB"
+
+
+def test_an_adopted_state_brings_no_list_of_acks_read(clock, home):
+    clock.run(_DB, at=0)
+    state = json_store(home / "state")["box"]
+    assert "acks_read" in state
+    assert "acks_read" not in adopt_state(state, source="box", replace=True)
+
+
+def test_an_ack_older_than_a_day_is_never_new(clock):
+    """In settings moved here from elsewhere, say."""
+    clock.run(_WEB, at=0)
+    st.ack("box", "all", by="o", now=clock.t0 - 86401)
+    clock.run(_WEB, at=60)
+    assert len(clock.sent) == 2
+
+
+def test_an_ack_made_by_a_clock_that_is_ahead_covers_one_time_only(clock):
+    clock.run(_WEB, at=0)
+    clock.ack("all", at=3000)
+    clock.run(_WEB, at=60)
+    clock.run(_WEB, _DB, at=120)
+    clock.run(_WEB, _DB, at=180)
+    assert clock.sent == ["box CRITICAL: web"] + ["box CRITICAL: DB"] * 2
+
+
+def test_the_list_of_acks_read_holds_a_day(clock, home):
+    clock.run(_WEB, at=0)
+    for n in range(4):
+        clock.ack("svc:web", at=1 + n * 40_000)
+        clock.run(_WEB, at=60 + n * 40_000)
+    assert len(json_store(home / "state")["box"]["acks_read"]["ids"]) == 3
 
 
 @pytest.mark.parametrize("ahead", [0.4, 30, 3000])
