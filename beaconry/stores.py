@@ -59,8 +59,9 @@ def json_store(
 
     ``in_place_if_full=True`` writes over the old value when there is no room for a second
     copy: a write on a full disk can then still succeed. ``atomic=False`` writes every file
-    in place. A write in place that finds no room leaves the old value, or no file where
-    there was none; one that is killed half way can leave a mixture.
+    in place. A write in place that finds no room to grow leaves the old value, or no file
+    where there was none. One that is killed half way can leave a mixture; so can one on a
+    file system that needs new room to write over what is there.
     """
     from dol import JsonFiles, filt_iter, mk_dirs_if_missing, wrap_kvs
 
@@ -103,9 +104,9 @@ def _write_in_place(path: str, data: bytes) -> None:
         try:
             file.seek(old.st_size)
             _write_all(file, data[old.st_size :])
-        except OSError:
+        except BaseException:
             file.truncate(old.st_size)
-            if first:
+            if first and not old.st_size:  # else another process made it meanwhile
                 _remove_if_still(path, old)
             raise
         file.seek(0)

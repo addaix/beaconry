@@ -7,8 +7,8 @@ import errno
 import io
 import json
 import os
-import resource
 import re
+import resource
 import subprocess
 import sys
 import threading
@@ -424,6 +424,39 @@ def test_a_first_write_with_no_room_leaves_no_file(home, room, make):
     with pytest.raises(OSError):
         store["box"] = {"fill": "x" * 100}
     assert list((home / "state").iterdir()) == []
+
+
+def test_a_first_write_with_no_room_leaves_the_file_of_another(home, room, monkeypatch):
+    """Made by another process just before this one opens it, or put in its place after."""
+    store, path, open_file = _plain_store(home / "state"), home / "state" / "box.json", os.open
+
+    def made_before(p, *args):
+        path.write_text("{}")
+        return open_file(p, *args)
+
+    def replaced_after(p, *args):
+        file = open_file(p, *args)
+        (home / "other").write_text("{}")
+        os.replace(home / "other", path)
+        return file
+
+    room(10)
+    for other in (made_before, replaced_after):
+        with monkeypatch.context() as m, pytest.raises(OSError):
+            m.setattr("beaconry.stores.os.open", other)
+            store["box"] = {"fill": "x" * 100}
+        assert path.read_text() == "{}"
+        path.unlink()
+
+
+def test_a_first_write_with_no_room_keeps_a_link_to_a_missing_file(home, room):
+    store = _plain_store(home / "state")
+    link, target = home / "state" / "box.json", home / "elsewhere.json"
+    link.symlink_to(target)
+    room(10)
+    with pytest.raises(OSError):
+        store["box"] = {"fill": "x" * 100}
+    assert link.is_symlink() and not target.exists()
 
 
 def test_what_is_no_regular_file_is_not_replaced(tmp_path):
