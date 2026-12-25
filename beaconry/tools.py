@@ -277,10 +277,15 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
     if not math.isfinite(last_run) or now - last_run > _STATE_IN_USE_SECONDS:
         return [], now
     key, critical = key.strip(), critical_keys(state)
+    shown = state.get("shown")
+
+    def name(k) -> str:  # as the notices show it
+        return scrub_text(str(shown.get(k, k)) if isinstance(shown, dict) else k)
+
     if not (critical if key == "all" else key in critical):
-        then = scrub_text(", ".join(critical)) or "none"
+        then = ", ".join(map(name, critical)) or "none"
         raise ValueError(
-            f"{source}: nothing to acknowledge for {key!r}: it was not critical at the "
+            f"{source}: nothing to acknowledge for {name(key)!r}: it was not critical at the "
             f"last run (critical then: {then}); if its alert has just arrived, try again "
             "in a moment"
         )
@@ -292,12 +297,12 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
     covers = covered_by_ack(state, [key])
     silences = _settings.silences(source, now=now)
     left = [
-        scrub_text(k)
+        name(k)
         for k in critical
         if k not in before and k not in covers and not silenced_by(k, silences, now)
     ]
     if not covers or (left and all(k in before for k in covers)):
-        undelivered = left or [scrub_text(k) for k in critical if k not in covers]
+        undelivered = left or [name(k) for k in critical if k not in covers]
         raise ValueError(
             f"{source}: 'all' covers only critical alerts that were delivered, and these "
             f"got no answer: {', '.join(undelivered)}; acknowledge them by key, or once "
