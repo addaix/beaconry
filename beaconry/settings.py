@@ -686,7 +686,8 @@ def ack(
     """Acknowledge critical checks of ``source``: they stop repeating on every run.
 
     ``keys`` is a check key, a list of them, or ``"all"`` (alone, or beside named keys). An
-    acknowledgement covers the checks the last run recorded as critical (``"all"``: those
+    acknowledgement covers the checks recorded as critical by the last run that did not read
+    it yet, the one under way when it is made included (``"all"``: those
     whose alert was delivered; one whose push got no answer is covered by its key), while
     each stays critical: it then falls back to reminders, and if it turns critical again
     later it repeats again. Returns the acknowledgement (recorded in the audit).
