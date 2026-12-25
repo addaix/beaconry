@@ -29,7 +29,9 @@ from typing import Any
 import time
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from contextlib import suppress
+from functools import cache, partial
 
+from beaconry import settings
 from beaconry.evaluate import evaluate, parse_state
 from beaconry.history import History, check_source
 from beaconry.model import OK, Check, Notice, Policy, resolve_policy
@@ -128,6 +130,19 @@ def _write_state(state_store, source, state) -> None:
         warn(f"could not save the state for {source!r}: {type(e).__name__}: {e}")
 
 
+def _namer(scrub, secrets) -> Callable[[str], str | None]:
+    """How the notices show a check key; ``None`` when ``scrub`` cannot say."""
+
+    def name(key) -> str | None:
+        try:
+            shown = scrub({"key": key}, secrets=secrets)["key"]
+        except Exception:  # noqa: BLE001 - the alert is out: the state must be saved
+            return None
+        return shown if isinstance(shown, str) else None
+
+    return name
+
+
 def _with_shown(state: dict[str, Any], scrub, secrets) -> dict[str, Any]:
     """``state``, saying under ``"shown"`` how its notices show each alerted check key that
     they do not show as it is.
@@ -136,20 +151,40 @@ def _with_shown(state: dict[str, Any], scrub, secrets) -> dict[str, Any]:
     given before stays when the ``secrets`` of this run hide nothing. Empty when all are
     shown as they are: a state without it does not say.
     """
-
-    def name(key) -> str:
-        try:
-            shown = scrub({"key": key}, secrets=secrets)["key"]
-        except Exception:  # noqa: BLE001 - the alert is out: the state must be saved
-            shown = None
-        return shown if isinstance(shown, str) else REDACTED
-
+    name = _namer(scrub, secrets)
     before = state.get("shown")
     before = before if isinstance(before, Mapping) else {}
     keys = [*(state.get("alerted") or ()), *(state.get("unanswered") or ())]
-    shown = {k: before.get(k, k) if (new := name(k)) == k else new for k in keys}
+    shown = {
+        k: before.get(k, k) if (new := name(k) or REDACTED) == k else new for k in keys
+    }
     shown = {k: v for k, v in shown.items() if v != k}
     return {**state, "shown": shown}
+
+
+def _keep_names(
+    state, *, source, checks, scrub, secrets, literal, due: bool, settings_store
+) -> None:
+    """Keep in the settings how the notices show the checks of this run and what the settings
+    name checks by (:func:`beaconry.settings.keep_names`), once the state is written.
+
+    ``literal()`` gives the ``secrets`` and those of the sender, which is asked only when a
+    notice was ``due`` or the settings name a check. A failure stops nothing: it is reported
+    with a notice, not at each quiet run, and the next run tries again.
+    """
+    try:
+        texts = settings.named_texts(source, store=settings_store)
+        all_known = False
+        if due or texts:
+            with suppress(Exception):  # the sender may fail another day
+                secrets, all_known = literal(), True
+        told = [*(state.get("alerted") or ()), *(state.get("unanswered") or ())]
+        texts = [*(c.key for c in checks), *told, *texts]
+        show = _namer(scrub, secrets)
+        settings.keep_names(source, show, texts, afresh=all_known, store=settings_store)
+    except Exception as e:  # noqa: BLE001 - the alert is out
+        if due:
+            warn(f"could not keep the shown names of {source!r}: {type(e).__name__}")
 
 
 def _state_store(state_store):
@@ -165,8 +200,6 @@ def _stored_settings(
 ) -> tuple[Policy, list[Any], list[Any] | None]:
     """The source's stored policy, silences and acks; if unreadable the defaults, and
     ``None`` for the acks."""
-    from beaconry import settings
-
     try:
         base = settings.source_policy(source, store=settings_store)
         active = settings.silences(source, store=settings_store, now=now)
@@ -211,6 +244,8 @@ def tick(
     """
     check_source(source)
     send, gather, scrub = _defaults(send, gather, scrub)
+    # Asked once in a run, and only when needed.
+    literal = cache(partial(_literal_secrets, send, tuple(secrets)))
     state_store = _state_store(state_store)
     now = time.time() if now is None else now
     checks = [Check.from_mapping(c) for c in checks]
@@ -227,13 +262,23 @@ def tick(
         acks=acks,
         level=level,
     )
+    keep_names = partial(
+        _keep_names,
+        source=source,
+        checks=checks,
+        scrub=scrub,
+        secrets=tuple(secrets),
+        literal=literal,
+        settings_store=settings_store,
+    )
     notice = decision.notice
     if notice is None:
         state = decision.on_sent
         if "shown" not in state and (state.get("alerted") or state.get("unanswered")):
             with suppress(Exception):  # nothing is due: the sender may fail another day
-                state = _with_shown(state, scrub, _literal_secrets(send, tuple(secrets)))
+                state = _with_shown(state, scrub, literal())
         _write_state(state_store, source, state)
+        keep_names(state, due=False)
         return None
 
     try:
@@ -242,11 +287,11 @@ def tick(
         notice.evidence = dict(gather(failing) or {})
     except Exception as e:  # noqa: BLE001 - missing evidence must not stop the alert
         notice.evidence = {"gather_error": f"{type(e).__name__}: {e}"}
-    literal = _literal_secrets(send, tuple(secrets))
-    notice = _scrub_send_record(notice, send, history, scrub, literal)
+    notice = _scrub_send_record(notice, send, history, scrub, literal())
     state = decision.on_sent if notice.delivery["ok"] else decision.on_failed
-    state = _with_shown(state, scrub, literal)
+    state = _with_shown(state, scrub, literal())
     _write_state(state_store, source, state)
+    keep_names(state, due=True)
     return notice
 
 

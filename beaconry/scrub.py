@@ -6,7 +6,8 @@ Slack, AWS, Google, PyPI, GitLab, JWTs, bearer tokens), credentials in URLs,
 ``name=value`` pairs whose name sounds secret, long hex strings, and long mixed-case
 base64-like runs. Literal values the caller knows to be secret (an ntfy topic, a
 password read from a config file) are passed as ``secrets=`` and replaced wherever
-they occur.
+they occur. The names in a mapping are read too, but for the field names of a check and
+of a notice.
 
 It is a safety net, not a guarantee: a secret with no recognisable shape and not passed
 as a literal gets through. The caller who knows a secret should pass it.
@@ -22,10 +23,19 @@ as a literal gets through. The caller who knows a secret should pass it.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import fields
 from typing import Any
 
+from beaconry.model import Check, Notice
+
 REDACTED = "[REDACTED]"
+
+#: The names a recorded notice is read back by: they stay, even when a secret is spelled so.
+_FIELD_NAMES = frozenset(
+    {f.name for record in (Check, Notice) for f in fields(record)}
+    | {"silence", "ok", "channel", "error"}  # of a silenced check, and of a delivery
+)
 
 #: Words that make a name secret, matched as a whole segment of the name (split on
 #: ``_``, ``-``, ``.``), so ``DB_PASSWORD`` and ``SHARED_PW_X`` are secret names and
@@ -154,10 +164,13 @@ def scrub(obj: Any, *, secrets: Iterable[str] = ()) -> Any:
     """A copy of ``obj`` (str, mapping, list/tuple, or scalar) with secrets redacted.
 
     A mapping value whose key sounds secret (``password``, ``api_key``, ``NTFY_TOPIC``)
-    is redacted whole. Other scalars are returned as they are.
+    is redacted whole. A key is scrubbed as text: two that then read the same are numbered,
+    so no value is lost. Other scalars are returned as they are.
 
     >>> scrub({"env": {"API_KEY": 12345}, "n": 3, "lines": ("ok", "Bearer abcdefghij")})
     {'env': {'API_KEY': '[REDACTED]'}, 'n': 3, 'lines': ['ok', 'Bearer [REDACTED]']}
+    >>> scrub({"q-red": 1, "q-blue": 2, "ok": 3}, secrets=["red", "blue", "ok"])
+    {'q-[REDACTED]': 1, 'q-[REDACTED] (2)': 2, 'ok': 3}
     """
     secrets = tuple(secrets)
 
@@ -165,14 +178,30 @@ def scrub(obj: Any, *, secrets: Iterable[str] = ()) -> Any:
         if isinstance(o, str):
             return scrub_text(o, secrets=secrets)
         if isinstance(o, Mapping):
-            return {
-                k: REDACTED if _is_secret_key(k, v) else walk(v) for k, v in o.items()
-            }
+            values = (REDACTED if _is_secret_key(k, v) else walk(v) for k, v in o.items())
+            return dict(zip(_scrubbed_keys(o, secrets), values))
         if isinstance(o, (list, tuple)):
             return [walk(v) for v in o]
         return o
 
     return walk(obj)
+
+
+def _scrubbed_keys(keys: Collection[Any], secrets: Iterable[str]) -> list[Any]:
+    """``keys`` in their order, scrubbed, each still different from all the others."""
+    taken, used, out = set(keys), {}, []
+    for key in keys:
+        if isinstance(key, str) and key not in _FIELD_NAMES:
+            shown = scrub_text(key, secrets=secrets)
+            if shown != key:
+                key, n = shown, used.get(shown, 1)
+                while key in taken:
+                    n += 1
+                    key = f"{shown} ({n})"
+                taken.add(key)
+                used[shown] = n
+        out.append(key)
+    return out
 
 
 def _is_secret_key(key, value) -> bool:
