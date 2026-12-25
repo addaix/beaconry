@@ -435,9 +435,17 @@
         <span class="n">description</span><span class="o">=</span><span class="s2">"A silence (beaconry.settings.silence); ``active`` in views."</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">ack</span> <span class="o">=</span> <span class="n">_obj</span><span class="p">(</span>
-        <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">_STR</span><span class="p">,</span> <span class="s2">"keys"</span><span class="p">:</span> <span class="n">_STRS</span><span class="p">,</span> <span class="s2">"ts"</span><span class="p">:</span> <span class="n">_STR</span><span class="p">,</span> <span class="s2">"by"</span><span class="p">:</span> <span class="n">_STR</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">:</span> <span class="n">_NULLABLE_STR</span><span class="p">},</span>
+        <span class="p">{</span>
+            <span class="s2">"id"</span><span class="p">:</span> <span class="n">_STR</span><span class="p">,</span>
+            <span class="s2">"keys"</span><span class="p">:</span> <span class="n">_STRS</span><span class="p">,</span>
+            <span class="s2">"ts"</span><span class="p">:</span> <span class="n">_STR</span><span class="p">,</span>
+            <span class="s2">"by"</span><span class="p">:</span> <span class="n">_STR</span><span class="p">,</span>
+            <span class="s2">"reason"</span><span class="p">:</span> <span class="n">_NULLABLE_STR</span><span class="p">,</span>
+            <span class="s2">"uncovered"</span><span class="p">:</span> <span class="n">_STRS</span><span class="p">,</span>
+        <span class="p">},</span>
         <span class="p">[</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">"keys"</span><span class="p">,</span> <span class="s2">"ts"</span><span class="p">,</span> <span class="s2">"by"</span><span class="p">],</span>
-        <span class="n">description</span><span class="o">=</span><span class="s2">"An acknowledgement of critical checks (beaconry.settings.ack)."</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="s2">"An acknowledgement of critical checks (beaconry.settings.ack); "</span>
+        <span class="s2">"``uncovered``, in the answer of beaconry.tools.ack, lists those that still repeat."</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="n">source_settings</span> <span class="o">=</span> <span class="n">_obj</span><span class="p">(</span>
         <span class="p">{</span>
@@ -516,7 +524,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=1d9216c3"></script>
+</div><script src="../../_static/documentation_options.js?v=3d238c28"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

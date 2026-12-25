@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-25T09:57:52Z",
+  "built_at": "2026-12-25T09:59:41Z",
   "package": {
     "name": "beaconry",
-    "version": "0.0.25",
+    "version": "0.0.26",
     "display_name": "beaconry",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "ed0bd4402676176fa4e2808bf7ab48da327d43ac",
-    "short_commit": "ed0bd44",
+    "commit": "33053d8e79a2ad9d31e3e4d56d69664429fa8efc",
+    "short_commit": "33053d8",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/beaconry",
-    "commit_url": "https://github.com/addaix/beaconry/commit/ed0bd4402676176fa4e2808bf7ab48da327d43ac",
+    "commit_url": "https://github.com/addaix/beaconry/commit/33053d8e79a2ad9d31e3e4d56d69664429fa8efc",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/beaconry",
-    "sha": "ed0bd4402676176fa4e2808bf7ab48da327d43ac",
+    "sha": "33053d8e79a2ad9d31e3e4d56d69664429fa8efc",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51766559133",
-    "run_url": "https://github.com/addaix/beaconry/actions/runs/51766559133",
+    "run_id": "51766758915",
+    "run_url": "https://github.com/addaix/beaconry/actions/runs/51766758915",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,16 +60,14 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.24",
-    "relation": "ahead",
+    "latest": "0.0.26",
+    "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout ed0bd4402676176fa4e2808bf7ab48da327d43ac\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 33053d8e79a2ad9d31e3e4d56d69664429fa8efc\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": false,
-    "notes": [
-      "The documented version (0.0.25) is ahead of the latest release on PyPI (0.0.24): these docs describe unreleased code."
-    ]
+    "aligned": true,
+    "notes": []
   }
 }
