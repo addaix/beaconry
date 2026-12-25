@@ -210,7 +210,8 @@ How alerts are repeated, held and retried.
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
 `keys` is a check key, a list of them, or `"all"` (alone, or beside named keys). An
-acknowledgement covers the checks the last run recorded as critical (`"all"`: those
+acknowledgement covers the checks recorded as critical by the last run that did not read
+it yet, the one under way when it is made included (`"all"`: those
 whose alert was delivered; one whose push got no answer is covered by its key), while
 each stays critical: it then falls back to reminders, and if it turns critical again
 later it repeats again. Returns the acknowledgement (recorded in the audit).
@@ -337,8 +338,9 @@ state); `policy` a [`Policy`](beaconry.model.html.md#beaconry.model.Policy) or s
 [`resolve_policy()`](beaconry.model.html.md#beaconry.model.resolve_policy)); `label` names the source in titles
 (default: `source`). `silences` and `acks` are the source’s silence and
 acknowledgement records ([`beaconry.settings.silence()`](beaconry.settings.html.md#beaconry.settings.silence),
-[`beaconry.settings.ack()`](beaconry.settings.html.md#beaconry.settings.ack)). `level` maps a failing check to `info`,
-`needs-action` or `critical` (default: [`default_level()`](beaconry.model.html.md#beaconry.model.default_level)).
+[`beaconry.settings.ack()`](beaconry.settings.html.md#beaconry.settings.ack)); `acks=None` when they could not be read. `level`
+maps a failing check to `info`, `needs-action` or `critical` (default:
+[`default_level()`](beaconry.model.html.md#beaconry.model.default_level)).
 
 ```pycon
 >>> T = 1_800_000_000

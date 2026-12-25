@@ -982,7 +982,8 @@
 <span class="w">    </span><span class="sd">"""Acknowledge critical checks of ``source``: they stop repeating on every run.</span>
 
 <span class="sd">    ``keys`` is a check key, a list of them, or ``"all"`` (alone, or beside named keys). An</span>
-<span class="sd">    acknowledgement covers the checks the last run recorded as critical (``"all"``: those</span>
+<span class="sd">    acknowledgement covers the checks recorded as critical by the last run that did not read</span>
+<span class="sd">    it yet, the one under way when it is made included (``"all"``: those</span>
 <span class="sd">    whose alert was delivered; one whose push got no answer is covered by its key), while</span>
 <span class="sd">    each stays critical: it then falls back to reminders, and if it turns critical again</span>
 <span class="sd">    later it repeats again. Returns the acknowledgement (recorded in the audit).</span>
@@ -1185,7 +1186,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=3d238c28"></script>
+</div><script src="../../_static/documentation_options.js?v=9463f84e"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

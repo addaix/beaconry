@@ -1,4 +1,4 @@
-> built 2026-12-25 09:59 UTC from 33053d8 (main) · beaconry 0.0.26. Details: build_info.json
+> built 2026-12-25 10:01 UTC from e0da64f (main) · beaconry 0.0.27. Details: build_info.json
 
 # index.html.md
 
@@ -350,7 +350,8 @@ How alerts are repeated, held and retried.
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
 `keys` is a check key, a list of them, or `"all"` (alone, or beside named keys). An
-acknowledgement covers the checks the last run recorded as critical (`"all"`: those
+acknowledgement covers the checks recorded as critical by the last run that did not read
+it yet, the one under way when it is made included (`"all"`: those
 whose alert was delivered; one whose push got no answer is covered by its key), while
 each stays critical: it then falls back to reminders, and if it turns critical again
 later it repeats again. Returns the acknowledgement (recorded in the audit).
@@ -477,8 +478,9 @@ state); `policy` a [`Policy`](_autosummary/beaconry.model.html.md#beaconry.model
 [`resolve_policy()`](_autosummary/beaconry.model.html.md#beaconry.model.resolve_policy)); `label` names the source in titles
 (default: `source`). `silences` and `acks` are the source’s silence and
 acknowledgement records ([`beaconry.settings.silence()`](_autosummary/beaconry.settings.html.md#beaconry.settings.silence),
-[`beaconry.settings.ack()`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack)). `level` maps a failing check to `info`,
-`needs-action` or `critical` (default: [`default_level()`](_autosummary/beaconry.model.html.md#beaconry.model.default_level)).
+[`beaconry.settings.ack()`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack)); `acks=None` when they could not be read. `level`
+maps a failing check to `info`, `needs-action` or `critical` (default:
+[`default_level()`](_autosummary/beaconry.model.html.md#beaconry.model.default_level)).
 
 ```pycon
 >>> T = 1_800_000_000
@@ -1638,7 +1640,8 @@ The keys a knob declaration may hold (`default` and `type` are required).
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
 `keys` is a check key, a list of them, or `"all"` (alone, or beside named keys). An
-acknowledgement covers the checks the last run recorded as critical (`"all"`: those
+acknowledgement covers the checks recorded as critical by the last run that did not read
+it yet, the one under way when it is made included (`"all"`: those
 whose alert was delivered; one whose push got no answer is covered by its key), while
 each stays critical: it then falls back to reminders, and if it turns critical again
 later it repeats again. Returns the acknowledgement (recorded in the audit).
@@ -2111,7 +2114,7 @@ Say on stderr that something went wrong without stopping the monitor.
 
 # About this build
 
-This documentation was built on **2026-12-25 09:59 UTC** from commit 33053d8 on branch main, for **beaconry 0.0.26** (from pyproject.toml).
+This documentation was built on **2026-12-25 10:01 UTC** from commit e0da64f on branch main, for **beaconry 0.0.27** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2120,7 +2123,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 33053d8e79a2ad9d31e3e4d56d69664429fa8efc |
+| Commit              | e0da64f792cc80001dcccf065a6e9c608cee8048 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2131,9 +2134,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51766758915                                                                   |
+| Run          | 51766980438                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 33053d8e79a2ad9d31e3e4d56d69664429fa8efc (in the history of the built commit) |
+| Event commit | e0da64f792cc80001dcccf065a6e9c608cee8048 (in the history of the built commit) |
 
 ## Tools
 
@@ -2158,13 +2161,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.26, the same as the documented version.
+Latest release: 0.0.27, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 33053d8e79a2ad9d31e3e4d56d69664429fa8efc
+git checkout e0da64f792cc80001dcccf065a6e9c608cee8048
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

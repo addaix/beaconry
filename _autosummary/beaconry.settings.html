@@ -476,7 +476,8 @@ keeps them for good).</p>
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">ack</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keys</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">now</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#ack"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.ack" title="Link to this definition">¶</a></dt>
 <dd><p>Acknowledge critical checks of <code class="docutils literal notranslate"><span class="pre">source</span></code>: they stop repeating on every run.</p>
 <p><code class="docutils literal notranslate"><span class="pre">keys</span></code> is a check key, a list of them, or <code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code> (alone, or beside named keys). An
-acknowledgement covers the checks the last run recorded as critical (<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>: those
+acknowledgement covers the checks recorded as critical by the last run that did not read
+it yet, the one under way when it is made included (<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>: those
 whose alert was delivered; one whose push got no answer is covered by its key), while
 each stays critical: it then falls back to reminders, and if it turns critical again
 later it repeats again. Returns the acknowledgement (recorded in the audit).</p>
@@ -820,7 +821,7 @@ knobs no longer declared (unused), when there are any.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=3d238c28"></script>
+</div><script src="../_static/documentation_options.js?v=9463f84e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
