@@ -360,10 +360,10 @@ override), or <a class="reference internal" href="#beaconry.settings.unsilence" 
 <td><p>Whether silence <code class="docutils literal notranslate"><span class="pre">s</span></code> applies at <code class="docutils literal notranslate"><span class="pre">now</span></code> (not ended, not expired).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.knob" title="beaconry.settings.knob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">knob</span></code></a>(source, name, *[, store])</p></td>
-<td><p>The current value of a declared knob (or policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>.</p></td>
+<td><p>The current value of a declared knob (or policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>: its default, with a warning, when the stored settings cannot be read.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#beaconry.settings.knobs" title="beaconry.settings.knobs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">knobs</span></code></a>(source, *[, store])</p></td>
-<td><p>The current value of every declared knob of <code class="docutils literal notranslate"><span class="pre">source</span></code> (override or default).</p></td>
+<td><p>The current value of every declared knob of <code class="docutils literal notranslate"><span class="pre">source</span></code> (override or default; the defaults, with a warning, when the stored settings cannot be read).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#beaconry.settings.set_knob" title="beaconry.settings.set_knob"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_knob</span></code></a>(source, name, value, *, by[, ...])</p></td>
 <td><p>Set a declared knob (or a policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>; returns the audit record.</p></td>
@@ -585,7 +585,8 @@ value, unused, until it is declared again. A monitor calls this on every run.</p
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.settings.knob">
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">knob</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#knob"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.knob" title="Link to this definition">¶</a></dt>
-<dd><p>The current value of a declared knob (or policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>.</p>
+<dd><p>The current value of a declared knob (or policy field) of <code class="docutils literal notranslate"><span class="pre">source</span></code>: its default,
+with a warning, when the stored settings cannot be read.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a></span></p>
@@ -596,7 +597,8 @@ value, unused, until it is declared again. A monitor calls this on every run.</p
 <dl class="py function">
 <dt class="sig sig-object py" id="beaconry.settings.knobs">
 <span class="sig-prename descclassname"><span class="pre">beaconry.settings.</span></span><span class="sig-name descname"><span class="pre">knobs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/settings.html#knobs"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.settings.knobs" title="Link to this definition">¶</a></dt>
-<dd><p>The current value of every declared knob of <code class="docutils literal notranslate"><span class="pre">source</span></code> (override or default).</p>
+<dd><p>The current value of every declared knob of <code class="docutils literal notranslate"><span class="pre">source</span></code> (override or default; the
+defaults, with a warning, when the stored settings cannot be read).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -803,7 +805,7 @@ knobs no longer declared (unused), when there are any.</p>
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=d500cd98"></script>
+</div><script src="../_static/documentation_options.js?v=f5b15773"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-24T18:43:32Z",
+  "built_at": "2026-12-25T06:11:42Z",
   "package": {
     "name": "beaconry",
-    "version": "0.0.21",
+    "version": "0.0.22",
     "display_name": "beaconry",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "e6a29befd5d369d2370fadf32446350f32fdf777",
-    "short_commit": "e6a29be",
+    "commit": "6e24fdd701cea2448d45e290d3228dfebd61d227",
+    "short_commit": "6e24fdd",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/beaconry",
-    "commit_url": "https://github.com/addaix/beaconry/commit/e6a29befd5d369d2370fadf32446350f32fdf777",
+    "commit_url": "https://github.com/addaix/beaconry/commit/6e24fdd701cea2448d45e290d3228dfebd61d227",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/beaconry",
-    "sha": "e6a29befd5d369d2370fadf32446350f32fdf777",
+    "sha": "6e24fdd701cea2448d45e290d3228dfebd61d227",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51646016613",
-    "run_url": "https://github.com/addaix/beaconry/actions/runs/51646016613",
+    "run_id": "51737313373",
+    "run_url": "https://github.com/addaix/beaconry/actions/runs/51737313373",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -61,15 +61,13 @@
   "pypi": {
     "checked": true,
     "latest": "0.0.22",
-    "relation": "behind",
+    "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout e6a29befd5d369d2370fadf32446350f32fdf777\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/beaconry && cd beaconry\ngit checkout 6e24fdd701cea2448d45e290d3228dfebd61d227\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": false,
-    "notes": [
-      "The documented version (0.0.21) is behind the latest release on PyPI (0.0.22): `pip install beaconry` gives newer code than these docs describe."
-    ]
+    "aligned": true,
+    "notes": []
   }
 }

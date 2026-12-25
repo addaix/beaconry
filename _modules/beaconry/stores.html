@@ -263,6 +263,8 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span><span class="p">,</span> <span class="n">suppress</span>
@@ -286,16 +288,26 @@
 
 <div class="viewcode-block" id="json_store">
 <a class="viewcode-back" href="../../_autosummary/beaconry.stores.html#beaconry.json_store">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">json_store</span><span class="p">(</span><span class="n">rootdir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">json_store</span><span class="p">(</span>
+    <span class="n">rootdir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">atomic</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""A ``MutableMapping`` of JSON-serialisable values stored as ``&lt;key&gt;.json`` files.</span>
 
 <span class="sd">    Keys may contain ``/`` (subfolders are created on write). Files that are not</span>
-<span class="sd">    ``.json`` are ignored.</span>
+<span class="sd">    ``.json`` are ignored. A value is written beside its file, then renamed over it, so a</span>
+<span class="sd">    reader sees the old value or the new, never half of one. Only a file of another user or</span>
+<span class="sd">    group, or one in a folder the writer may not write in, is written in place. A file that</span>
+<span class="sd">    is there and cannot be read or written is an ``OSError``, not a missing key.</span>
+
+<span class="sd">    ``atomic=False`` writes every file in place, which needs no free space for a second</span>
+<span class="sd">    copy: a write on a full disk can then still succeed.</span>
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">dol</span><span class="w"> </span><span class="kn">import</span> <span class="n">JsonFiles</span><span class="p">,</span> <span class="n">filt_iter</span><span class="p">,</span> <span class="n">mk_dirs_if_missing</span><span class="p">,</span> <span class="n">wrap_kvs</span>
 
     <span class="n">os</span><span class="o">.</span><span class="n">makedirs</span><span class="p">(</span><span class="n">rootdir</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">mk_dirs_if_missing</span><span class="p">(</span><span class="n">JsonFiles</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">rootdir</span><span class="p">)))</span>
+    <span class="n">write</span> <span class="o">=</span> <span class="n">_write_file</span> <span class="k">if</span> <span class="n">atomic</span> <span class="k">else</span> <span class="n">_write_in_place</span>
+    <span class="n">files</span> <span class="o">=</span> <span class="n">JsonFiles</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">rootdir</span><span class="p">),</span> <span class="n">write_func</span><span class="o">=</span><span class="n">write</span><span class="p">,</span> <span class="n">strict_key_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="n">mk_dirs_if_missing</span><span class="p">(</span><span class="n">files</span><span class="p">)</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">filt_iter</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">filt</span><span class="o">=</span><span class="k">lambda</span> <span class="n">k</span><span class="p">:</span> <span class="n">k</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="n">_SUFFIX</span><span class="p">))</span>
     <span class="k">return</span> <span class="n">wrap_kvs</span><span class="p">(</span>
         <span class="n">store</span><span class="p">,</span>
@@ -305,11 +317,49 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_file</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write ``data`` beside ``path`` and rename it over, or in place when that would take</span>
+<span class="sd">    the file from its owner or the folder takes no new file."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">dol.atomic</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_write</span>
+
+    <span class="k">if</span> <span class="n">_may_replace</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+        <span class="n">atomic_write</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">_write_in_place</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_in_place</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">write_bytes</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_may_replace</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a new file can be made in place of ``path``, with the same owner and group.</span>
+
+<span class="sd">    When root changes a setting, the file stays the monitor's user's.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">os</span><span class="p">,</span> <span class="s2">"geteuid"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">file</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># not for this writer to see: writing in place says why</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="n">folder</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+    <span class="n">of_folder</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
+    <span class="n">inherits</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"darwin"</span> <span class="ow">or</span> <span class="n">of_folder</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">&amp;</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_ISGID</span>
+    <span class="n">group</span> <span class="o">=</span> <span class="n">of_folder</span><span class="o">.</span><span class="n">st_gid</span> <span class="k">if</span> <span class="n">inherits</span> <span class="k">else</span> <span class="n">os</span><span class="o">.</span><span class="n">getegid</span><span class="p">()</span>
+    <span class="n">same_owner</span> <span class="o">=</span> <span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">st_uid</span><span class="p">,</span> <span class="n">file</span><span class="o">.</span><span class="n">st_gid</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">geteuid</span><span class="p">(),</span> <span class="n">group</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">same_owner</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">access</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">W_OK</span> <span class="o">|</span> <span class="n">os</span><span class="o">.</span><span class="n">X_OK</span><span class="p">)</span>
+
+
 <div class="viewcode-block" id="default_store">
 <a class="viewcode-back" href="../../_autosummary/beaconry.stores.html#beaconry.default_store">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">default_store</span><span class="p">(</span><span class="n">kind</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""The default store for ``kind`` (``"history"`` or ``"state"``) under the data root."""</span>
-    <span class="k">return</span> <span class="n">json_store</span><span class="p">(</span><span class="n">beaconry_home</span><span class="p">()</span> <span class="o">/</span> <span class="n">kind</span><span class="p">)</span></div>
+<span class="w">    </span><span class="sd">"""The default store for ``kind`` (``"history"``, ``"settings"`` or ``"state"``) under</span>
+<span class="sd">    the data root. The state is written in place: a monitor that cannot save it on a full</span>
+<span class="sd">    disk would send the same alert at every run."""</span>
+    <span class="k">return</span> <span class="n">json_store</span><span class="p">(</span><span class="n">beaconry_home</span><span class="p">()</span> <span class="o">/</span> <span class="n">kind</span><span class="p">,</span> <span class="n">atomic</span><span class="o">=</span><span class="n">kind</span> <span class="o">!=</span> <span class="s2">"state"</span><span class="p">)</span></div>
 
 
 
@@ -393,7 +443,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=d500cd98"></script>
+</div><script src="../../_static/documentation_options.js?v=f5b15773"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

@@ -58,26 +58,26 @@ ValueError: box: disk_warn_pct must be <= 99, not 120
 
 ### Functions
 
-| [`ack`](#beaconry.settings.ack)(source, keys, \*, by[, reason, store, now])   | Acknowledge critical checks of `source`: they stop repeating on every run.                                                      |
-|----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| [`ack_epoch`](#beaconry.settings.ack_epoch)(a)                                      | The time of acknowledgement `a` (epoch seconds; 0 if unreadable).                                                               |
-| [`acks`](#beaconry.settings.acks)(source, \*[, store])                         | The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).                                                      |
-| [`audit`](#beaconry.settings.audit)([source, since, limit, store])              | Settings changes, newest first: ts, source, what, name, old, new, by, reason.                                                   |
-| [`check_ack_key`](#beaconry.settings.check_ack_key)(key)                                | `ValueError` when `key` looks like a secret: see [`ack()`](#beaconry.settings.ack).                        |
-| [`configured_sources`](#beaconry.settings.configured_sources)(\*[, store])                   | The sources that have declared knobs or stored settings.                                                                        |
-| [`declarations`](#beaconry.settings.declarations)(source, \*[, store])                 | The knobs declared for `source` (name -> spec); `{}` when none are.                                                             |
-| [`declare`](#beaconry.settings.declare)(source, knobs, \*[, store])               | Declare what may be tuned for `source`; returns the normalised declaration.                                                     |
-| [`is_active`](#beaconry.settings.is_active)(s, now)                                 | Whether silence `s` applies at `now` (not ended, not expired).                                                                  |
-| [`knob`](#beaconry.settings.knob)(source, name, \*[, store])                   | The current value of a declared knob (or policy field) of `source`.                                                             |
-| [`knobs`](#beaconry.settings.knobs)(source, \*[, store])                        | The current value of every declared knob of `source` (override or default).                                                     |
-| [`set_knob`](#beaconry.settings.set_knob)(source, name, value, \*, by[, ...])      | Set a declared knob (or a policy field) of `source`; returns the audit record.                                                  |
-| [`silence`](#beaconry.settings.silence)(source, match, \*[, until, for_, ...])    | Silence the failing checks of `source` that `match` covers; returns its id.                                                     |
-| [`silenced_by`](#beaconry.settings.silenced_by)(key, silences, now)                   | The id of the first active silence whose `match` covers check `key`, if any.                                                    |
-| [`silences`](#beaconry.settings.silences)(source, \*[, active_only, store, now])   | The silences of `source` (each with `active`), oldest first.                                                                    |
-| [`source_policy`](#beaconry.settings.source_policy)(source, \*[, store])                | The [`Policy`](beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings. |
-| [`stored_policy`](#beaconry.settings.stored_policy)(source, \*[, store])                | The policy fields stored for `source` (only the valid overrides).                                                               |
-| [`unsilence`](#beaconry.settings.unsilence)(source, id, \*, by[, reason, ...])      | End silence `id` of `source` now; returns it.                                                                                   |
-| [`view`](#beaconry.settings.view)(source, \*[, store, now])                    | Everything about how `source` alerts: knobs, policy, active silences.                                                           |
+| [`ack`](#beaconry.settings.ack)(source, keys, \*, by[, reason, store, now])   | Acknowledge critical checks of `source`: they stop repeating on every run.                                                                         |
+|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`ack_epoch`](#beaconry.settings.ack_epoch)(a)                                      | The time of acknowledgement `a` (epoch seconds; 0 if unreadable).                                                                                  |
+| [`acks`](#beaconry.settings.acks)(source, \*[, store])                         | The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).                                                                         |
+| [`audit`](#beaconry.settings.audit)([source, since, limit, store])              | Settings changes, newest first: ts, source, what, name, old, new, by, reason.                                                                      |
+| [`check_ack_key`](#beaconry.settings.check_ack_key)(key)                                | `ValueError` when `key` looks like a secret: see [`ack()`](#beaconry.settings.ack).                                           |
+| [`configured_sources`](#beaconry.settings.configured_sources)(\*[, store])                   | The sources that have declared knobs or stored settings.                                                                                           |
+| [`declarations`](#beaconry.settings.declarations)(source, \*[, store])                 | The knobs declared for `source` (name -> spec); `{}` when none are.                                                                                |
+| [`declare`](#beaconry.settings.declare)(source, knobs, \*[, store])               | Declare what may be tuned for `source`; returns the normalised declaration.                                                                        |
+| [`is_active`](#beaconry.settings.is_active)(s, now)                                 | Whether silence `s` applies at `now` (not ended, not expired).                                                                                     |
+| [`knob`](#beaconry.settings.knob)(source, name, \*[, store])                   | The current value of a declared knob (or policy field) of `source`: its default, with a warning, when the stored settings cannot be read.          |
+| [`knobs`](#beaconry.settings.knobs)(source, \*[, store])                        | The current value of every declared knob of `source` (override or default; the defaults, with a warning, when the stored settings cannot be read). |
+| [`set_knob`](#beaconry.settings.set_knob)(source, name, value, \*, by[, ...])      | Set a declared knob (or a policy field) of `source`; returns the audit record.                                                                     |
+| [`silence`](#beaconry.settings.silence)(source, match, \*[, until, for_, ...])    | Silence the failing checks of `source` that `match` covers; returns its id.                                                                        |
+| [`silenced_by`](#beaconry.settings.silenced_by)(key, silences, now)                   | The id of the first active silence whose `match` covers check `key`, if any.                                                                       |
+| [`silences`](#beaconry.settings.silences)(source, \*[, active_only, store, now])   | The silences of `source` (each with `active`), oldest first.                                                                                       |
+| [`source_policy`](#beaconry.settings.source_policy)(source, \*[, store])                | The [`Policy`](beaconry.model.html.md#beaconry.model.Policy) of `source`: code defaults < stored settings.                    |
+| [`stored_policy`](#beaconry.settings.stored_policy)(source, \*[, store])                | The policy fields stored for `source` (only the valid overrides).                                                                                  |
+| [`unsilence`](#beaconry.settings.unsilence)(source, id, \*, by[, reason, ...])      | End silence `id` of `source` now; returns it.                                                                                                      |
+| [`view`](#beaconry.settings.view)(source, \*[, store, now])                    | Everything about how `source` alerts: knobs, policy, active silences.                                                                              |
 
 ### beaconry.settings.KNOB_TYPES *= ('int', 'float', 'str', 'bool')*
 
@@ -213,14 +213,16 @@ Whether silence `s` applies at `now` (not ended, not expired).
 
 ### beaconry.settings.knob(source, name, `*`, store=None)
 
-The current value of a declared knob (or policy field) of `source`.
+The current value of a declared knob (or policy field) of `source`: its default,
+with a warning, when the stored settings cannot be read.
 
 * **Return type:**
   [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)
 
 ### beaconry.settings.knobs(source, `*`, store=None)
 
-The current value of every declared knob of `source` (override or default).
+The current value of every declared knob of `source` (override or default; the
+defaults, with a warning, when the stored settings cannot be read).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

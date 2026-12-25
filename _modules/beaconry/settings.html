@@ -611,7 +611,12 @@
     <span class="n">declared</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"knobs"</span><span class="p">:</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">_check_spec</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">spec</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span> <span class="ow">in</span> <span class="n">knobs</span><span class="o">.</span><span class="n">items</span><span class="p">()}}</span>
     <span class="n">key</span> <span class="o">=</span> <span class="n">_DECLARED</span> <span class="o">+</span> <span class="n">source</span>
     <span class="n">readable</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">readable</span> <span class="ow">or</span> <span class="n">readable</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">!=</span> <span class="n">declared</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">changed</span> <span class="o">=</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">readable</span> <span class="ow">or</span> <span class="n">readable</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="o">!=</span> <span class="n">declared</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># the code owns this file: write it again</span>
+        <span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"unreadable declaration of </span><span class="si">{</span><span class="n">source</span><span class="si">!r}</span><span class="s2">: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">changed</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="k">if</span> <span class="n">changed</span><span class="p">:</span>
         <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">write</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">declared</span>
     <span class="k">return</span> <span class="n">declared</span><span class="p">[</span><span class="s2">"knobs"</span><span class="p">]</span></div>
 
@@ -655,13 +660,27 @@
         <span class="k">return</span> <span class="n">spec</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_overrides</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">part</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What is stored in ``part`` for a monitor to read: nothing, with a warning, when it</span>
+<span class="sd">    cannot be read. A monitor goes on with the defaults; a change does not (``_change``)."""</span>
+    <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_doc</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">)[</span><span class="n">part</span><span class="p">]</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># no access, an I/O error, not JSON</span>
+        <span class="n">warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"unreadable settings for </span><span class="si">{</span><span class="n">source</span><span class="si">!r}</span><span class="s2">, using the defaults: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="p">{}</span>
+
+
 <div class="viewcode-block" id="knob">
 <a class="viewcode-back" href="../../_autosummary/beaconry.settings.html#beaconry.knob">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">knob</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""The current value of a declared knob (or policy field) of ``source``."""</span>
+<span class="w">    </span><span class="sd">"""The current value of a declared knob (or policy field) of ``source``: its default,</span>
+<span class="sd">    with a warning, when the stored settings cannot be read."""</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
     <span class="n">part</span><span class="p">,</span> <span class="n">spec</span> <span class="o">=</span> <span class="n">_spec</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">store</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">_effective</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span><span class="p">,</span> <span class="n">_doc</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">)[</span><span class="n">_PARTS</span><span class="p">[</span><span class="n">part</span><span class="p">]])</span></div>
+    <span class="k">return</span> <span class="n">_effective</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span><span class="p">,</span> <span class="n">_overrides</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">_PARTS</span><span class="p">[</span><span class="n">part</span><span class="p">]))</span></div>
 
 
 
@@ -670,9 +689,10 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">knobs</span><span class="p">(</span>
     <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""The current value of every declared knob of ``source`` (override or default)."""</span>
+<span class="w">    </span><span class="sd">"""The current value of every declared knob of ``source`` (override or default; the</span>
+<span class="sd">    defaults, with a warning, when the stored settings cannot be read)."""</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">store</span><span class="p">)</span>
-    <span class="n">stored</span> <span class="o">=</span> <span class="n">_doc</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">)[</span><span class="s2">"knobs"</span><span class="p">]</span>
+    <span class="n">stored</span> <span class="o">=</span> <span class="n">_overrides</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="s2">"knobs"</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">{</span>
         <span class="n">name</span><span class="p">:</span> <span class="n">_effective</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span><span class="p">,</span> <span class="n">stored</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">spec</span> <span class="ow">in</span> <span class="n">declarations</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
@@ -1154,7 +1174,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=d500cd98"></script>
+</div><script src="../../_static/documentation_options.js?v=f5b15773"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

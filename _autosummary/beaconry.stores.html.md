@@ -15,11 +15,11 @@ wherever a store is taken.
 
 ### Functions
 
-| [`beaconry_home`](#beaconry.stores.beaconry_home)()     | The data root: `$BEACONRY_HOME`, else `~/.local/share/beaconry`.             |
-|----------------------------------------------------------------------|------------------------------------------------------------------------------|
-| [`default_store`](#beaconry.stores.default_store)(kind) | The default store for `kind` (`"history"` or `"state"`) under the data root. |
-| [`json_store`](#beaconry.stores.json_store)(rootdir) | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files. |
-| [`process_lock`](#beaconry.stores.process_lock)(name)  | Hold the lock `name` of the data root: one process at a time gets past it.   |
+| [`beaconry_home`](#beaconry.stores.beaconry_home)()                   | The data root: `$BEACONRY_HOME`, else `~/.local/share/beaconry`.                           |
+|------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| [`default_store`](#beaconry.stores.default_store)(kind)               | The default store for `kind` (`"history"`, `"settings"` or `"state"`) under the data root. |
+| [`json_store`](#beaconry.stores.json_store)(rootdir, \*[, atomic]) | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.               |
+| [`process_lock`](#beaconry.stores.process_lock)(name)                | Hold the lock `name` of the data root: one process at a time gets past it.                 |
 
 ### beaconry.stores.LOCK_WAIT_SECONDS *= 5.0*
 
@@ -34,17 +34,25 @@ The data root: `$BEACONRY_HOME`, else `~/.local/share/beaconry`.
 
 ### beaconry.stores.default_store(kind)
 
-The default store for `kind` (`"history"` or `"state"`) under the data root.
+The default store for `kind` (`"history"`, `"settings"` or `"state"`) under
+the data root. The state is written in place: a monitor that cannot save it on a full
+disk would send the same alert at every run.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.stores.json_store(rootdir)
+### beaconry.stores.json_store(rootdir, `*`, atomic=True)
 
 A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.
 
 Keys may contain `/` (subfolders are created on write). Files that are not
-`.json` are ignored.
+`.json` are ignored. A value is written beside its file, then renamed over it, so a
+reader sees the old value or the new, never half of one. Only a file of another user or
+group, or one in a folder the writer may not write in, is written in place. A file that
+is there and cannot be read or written is an `OSError`, not a missing key.
+
+`atomic=False` writes every file in place, which needs no free space for a second
+copy: a write on a full disk can then still succeed.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
