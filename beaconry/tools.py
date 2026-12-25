@@ -28,7 +28,7 @@ from beaconry.evaluate import acknowledged, covered_by_ack, critical_keys
 from beaconry.history import History, check_source
 from beaconry.model import notice_level
 from beaconry.monitor import read_state
-from beaconry.scrub import scrub_text
+from beaconry.scrub import REDACTED, scrub_text
 from beaconry.settings import silenced_by
 from beaconry.stores import beaconry_home, default_store
 
@@ -73,7 +73,9 @@ def _remote(host: str, command: str, *positional, timeout: float = 60, **options
             text=True,
             timeout=timeout,
         )
-    except (OSError, subprocess.TimeoutExpired) as e:
+    except subprocess.TimeoutExpired:  # which quotes the whole command
+        raise RemoteError(f"ssh {host} failed: no answer in {timeout:g} s") from None
+    except OSError as e:
         raise RemoteError(f"ssh {host} failed: {type(e).__name__}: {e}") from None
     if r.returncode != 0:
         tail = (r.stderr or r.stdout).strip().splitlines()[-3:]
@@ -232,9 +234,12 @@ def silence(
         return _remote(
             on, "silence", source, match, for_=for_, until=until, reason=reason, by=by
         )
+    names = _settings.shown_names(source)
     sid = _settings.silence(source, match, for_=for_, until=until, reason=reason, by=by)
     return next(
-        s for s in _settings.silences(source, active_only=False) if s["id"] == sid
+        _settings.as_shown(s, names)
+        for s in _settings.silences(source, active_only=False)
+        if s["id"] == sid
     )
 
 
@@ -249,14 +254,19 @@ def unsilence(
     """End the silence ``id`` of ``source`` now; returns it, marked ended."""
     if on:
         return _remote(on, "unsilence", source, id, by=by, reason=reason)
-    return _settings.unsilence(source, id, by=by, reason=reason)
+    names = _settings.shown_names(source)
+    return _settings.as_shown(
+        _settings.unsilence(source, id, by=by, reason=reason), names
+    )
 
 
 #: A state older than this is not the one the source's monitor keeps now.
 _STATE_IN_USE_SECONDS = 86400
 
 
-def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
+def _check_ack(
+    source: str, key: str, now: float, names: dict[str, str]
+) -> tuple[list[str], float]:
     """``(uncovered, time)`` of an acknowledgement of ``key`` made ``now``.
 
     ``uncovered`` are the critical checks that still repeat after ``"all"``. ``time`` is the
@@ -265,7 +275,8 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
     is acknowledged already and leave some out.
 
     Reads the state the monitor's last run left in the default store. A source with no
-    recent record (its monitor keeps its state elsewhere) is not checked.
+    recent record (its monitor keeps its state elsewhere) is not checked. ``names`` is what
+    the settings know of hidden names (:func:`beaconry.settings.shown_names`).
     """
     if not (beaconry_home() / "state").is_dir():  # reading must not create the folder
         return [], now
@@ -278,9 +289,14 @@ def _check_ack(source: str, key: str, now: float) -> tuple[list[str], float]:
         return [], now
     key, critical = key.strip(), critical_keys(state)
     shown = state.get("shown")
+    says = isinstance(shown, dict)  # not one adopted from elsewhere, until its first run
+    parts = [state.get(part) for part in ("alerted", "unanswered")]
+    recorded = {k for part in parts if isinstance(part, dict) for k in part}
 
     def name(k) -> str:  # as the notices show it
-        return scrub_text(str(shown.get(k, k)) if isinstance(shown, dict) else k)
+        known = str(shown.get(k, k)) if says else k
+        text = scrub_text(_settings.as_shown(known, names))
+        return text if says or k not in recorded or REDACTED in text else REDACTED
 
     if not (critical if key == "all" else key in critical):
         then = ", ".join(map(name, critical)) or "none"
@@ -333,8 +349,10 @@ def ack(
     _settings.check_ack_key(key)  # before the call, and before a refusal repeats the key
     if on:
         return _remote(on, "ack", source, key, by=by, reason=reason)
-    uncovered, now = _check_ack(source, key, time.time())
+    names = _settings.shown_names(source)
+    uncovered, now = _check_ack(source, key, time.time(), names)
     done = _settings.ack(source, key, by=by, reason=reason, now=now)
+    done = _settings.as_shown(done, names)
     return {**done, "uncovered": uncovered} if uncovered else done
 
 

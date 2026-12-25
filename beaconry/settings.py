@@ -18,6 +18,10 @@ Everything lives in one store (default: JSON files under ``$BEACONRY_HOME/settin
 ``<source>``                    ``{"knobs": {name: value}, "policy": {field: value},
                                 "silences": [...], "acks": [...]}``: what was changed
 ``_declared/<source>``          ``{"knobs": {name: spec}}``: what may be changed
+``_shown/<source>``             ``{"names": {text: shown}}``: how the notices show the check
+                                keys, and the texts naming checks above, that they do not
+                                show as they are; the monitor writes it, and the views and
+                                the audit read it
 ``_audit/<source>/<stamp>-<h>`` one record per change: ts, source, what, name, old, new,
                                 by, reason
 ==============================  ==========================================================
@@ -60,6 +64,7 @@ import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import fields
+from functools import cache
 from datetime import datetime, timezone
 from typing import Any
 
@@ -129,7 +134,7 @@ _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SILENCE_ID = re.compile(r"s-[0-9a-f]{8}")
 _TRUE = ("true", "yes", "on", "1")
 _FALSE = ("false", "no", "off", "0")
-_DECLARED, _AUDIT = "_declared/", "_audit/"
+_DECLARED, _AUDIT, _SHOWN = "_declared/", "_audit/", "_shown/"
 #: Where each kind of knob is stored in a source's document.
 _PARTS = {"knob": "knobs", "policy": "policy"}
 
@@ -244,6 +249,100 @@ def _refuse_secret_key(key: str, *, instead: Callable[[str], str]) -> None:
         "this check key looks like a secret, so it is hidden in the notices and not stored: "
         f"{hint}give the check a key that does not look like one"
     )
+
+
+# --------------------------------------------------------------------------- #
+# Check names that the notices hide
+# --------------------------------------------------------------------------- #
+
+#: The fields of a silence and of an acknowledgement in which a person names checks.
+_NAMING = ("match", "keys", "reason")
+#: How many hidden names are kept for a source; the oldest go first.
+_NAMES_KEPT = 1000
+
+
+def shown_names(
+    source: str, *, store: MutableMapping[str, Any] | None = None
+) -> dict[str, str]:
+    """``{text: shown}``: how the notices of ``source`` show the check keys, and the matches
+    and keys in its settings, that they do not show as they are (as of the last run)."""
+    raw = _store(store).get(_SHOWN + check_source(source))
+    names = raw.get("names") if isinstance(raw, Mapping) else None
+    return {k: str(v) for k, v in names.items()} if isinstance(names, Mapping) else {}
+
+
+def as_shown(value: Any, names: Mapping[str, str]) -> Any:
+    """``value`` with each text of ``names`` (:func:`shown_names`) replaced by how it is shown:
+    a text, a list of them, or a silence, an acknowledgement or a record of the audit.
+
+    >>> as_shown({"id": "s-1", "match": "q:red"}, {"q:red": "q:[REDACTED]"})
+    {'id': 's-1', 'match': 'q:[REDACTED]'}
+    """
+    if not names:
+        return value
+    if isinstance(value, str):
+        longest_first = sorted(names, key=len, reverse=True)
+        known = re.compile("|".join(map(re.escape, longest_first)))
+        return known.sub(lambda m: names[m.group()], value)
+    if isinstance(value, list):
+        return [as_shown(v, names) for v in value]
+    if isinstance(value, Mapping):
+        parts = (*_NAMING, "old", "new")
+        return {k: as_shown(v, names) if k in parts else v for k, v in value.items()}
+    return value
+
+
+def named_texts(
+    source: str, *, store: MutableMapping[str, Any] | None = None
+) -> list[str]:
+    """What the silences and acknowledgements of ``source`` name checks by."""
+    doc = _doc(_store(store), source)
+    matches = [s.get("match") for s in doc["silences"] if isinstance(s, Mapping)]
+    keys = [a.get("keys") for a in doc["acks"] if isinstance(a, Mapping)]
+    acked = [k for ks in keys if isinstance(ks, list) for k in ks if k != "all"]
+    return list(dict.fromkeys(t for t in (*matches, *acked) if isinstance(t, str) and t))
+
+
+def keep_names(
+    source: str,
+    show: Callable[[str], str],
+    *,
+    keys: Iterable[str],
+    texts: Iterable[str] = (),
+    store: MutableMapping[str, Any] | None = None,
+) -> None:
+    """Record how the notices show the check ``keys`` of a run, and the ``texts`` that the
+    settings name checks by (:func:`named_texts`), for :func:`shown_names`.
+
+    ``show`` gives a text as the notices show it. A name once hidden stays so. A glob that
+    covers only checks with a hidden name, and says more than those names do, is shown as
+    what it covers. Written only when it changes, and never when nothing is hidden.
+    """
+    readable = _store(store)
+    try:
+        before = shown_names(source, store=readable)
+    except (OSError, ValueError) as e:  # the monitor owns this file: write it again
+        warn(f"unreadable names of {source!r}: {type(e).__name__}")
+        before = {}
+    names, keys, texts = dict(before), list(keys), list(texts)
+
+    def hide(text: str, shown: str) -> None:
+        if shown in (text, names.get(text)):
+            return
+        # Hidden otherwise before: what either hides, by other secrets, stays hidden.
+        names[text] = show(names[text]) if text in names else shown
+
+    for text in dict.fromkeys((*keys, *texts)):
+        hide(text, show(text))
+    for glob in texts:
+        covered = [k for k in keys if fnmatch.fnmatchcase(k, glob)]
+        if glob not in names and covered and all(k in names for k in covered):
+            shown = list(dict.fromkeys(names[k] for k in covered))
+            if not any(fnmatch.fnmatchcase(name, glob) for name in shown):
+                names[glob] = f"{REDACTED} (covers {', '.join(shown)})"
+    if names != before:
+        kept = dict(list(names.items())[-_NAMES_KEPT:])
+        _store(store, write=True)[_SHOWN + source] = {"names": kept}
 
 
 # --------------------------------------------------------------------------- #
@@ -531,7 +630,7 @@ def check_match(match: str) -> str:
     _refuse_secret_key(match, instead=lambda g: f"use the glob {g!r}, or " if g else "")
     if any(ch.isspace() for ch in match):
         raise ValueError(
-            f"match must be a check key or a glob, without spaces: {match!r}"
+            "match must be a check key or a glob, without spaces (? stands for one)"
         )
     return match
 
@@ -651,7 +750,8 @@ def silences(
     store: MutableMapping[str, Any] | None = None,
     now: float | None = None,
 ) -> list[Any]:
-    """The silences of ``source`` (each with ``active``), oldest first."""
+    """The silences of ``source`` (each with ``active``), oldest first, as they are stored:
+    :func:`view` and :func:`as_shown` name checks as the notices do."""
     now = _now(now)
     out = []
     for s in _doc(_store(store), source)["silences"]:
@@ -732,7 +832,8 @@ def ack_epoch(a: Mapping[str, Any]) -> float:
 
 
 def acks(source: str, *, store: MutableMapping[str, Any] | None = None) -> list[Any]:
-    """The acknowledgements of ``source`` (``{"id", "keys", "ts", "by", "reason"}``)."""
+    """The acknowledgements of ``source`` (``{"id", "keys", "ts", "by", "reason"}``), as
+    they are stored: :func:`view` and :func:`as_shown` name checks as the notices do."""
     return [a for a in _doc(_store(store), source)["acks"] if isinstance(a, Mapping)]
 
 
@@ -770,7 +871,8 @@ def audit(
     limit: int | None = 50,
     store: MutableMapping[str, Any] | None = None,
 ) -> list[Any]:
-    """Settings changes, newest first: ts, source, what, name, old, new, by, reason.
+    """Settings changes, newest first: ts, source, what, name, old, new, by, reason. A
+    silence and an acknowledgement name checks as the notices do.
 
     ``since`` is a duration (``"2d"``) or an ISO time.
     """
@@ -782,6 +884,7 @@ def audit(
         reverse=True,
     )
     floor = parse_since(since) if since else None
+    names = cache(lambda source: shown_names(source, store=store))
     out = []
     for k in keys:
         try:
@@ -790,6 +893,8 @@ def audit(
             continue
         if floor and str(r.get("ts", "")) < floor:
             break
+        if r.get("what") in ("silence", "unsilence", "ack"):
+            r = as_shown(r, names(k[len(_AUDIT) :].split("/", 1)[0]))
         out.append(r)
         if limit and len(out) >= limit:
             break
@@ -825,7 +930,7 @@ def view(
     knobs no longer declared (unused), when there are any.
     """
     store = _store(store)
-    doc = _doc(store, source)
+    doc, names = _doc(store, source), shown_names(source, store=store)
 
     def entry(name, spec, stored):
         return {
@@ -839,8 +944,8 @@ def view(
         "source": source,
         "knobs": {n: entry(n, s, doc["knobs"]) for n, s in declared.items()},
         "policy": {n: entry(n, s, doc["policy"]) for n, s in POLICY_KNOBS.items()},
-        "silences": silences(source, store=store, now=now),
-        "acks": doc["acks"],
+        "silences": as_shown(silences(source, store=store, now=now), names),
+        "acks": as_shown(doc["acks"], names),
     }
     stale = {n: v for n, v in doc["knobs"].items() if n not in declared}
     if stale:

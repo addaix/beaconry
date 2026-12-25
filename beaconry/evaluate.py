@@ -467,7 +467,11 @@ def evaluate(
 def _level(level: Callable[..., Any], c: Check) -> str:
     lvl = level(c)
     if lvl not in LEVELS:
-        raise ValueError(f"level({c.key!r}) must be one of {LEVELS}, not {lvl!r}")
+        # Neither the check nor the answer is quoted: this ends up in logs, unscrubbed.
+        raise ValueError(
+            f"what level= returns must be one of {LEVELS}; for a check with status "
+            f"{c.status!r} it returned something else (a {type(lvl).__name__})"
+        )
     return lvl
 
 
