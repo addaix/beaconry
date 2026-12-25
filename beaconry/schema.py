@@ -191,7 +191,7 @@ def json_schema() -> dict[str, Any]:
         },
         ["id", "keys", "ts", "by"],
         description="An acknowledgement of critical checks (beaconry.settings.ack); "
-        "``uncovered`` in the answer of beaconry.tools.ack.",
+        "``uncovered``, in the answer of beaconry.tools.ack, lists those that still repeat.",
     )
     source_settings = _obj(
         {
