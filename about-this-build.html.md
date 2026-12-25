@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-25 11:17 UTC** from commit 24aa445 on branch main, for **beaconry 0.0.28** (from pyproject.toml).
+This documentation was built on **2026-12-25 11:20 UTC** from commit d714427 on branch main, for **beaconry 0.0.29** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,7 +9,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 24aa445419f1e356874d4c683ff5b825cea630da |
+| Commit              | d7144274944973130e2e04936e3532ea0fc0262c |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51776422947                                                                   |
+| Run          | 51776760618                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 24aa445419f1e356874d4c683ff5b825cea630da (in the history of the built commit) |
+| Event commit | d7144274944973130e2e04936e3532ea0fc0262c (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +47,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.28, the same as the documented version.
+Latest release: 0.0.29, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 24aa445419f1e356874d4c683ff5b825cea630da
+git checkout d7144274944973130e2e04936e3532ea0fc0262c
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

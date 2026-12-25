@@ -5,7 +5,7 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-25 11:17 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/24aa445419f1e356874d4c683ff5b825cea630da"><code>24aa445</code></a> on branch <code>main</code>, for **beaconry 0.0.28** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-25 11:20 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/d7144274944973130e2e04936e3532ea0fc0262c"><code>d714427</code></a> on branch <code>main</code>, for **beaconry 0.0.29** (from <code>pyproject.toml</code>).
 
 :::{note}
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -15,7 +15,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/beaconry/commit/24aa445419f1e356874d4c683ff5b825cea630da"><code>24aa445419f1e356874d4c683ff5b825cea630da</code></a> |
+| Commit | <a href="https://github.com/addaix/beaconry/commit/d7144274944973130e2e04936e3532ea0fc0262c"><code>d7144274944973130e2e04936e3532ea0fc0262c</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -26,9 +26,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>addaix/beaconry</code> |
-| Run | <a href="https://github.com/addaix/beaconry/actions/runs/51776422947">51776422947</a> |
+| Run | <a href="https://github.com/addaix/beaconry/actions/runs/51776760618">51776760618</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>24aa445419f1e356874d4c683ff5b825cea630da</code> (in the history of the built commit) |
+| Event commit | <code>d7144274944973130e2e04936e3532ea0fc0262c</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,13 +53,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/beaconry/0.0.28/">0.0.28</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/beaconry/0.0.29/">0.0.29</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 24aa445419f1e356874d4c683ff5b825cea630da
+git checkout d7144274944973130e2e04936e3532ea0fc0262c
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
