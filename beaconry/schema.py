@@ -181,9 +181,17 @@ def json_schema() -> dict[str, Any]:
         description="A silence (beaconry.settings.silence); ``active`` in views.",
     )
     ack = _obj(
-        {"id": _STR, "keys": _STRS, "ts": _STR, "by": _STR, "reason": _NULLABLE_STR},
+        {
+            "id": _STR,
+            "keys": _STRS,
+            "ts": _STR,
+            "by": _STR,
+            "reason": _NULLABLE_STR,
+            "uncovered": _STRS,
+        },
         ["id", "keys", "ts", "by"],
-        description="An acknowledgement of critical checks (beaconry.settings.ack).",
+        description="An acknowledgement of critical checks (beaconry.settings.ack); "
+        "``uncovered``, in the answer of beaconry.tools.ack, lists those that still repeat.",
     )
     source_settings = _obj(
         {

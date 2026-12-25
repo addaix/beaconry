@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from beaconry import History, Notice, settings, tools
+from beaconry import History, Notice, settings, tick, tools
 from beaconry.schema import json_schema
 
 SNAPSHOT = (
@@ -120,6 +120,20 @@ def test_tool_outputs_fit_the_schema(home):
         _fits(r, "AuditRecord")
     for s in settings.silences("box", active_only=False):
         _fits(s, "Silence")
+
+
+def test_the_answer_of_an_ack_fits_the_schema(home):
+    def run(*keys, answer):
+        checks = [{"key": k, "label": k, "status": "crit"} for k in keys]
+        tick(checks, source="box", send=lambda n: answer, gather=lambda c: {})
+
+    run("a", answer=True)
+    _fits(tools.ack("box", "a", by="ops"), "Ack")
+    run("a", "b", answer=True)
+    run("a", "b", "c", answer=(False, "timed out"))
+    answer = tools.ack("box", "all", by="ops")
+    assert answer["uncovered"] == ["c"]
+    _fits(answer, "Ack")
 
 
 def test_list_filters_by_level_and_pages_with_before(home):

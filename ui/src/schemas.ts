@@ -116,13 +116,14 @@ export const Silence = z.object({
   active: z.boolean().optional(),
 });
 
-/** An acknowledgement of critical checks. */
+/** An acknowledgement of critical checks; `uncovered`, in the answer to one, lists those that still repeat. */
 export const Ack = z.object({
   id: z.string(),
   keys: z.array(z.string()),
   ts: z.string(),
   by: z.string(),
   reason: z.string().nullable().optional(),
+  uncovered: z.array(z.string()).optional(),
 });
 
 /** How a source alerts (Python: `beaconry.settings.view`). */
