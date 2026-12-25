@@ -1,4 +1,4 @@
-> built 2026-12-25 09:54 UTC from 31f6725 (main) · beaconry 0.0.24. Details: build_info.json
+> built 2026-12-25 09:57 UTC from ed0bd44 (main) · beaconry 0.0.25. Details: build_info.json
 
 # index.html.md
 
@@ -180,7 +180,7 @@ reads who changed what ([`audit()`](_autosummary/beaconry.html.md#beaconry.audit
 | [`evaluate`](_autosummary/beaconry.html.md#beaconry.evaluate)(checks[, state, policy, source, ...])     | Decide what to notify about `checks`, given the last `state`, at time `now`.                                                                       |
 | [`gather_default`](_autosummary/beaconry.html.md#beaconry.gather_default)(checks, \*[, lines, since])         | `{"journal": {unit: text}}` for the units the `checks` name, or `{}`.                                                                              |
 | [`journal`](_autosummary/beaconry.html.md#beaconry.journal)(unit, \*[, lines, since, timeout])         | The last `lines` journal lines of `unit` since `since`, or `None` off systemd.                                                                     |
-| [`json_store`](_autosummary/beaconry.html.md#beaconry.json_store)(rootdir, \*[, atomic])                  | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.                                                                       |
+| [`json_store`](_autosummary/beaconry.html.md#beaconry.json_store)(rootdir, \*[, atomic, ...])             | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.                                                                       |
 | [`knob`](_autosummary/beaconry.html.md#beaconry.knob)(source, name, \*[, store])                    | The current value of a declared knob (or policy field) of `source`: its default, with a warning, when the stored settings cannot be read.          |
 | [`knobs`](_autosummary/beaconry.html.md#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default; the defaults, with a warning, when the stored settings cannot be read). |
 | [`notice_level`](_autosummary/beaconry.html.md#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](_autosummary/beaconry.html.md#beaconry.default_level) among its checks.                              |
@@ -508,18 +508,24 @@ The last `lines` journal lines of `unit` since `since`, or `None` off systemd.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### beaconry.json_store(rootdir, `*`, atomic=True)
+### beaconry.json_store(rootdir, `*`, atomic=True, in_place_if_full=False)
 
 A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.
 
 Keys may contain `/` (subfolders are created on write). Files that are not
 `.json` are ignored. A value is written beside its file, then renamed over it, so a
 reader sees the old value or the new, never half of one. Only a file of another user or
-group, or one in a folder the writer may not write in, is written in place. A file that
-is there and cannot be read or written is an `OSError`, not a missing key.
+group, one in a folder the writer may not write in, one that is a mount point where the
+writer runs, and one that is no regular file are written in place. A file that is there
+and cannot be read or written is an `OSError`, not a missing key.
 
-`atomic=False` writes every file in place, which needs no free space for a second
-copy: a write on a full disk can then still succeed.
+The file that replaces another keeps its mode, not its access control list, and the
+hard links to the old one keep the old value. So does a container into which the file
+alone is mounted: mount the folder.
+
+`in_place_if_full=True` writes in place when there is no room for a second copy: a
+write on a full disk can then still succeed, and one that fails can leave half a value.
+`atomic=False` writes every file in place.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1832,11 +1838,11 @@ wherever a store is taken.
 
 ### Functions
 
-| [`beaconry_home`](_autosummary/beaconry.stores.html.md#beaconry.stores.beaconry_home)()                   | The data root: `$BEACONRY_HOME`, else `~/.local/share/beaconry`.                           |
-|------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| [`default_store`](_autosummary/beaconry.stores.html.md#beaconry.stores.default_store)(kind)               | The default store for `kind` (`"history"`, `"settings"` or `"state"`) under the data root. |
-| [`json_store`](_autosummary/beaconry.stores.html.md#beaconry.stores.json_store)(rootdir, \*[, atomic]) | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.               |
-| [`process_lock`](_autosummary/beaconry.stores.html.md#beaconry.stores.process_lock)(name)                | Hold the lock `name` of the data root: one process at a time gets past it.                 |
+| [`beaconry_home`](_autosummary/beaconry.stores.html.md#beaconry.stores.beaconry_home)()                        | The data root: `$BEACONRY_HOME`, else `~/.local/share/beaconry`.                           |
+|-----------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| [`default_store`](_autosummary/beaconry.stores.html.md#beaconry.stores.default_store)(kind)                    | The default store for `kind` (`"history"`, `"settings"` or `"state"`) under the data root. |
+| [`json_store`](_autosummary/beaconry.stores.html.md#beaconry.stores.json_store)(rootdir, \*[, atomic, ...]) | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.               |
+| [`process_lock`](_autosummary/beaconry.stores.html.md#beaconry.stores.process_lock)(name)                     | Hold the lock `name` of the data root: one process at a time gets past it.                 |
 
 ### beaconry.stores.LOCK_WAIT_SECONDS *= 5.0*
 
@@ -1852,24 +1858,30 @@ The data root: `$BEACONRY_HOME`, else `~/.local/share/beaconry`.
 ### beaconry.stores.default_store(kind)
 
 The default store for `kind` (`"history"`, `"settings"` or `"state"`) under
-the data root. The state is written in place: a monitor that cannot save it on a full
-disk would send the same alert at every run.
+the data root. On a full disk the state is written in place: a monitor that cannot save
+it would send the same alert at every run.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### beaconry.stores.json_store(rootdir, `*`, atomic=True)
+### beaconry.stores.json_store(rootdir, `*`, atomic=True, in_place_if_full=False)
 
 A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.
 
 Keys may contain `/` (subfolders are created on write). Files that are not
 `.json` are ignored. A value is written beside its file, then renamed over it, so a
 reader sees the old value or the new, never half of one. Only a file of another user or
-group, or one in a folder the writer may not write in, is written in place. A file that
-is there and cannot be read or written is an `OSError`, not a missing key.
+group, one in a folder the writer may not write in, one that is a mount point where the
+writer runs, and one that is no regular file are written in place. A file that is there
+and cannot be read or written is an `OSError`, not a missing key.
 
-`atomic=False` writes every file in place, which needs no free space for a second
-copy: a write on a full disk can then still succeed.
+The file that replaces another keeps its mode, not its access control list, and the
+hard links to the old one keep the old value. So does a container into which the file
+alone is mounted: mount the folder.
+
+`in_place_if_full=True` writes in place when there is no room for a second copy: a
+write on a full disk can then still succeed, and one that fails can leave half a value.
+`atomic=False` writes every file in place.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -2099,16 +2111,18 @@ Say on stderr that something went wrong without stopping the monitor.
 
 # About this build
 
-This documentation was built on **2026-12-25 09:54 UTC** from commit 31f6725 on branch main, for **beaconry 0.0.24** (from pyproject.toml).
+This documentation was built on **2026-12-25 09:57 UTC** from commit ed0bd44 on branch main, for **beaconry 0.0.25** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.25) is ahead of the latest release on PyPI (0.0.24): these docs describe unreleased code.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 31f67255828b7d6266d1c32aec47dd04fc1a502e |
+| Commit              | ed0bd4402676176fa4e2808bf7ab48da327d43ac |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2119,9 +2133,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51766113283                                                                   |
+| Run          | 51766559133                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 31f67255828b7d6266d1c32aec47dd04fc1a502e (in the history of the built commit) |
+| Event commit | ed0bd4402676176fa4e2808bf7ab48da327d43ac (in the history of the built commit) |
 
 ## Tools
 
@@ -2146,13 +2160,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.24, the same as the documented version.
+Latest release: 0.0.24, older than the documented version (0.0.25).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 31f67255828b7d6266d1c32aec47dd04fc1a502e
+git checkout ed0bd4402676176fa4e2808bf7ab48da327d43ac
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

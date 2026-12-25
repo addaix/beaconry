@@ -40,7 +40,7 @@ reads who changed what ([`audit()`](#beaconry.audit)).
 | [`evaluate`](#beaconry.evaluate)(checks[, state, policy, source, ...])     | Decide what to notify about `checks`, given the last `state`, at time `now`.                                                                       |
 | [`gather_default`](#beaconry.gather_default)(checks, \*[, lines, since])         | `{"journal": {unit: text}}` for the units the `checks` name, or `{}`.                                                                              |
 | [`journal`](#beaconry.journal)(unit, \*[, lines, since, timeout])         | The last `lines` journal lines of `unit` since `since`, or `None` off systemd.                                                                     |
-| [`json_store`](#beaconry.json_store)(rootdir, \*[, atomic])                  | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.                                                                       |
+| [`json_store`](#beaconry.json_store)(rootdir, \*[, atomic, ...])             | A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.                                                                       |
 | [`knob`](#beaconry.knob)(source, name, \*[, store])                    | The current value of a declared knob (or policy field) of `source`: its default, with a warning, when the stored settings cannot be read.          |
 | [`knobs`](#beaconry.knobs)(source, \*[, store])                         | The current value of every declared knob of `source` (override or default; the defaults, with a warning, when the stored settings cannot be read). |
 | [`notice_level`](#beaconry.notice_level)(notice)                               | The level of a notice: the highest [`default_level()`](#beaconry.default_level) among its checks.                              |
@@ -368,18 +368,24 @@ The last `lines` journal lines of `unit` since `since`, or `None` off systemd.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### beaconry.json_store(rootdir, `*`, atomic=True)
+### beaconry.json_store(rootdir, `*`, atomic=True, in_place_if_full=False)
 
 A `MutableMapping` of JSON-serialisable values stored as `<key>.json` files.
 
 Keys may contain `/` (subfolders are created on write). Files that are not
 `.json` are ignored. A value is written beside its file, then renamed over it, so a
 reader sees the old value or the new, never half of one. Only a file of another user or
-group, or one in a folder the writer may not write in, is written in place. A file that
-is there and cannot be read or written is an `OSError`, not a missing key.
+group, one in a folder the writer may not write in, one that is a mount point where the
+writer runs, and one that is no regular file are written in place. A file that is there
+and cannot be read or written is an `OSError`, not a missing key.
 
-`atomic=False` writes every file in place, which needs no free space for a second
-copy: a write on a full disk can then still succeed.
+The file that replaces another keeps its mode, not its access control list, and the
+hard links to the old one keep the old value. So does a container into which the file
+alone is mounted: mount the folder.
+
+`in_place_if_full=True` writes in place when there is no room for a second copy: a
+write on a full disk can then still succeed, and one that fails can leave half a value.
+`atomic=False` writes every file in place.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
