@@ -268,6 +268,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
@@ -275,11 +276,12 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span> <span class="k">as</span> <span class="n">_settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.evaluate</span><span class="w"> </span><span class="kn">import</span> <span class="n">critical_keys</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.evaluate</span><span class="w"> </span><span class="kn">import</span> <span class="n">acknowledged</span><span class="p">,</span> <span class="n">covered_by_ack</span><span class="p">,</span> <span class="n">critical_keys</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.history</span><span class="w"> </span><span class="kn">import</span> <span class="n">History</span><span class="p">,</span> <span class="n">check_source</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">notice_level</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.monitor</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_state</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.scrub</span><span class="w"> </span><span class="kn">import</span> <span class="n">scrub_text</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.settings</span><span class="w"> </span><span class="kn">import</span> <span class="n">silenced_by</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.stores</span><span class="w"> </span><span class="kn">import</span> <span class="n">beaconry_home</span><span class="p">,</span> <span class="n">default_store</span>
 
 
@@ -503,6 +505,7 @@
 <span class="sd">    meanwhile; when the silence ends and it still fails, it is pushed again. Returns</span>
 <span class="sd">    the silence (its ``id`` is what :func:`unsilence` takes).</span>
 <span class="sd">    """</span>
+    <span class="n">_settings</span><span class="o">.</span><span class="n">check_match</span><span class="p">(</span><span class="n">match</span><span class="p">)</span>  <span class="c1"># before the call: here or there, it is refused alike</span>
     <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span>
             <span class="n">on</span><span class="p">,</span> <span class="s2">"silence"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">match</span><span class="p">,</span> <span class="n">for_</span><span class="o">=</span><span class="n">for_</span><span class="p">,</span> <span class="n">until</span><span class="o">=</span><span class="n">until</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span>
@@ -535,39 +538,54 @@
 <span class="n">_STATE_IN_USE_SECONDS</span> <span class="o">=</span> <span class="mi">86400</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_check_ack_covers</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""``ValueError`` when an acknowledgement of ``key`` would cover no check.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_ack</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">now</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``(uncovered, time)`` of an acknowledgement of ``key`` made ``now``.</span>
+
+<span class="sd">    ``uncovered`` are the critical checks that still repeat after ``"all"``. ``time`` is the</span>
+<span class="sd">    one to record: an acknowledgement counts from the second after the last run.</span>
+<span class="sd">    ``ValueError`` when it would cover no check, or when ``"all"`` would add nothing to what</span>
+<span class="sd">    is acknowledged already and leave some out.</span>
 
 <span class="sd">    Reads the state the monitor's last run left in the default store. A source with no</span>
 <span class="sd">    recent record (its monitor keeps its state elsewhere) is not checked.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">beaconry_home</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"state"</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>  <span class="c1"># reading must not create the folder</span>
-        <span class="k">return</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="n">now</span>
     <span class="n">state</span> <span class="o">=</span> <span class="n">read_state</span><span class="p">(</span><span class="n">default_store</span><span class="p">(</span><span class="s2">"state"</span><span class="p">),</span> <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">))</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">age</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="nb">float</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="s2">"checked"</span><span class="p">])</span>
+        <span class="n">last_run</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="s2">"checked"</span><span class="p">])</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
-        <span class="k">return</span>
-    <span class="k">if</span> <span class="n">age</span> <span class="o">&gt;</span> <span class="n">_STATE_IN_USE_SECONDS</span><span class="p">:</span>
-        <span class="k">return</span>
-    <span class="n">critical</span> <span class="o">=</span> <span class="n">critical_keys</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
-    <span class="n">then</span> <span class="o">=</span> <span class="n">scrub_text</span><span class="p">(</span><span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">critical</span><span class="p">))</span> <span class="ow">or</span> <span class="s2">"none"</span>
-    <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"all"</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">critical</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">critical_keys</span><span class="p">({</span><span class="s2">"alerted"</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)}):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: 'all' covers only critical alerts that were delivered, and "</span>
-                <span class="sa">f</span><span class="s2">"these got no answer: </span><span class="si">{</span><span class="n">then</span><span class="si">}</span><span class="s2">; acknowledge them by key, or once the "</span>
-                <span class="s2">"retry arrives"</span>
-            <span class="p">)</span>
-        <span class="n">covers</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">critical</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="n">covers</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="ow">in</span> <span class="n">critical</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">covers</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="n">now</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">last_run</span><span class="p">)</span> <span class="ow">or</span> <span class="n">now</span> <span class="o">-</span> <span class="n">last_run</span> <span class="o">&gt;</span> <span class="n">_STATE_IN_USE_SECONDS</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="n">now</span>
+    <span class="n">key</span><span class="p">,</span> <span class="n">critical</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">critical_keys</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">critical</span> <span class="k">if</span> <span class="n">key</span> <span class="o">==</span> <span class="s2">"all"</span> <span class="k">else</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">critical</span><span class="p">):</span>
+        <span class="n">then</span> <span class="o">=</span> <span class="n">scrub_text</span><span class="p">(</span><span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">critical</span><span class="p">))</span> <span class="ow">or</span> <span class="s2">"none"</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: nothing to acknowledge for </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">: it was not critical at the "</span>
             <span class="sa">f</span><span class="s2">"last run (critical then: </span><span class="si">{</span><span class="n">then</span><span class="si">}</span><span class="s2">); if its alert has just arrived, try again "</span>
             <span class="s2">"in a moment"</span>
         <span class="p">)</span>
+    <span class="k">if</span> <span class="nb">int</span><span class="p">(</span><span class="n">now</span><span class="p">)</span> <span class="o">==</span> <span class="nb">int</span><span class="p">(</span><span class="n">last_run</span><span class="p">):</span>
+        <span class="n">now</span> <span class="o">=</span> <span class="n">last_run</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="s2">"all"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[],</span> <span class="n">now</span>
+    <span class="n">before</span> <span class="o">=</span> <span class="n">acknowledged</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">_settings</span><span class="o">.</span><span class="n">acks</span><span class="p">(</span><span class="n">source</span><span class="p">))</span>
+    <span class="n">covers</span> <span class="o">=</span> <span class="n">covered_by_ack</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="p">[</span><span class="n">key</span><span class="p">])</span>
+    <span class="n">silences</span> <span class="o">=</span> <span class="n">_settings</span><span class="o">.</span><span class="n">silences</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
+    <span class="n">left</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">scrub_text</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">critical</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">before</span> <span class="ow">and</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">covers</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">silenced_by</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">silences</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">covers</span> <span class="ow">or</span> <span class="p">(</span><span class="n">left</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="n">k</span> <span class="ow">in</span> <span class="n">before</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">covers</span><span class="p">)):</span>
+        <span class="n">undelivered</span> <span class="o">=</span> <span class="n">left</span> <span class="ow">or</span> <span class="p">[</span><span class="n">scrub_text</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">critical</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">covers</span><span class="p">]</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">: 'all' covers only critical alerts that were delivered, and these "</span>
+            <span class="sa">f</span><span class="s2">"got no answer: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">undelivered</span><span class="p">)</span><span class="si">}</span><span class="s2">; acknowledge them by key, or once "</span>
+            <span class="s2">"the retry arrives"</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">left</span><span class="p">,</span> <span class="n">now</span>
 
 
 <div class="viewcode-block" id="ack">
@@ -582,14 +600,21 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Acknowledge a critical check of ``source`` (``key``, or ``all``): it stops</span>
 <span class="sd">    repeating on every run and falls back to slow reminders until it clears. If it</span>
-<span class="sd">    turns critical again later, it repeats again. Returns the acknowledgement. Refused</span>
-<span class="sd">    when it would cover nothing: the check was not critical at the source's last run.</span>
+<span class="sd">    turns critical again later, it repeats again. Refused when it would cover nothing: the</span>
+<span class="sd">    check was not critical at the source's last run.</span>
+
+<span class="sd">    ``all`` covers the critical checks whose alert was delivered. One whose push got no</span>
+<span class="sd">    answer is not covered: acknowledge it by its key. ``all`` is refused when no check was</span>
+<span class="sd">    critical at the last run, or when every critical check not yet acknowledged is such a</span>
+<span class="sd">    one. Returns the acknowledgement; after ``all``, ``uncovered`` lists the critical</span>
+<span class="sd">    checks that still repeat, if any. ``key`` is one key: acknowledge several one by one.</span>
 <span class="sd">    """</span>
+    <span class="n">_settings</span><span class="o">.</span><span class="n">check_ack_key</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># before the call, and before a refusal repeats the key</span>
     <span class="k">if</span> <span class="n">on</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_remote</span><span class="p">(</span><span class="n">on</span><span class="p">,</span> <span class="s2">"ack"</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span>
-    <span class="n">_settings</span><span class="o">.</span><span class="n">check_ack_key</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># first: the other refusal repeats the key</span>
-    <span class="n">_check_ack_covers</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">_settings</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">)</span></div>
+    <span class="n">uncovered</span><span class="p">,</span> <span class="n">now</span> <span class="o">=</span> <span class="n">_check_ack</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">())</span>
+    <span class="n">done</span> <span class="o">=</span> <span class="n">_settings</span><span class="o">.</span><span class="n">ack</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="n">by</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="n">now</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">done</span><span class="p">,</span> <span class="s2">"uncovered"</span><span class="p">:</span> <span class="n">uncovered</span><span class="p">}</span> <span class="k">if</span> <span class="n">uncovered</span> <span class="k">else</span> <span class="n">done</span></div>
 
 
 
@@ -644,7 +669,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=f5b15773"></script>
+</div><script src="../../_static/documentation_options.js?v=5cf12315"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

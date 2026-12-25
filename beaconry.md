@@ -1,4 +1,4 @@
-> built 2026-12-25 06:11 UTC from 6e24fdd (main) · beaconry 0.0.22. Details: build_info.json
+> built 2026-12-25 06:14 UTC from 2d9ac4c (main) · beaconry 0.0.23. Details: build_info.json
 
 # index.html.md
 
@@ -120,7 +120,7 @@ Every failing check has a level: **info** (never pushed: an agent handles it, or
 - **Hysteresis and flap guard.** A check must stay ok for 3 runs before it counts as cleared; one that cleared in the last 6 hours (`renotify_hours`) and comes back below critical rejoins the alert silently.
 - **Reminders with backoff.** An open alert is re-sent after 6 h, then 12 h, then every 24 h, with the current values.
 - **Retry backoff.** A failed push of the same message is retried at most every 30 minutes, and recorded either way; a different message is tried at once.
-- **Unanswered alerts.** A failed push may have arrived all the same, when the relay answers too late. A check it named that then clears is announced as resolved, one that still fails is pushed again, and a critical one can be acknowledged before the retry (by its key: `all` covers only what was delivered). An acknowledgement that would cover nothing (the check was not critical at the last run) is refused.
+- **Unanswered alerts.** A failed push may have arrived all the same, when the relay answers too late. A check it named that then clears is announced as resolved, one that still fails is pushed again, and a critical one can be acknowledged before the retry (by its key: `all` covers only what was delivered, and its answer names the critical checks it leaves out). An acknowledgement that would cover nothing (the check was not critical at the last run, or already passed then) is refused.
 - **Silences.** A silenced check is treated like info and leaves the alert without a “resolved”; see “Tune it” above.
 
 ## Upgrading from 0.0.11 or earlier
@@ -349,11 +349,11 @@ How alerts are repeated, held and retried.
 
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
-`keys` is a check key, a list of them, or `"all"`. An acknowledgement covers the
-checks the last run recorded as critical (`"all"`: those whose alert was delivered;
-one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns
-critical again later it repeats again. Returns the acknowledgement (recorded in the
-audit).
+`keys` is a check key, a list of them, or `"all"` (alone, or beside named keys). An
+acknowledgement covers the checks the last run recorded as critical (`"all"`: those
+whose alert was delivered; one whose push got no answer is covered by its key), while
+each stays critical: it then falls back to reminders, and if it turns critical again
+later it repeats again. Returns the acknowledgement (recorded in the audit).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1560,7 +1560,8 @@ ValueError: box: disk_warn_pct must be <= 99, not 120
 | [`ack_epoch`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack_epoch)(a)                                      | The time of acknowledgement `a` (epoch seconds; 0 if unreadable).                                                                                  |
 | [`acks`](_autosummary/beaconry.settings.html.md#beaconry.settings.acks)(source, \*[, store])                         | The acknowledgements of `source` (`{"id", "keys", "ts", "by", "reason"}`).                                                                         |
 | [`audit`](_autosummary/beaconry.settings.html.md#beaconry.settings.audit)([source, since, limit, store])              | Settings changes, newest first: ts, source, what, name, old, new, by, reason.                                                                      |
-| [`check_ack_key`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_ack_key)(key)                                | `ValueError` when `key` looks like a secret: see [`ack()`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack).                                           |
+| [`check_ack_key`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_ack_key)(key)                                | `ValueError` when `key` is not one check key, or looks like a secret.                                                                              |
+| [`check_match`](_autosummary/beaconry.settings.html.md#beaconry.settings.check_match)(match)                                | `match` as [`silence()`](_autosummary/beaconry.settings.html.md#beaconry.settings.silence) stores it, or `ValueError`.                                                  |
 | [`configured_sources`](_autosummary/beaconry.settings.html.md#beaconry.settings.configured_sources)(\*[, store])                   | The sources that have declared knobs or stored settings.                                                                                           |
 | [`declarations`](_autosummary/beaconry.settings.html.md#beaconry.settings.declarations)(source, \*[, store])                 | The knobs declared for `source` (name -> spec); `{}` when none are.                                                                                |
 | [`declare`](_autosummary/beaconry.settings.html.md#beaconry.settings.declare)(source, knobs, \*[, store])               | Declare what may be tuned for `source`; returns the normalised declaration.                                                                        |
@@ -1630,11 +1631,11 @@ The keys a knob declaration may hold (`default` and `type` are required).
 
 Acknowledge critical checks of `source`: they stop repeating on every run.
 
-`keys` is a check key, a list of them, or `"all"`. An acknowledgement covers the
-checks the last run recorded as critical (`"all"`: those whose alert was delivered;
-one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns
-critical again later it repeats again. Returns the acknowledgement (recorded in the
-audit).
+`keys` is a check key, a list of them, or `"all"` (alone, or beside named keys). An
+acknowledgement covers the checks the last run recorded as critical (`"all"`: those
+whose alert was delivered; one whose push got no answer is covered by its key), while
+each stays critical: it then falls back to reminders, and if it turns critical again
+later it repeats again. Returns the acknowledgement (recorded in the audit).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1669,10 +1670,17 @@ Settings changes, newest first: ts, source, what, name, old, new, by, reason.
 
 ### beaconry.settings.check_ack_key(key)
 
-`ValueError` when `key` looks like a secret: see [`ack()`](_autosummary/beaconry.settings.html.md#beaconry.settings.ack).
+`ValueError` when `key` is not one check key, or looks like a secret.
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### beaconry.settings.check_match(match)
+
+`match` as [`silence()`](_autosummary/beaconry.settings.html.md#beaconry.settings.silence) stores it, or `ValueError`.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### beaconry.settings.configured_sources(`*`, store=None)
 
@@ -1934,8 +1942,14 @@ Reading another host’s history failed (ssh, the remote command, or its reply).
 
 Acknowledge a critical check of `source` (`key`, or `all`): it stops
 repeating on every run and falls back to slow reminders until it clears. If it
-turns critical again later, it repeats again. Returns the acknowledgement. Refused
-when it would cover nothing: the check was not critical at the source’s last run.
+turns critical again later, it repeats again. Refused when it would cover nothing: the
+check was not critical at the source’s last run.
+
+`all` covers the critical checks whose alert was delivered. One whose push got no
+answer is not covered: acknowledge it by its key. `all` is refused when no check was
+critical at the last run, or when every critical check not yet acknowledged is such a
+one. Returns the acknowledgement; after `all`, `uncovered` lists the critical
+checks that still repeat, if any. `key` is one key: acknowledge several one by one.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -2085,7 +2099,7 @@ Say on stderr that something went wrong without stopping the monitor.
 
 # About this build
 
-This documentation was built on **2026-12-25 06:11 UTC** from commit 6e24fdd on branch main, for **beaconry 0.0.22** (from pyproject.toml).
+This documentation was built on **2026-12-25 06:14 UTC** from commit 2d9ac4c on branch main, for **beaconry 0.0.23** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2094,7 +2108,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 6e24fdd701cea2448d45e290d3228dfebd61d227 |
+| Commit              | 2d9ac4c3fa1e14ea0bb815cabcafbee54a840d15 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2105,9 +2119,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/beaconry                                                               |
-| Run          | 51737313373                                                                   |
+| Run          | 51737670978                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 6e24fdd701cea2448d45e290d3228dfebd61d227 (in the history of the built commit) |
+| Event commit | 2d9ac4c3fa1e14ea0bb815cabcafbee54a840d15 (in the history of the built commit) |
 
 ## Tools
 
@@ -2132,13 +2146,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.22, the same as the documented version.
+Latest release: 0.0.23, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 6e24fdd701cea2448d45e290d3228dfebd61d227
+git checkout 2d9ac4c3fa1e14ea0bb815cabcafbee54a840d15
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

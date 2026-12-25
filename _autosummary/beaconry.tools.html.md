@@ -52,8 +52,14 @@ Reading another host’s history failed (ssh, the remote command, or its reply).
 
 Acknowledge a critical check of `source` (`key`, or `all`): it stops
 repeating on every run and falls back to slow reminders until it clears. If it
-turns critical again later, it repeats again. Returns the acknowledgement. Refused
-when it would cover nothing: the check was not critical at the source’s last run.
+turns critical again later, it repeats again. Refused when it would cover nothing: the
+check was not critical at the source’s last run.
+
+`all` covers the critical checks whose alert was delivered. One whose push got no
+answer is not covered: acknowledge it by its key. `all` is refused when no check was
+critical at the last run, or when every critical check not yet acknowledged is such a
+one. Returns the acknowledgement; after `all`, `uncovered` lists the critical
+checks that still repeat, if any. `key` is one key: acknowledge several one by one.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

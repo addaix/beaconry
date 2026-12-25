@@ -804,6 +804,20 @@
 
 
 
+<div class="viewcode-block" id="check_match">
+<a class="viewcode-back" href="../../_autosummary/beaconry.settings.html#beaconry.check_match">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_match</span><span class="p">(</span><span class="n">match</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""``match`` as :func:`silence` stores it, or ``ValueError``."""</span>
+    <span class="n">match</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">match</span><span class="p">,</span> <span class="s2">"match"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_MATCH</span><span class="p">)</span>
+    <span class="n">_refuse_secret_key</span><span class="p">(</span><span class="n">match</span><span class="p">,</span> <span class="n">instead</span><span class="o">=</span><span class="k">lambda</span> <span class="n">g</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"use the glob </span><span class="si">{</span><span class="n">g</span><span class="si">!r}</span><span class="s2">, or "</span> <span class="k">if</span> <span class="n">g</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">ch</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">match</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"match must be a check key or a glob, without spaces: </span><span class="si">{</span><span class="n">match</span><span class="si">!r}</span><span class="s2">"</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">match</span></div>
+
+
+
 <div class="viewcode-block" id="silence">
 <a class="viewcode-back" href="../../_autosummary/beaconry.settings.html#beaconry.silence">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">silence</span><span class="p">(</span>
@@ -828,12 +842,7 @@
 <span class="sd">    ``silenced``.</span>
 <span class="sd">    """</span>
     <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
-    <span class="n">match</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">match</span><span class="p">,</span> <span class="s2">"match"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_MATCH</span><span class="p">)</span>
-    <span class="n">_refuse_secret_key</span><span class="p">(</span><span class="n">match</span><span class="p">,</span> <span class="n">instead</span><span class="o">=</span><span class="k">lambda</span> <span class="n">g</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"use the glob </span><span class="si">{</span><span class="n">g</span><span class="si">!r}</span><span class="s2">, or "</span> <span class="k">if</span> <span class="n">g</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
-    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">ch</span><span class="o">.</span><span class="n">isspace</span><span class="p">()</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="n">match</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"match must be a check key or a glob, without spaces: </span><span class="si">{</span><span class="n">match</span><span class="si">!r}</span><span class="s2">"</span>
-        <span class="p">)</span>
+    <span class="n">match</span> <span class="o">=</span> <span class="n">check_match</span><span class="p">(</span><span class="n">match</span><span class="p">)</span>
     <span class="n">reason</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">reason</span><span class="p">,</span> <span class="s2">"reason"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_REASON</span><span class="p">)</span>
     <span class="n">by</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="s2">"by"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_BY</span><span class="p">)</span>
     <span class="n">now</span> <span class="o">=</span> <span class="n">_now</span><span class="p">(</span><span class="n">now</span><span class="p">)</span>
@@ -952,7 +961,9 @@
 <div class="viewcode-block" id="check_ack_key">
 <a class="viewcode-back" href="../../_autosummary/beaconry.settings.html#beaconry.check_ack_key">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_ack_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""``ValueError`` when ``key`` looks like a secret: see :func:`ack`."""</span>
+<span class="w">    </span><span class="sd">"""``ValueError`` when ``key`` is not one check key, or looks like a secret."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">key</span><span class="o">.</span><span class="n">strip</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"key: give one check key as text, or 'all'"</span><span class="p">)</span>
     <span class="n">_refuse_secret_key</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">instead</span><span class="o">=</span><span class="k">lambda</span> <span class="n">_</span><span class="p">:</span> <span class="s2">"acknowledge 'all', or "</span><span class="p">)</span></div>
 
 
@@ -970,17 +981,17 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Acknowledge critical checks of ``source``: they stop repeating on every run.</span>
 
-<span class="sd">    ``keys`` is a check key, a list of them, or ``"all"``. An acknowledgement covers the</span>
-<span class="sd">    checks the last run recorded as critical (``"all"``: those whose alert was delivered;</span>
-<span class="sd">    one whose push got no answer is covered by its key), while each stays critical: it then falls back to reminders, and if it turns</span>
-<span class="sd">    critical again later it repeats again. Returns the acknowledgement (recorded in the</span>
-<span class="sd">    audit).</span>
+<span class="sd">    ``keys`` is a check key, a list of them, or ``"all"`` (alone, or beside named keys). An</span>
+<span class="sd">    acknowledgement covers the checks the last run recorded as critical (``"all"``: those</span>
+<span class="sd">    whose alert was delivered; one whose push got no answer is covered by its key), while</span>
+<span class="sd">    each stays critical: it then falls back to reminders, and if it turns critical again</span>
+<span class="sd">    later it repeats again. Returns the acknowledgement (recorded in the audit).</span>
 <span class="sd">    """</span>
     <span class="n">check_source</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
     <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="n">keys</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">keys</span> <span class="ow">or</span> <span class="p">[])</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">keys</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">k</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">):</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"keys: give a check key, several, or 'all'"</span><span class="p">)</span>
-    <span class="n">keys</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"all"</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"all"</span> <span class="ow">in</span> <span class="n">keys</span> <span class="k">else</span> <span class="p">[</span><span class="n">k</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">]</span>
+    <span class="n">keys</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">k</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">))</span>
     <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">:</span>
         <span class="n">check_ack_key</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
     <span class="n">by</span> <span class="o">=</span> <span class="n">_text</span><span class="p">(</span><span class="n">by</span><span class="p">,</span> <span class="s2">"by"</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="n">MAX_BY</span><span class="p">)</span>
@@ -1174,7 +1185,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=f5b15773"></script>
+</div><script src="../../_static/documentation_options.js?v=5cf12315"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>

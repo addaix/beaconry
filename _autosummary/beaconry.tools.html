@@ -348,8 +348,13 @@ non-interactive <code class="docutils literal notranslate"><span class="pre">PAT
 <span class="sig-prename descclassname"><span class="pre">beaconry.tools.</span></span><span class="sig-name descname"><span class="pre">ack</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">on</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/beaconry/tools.html#ack"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#beaconry.tools.ack" title="Link to this definition">¶</a></dt>
 <dd><p>Acknowledge a critical check of <code class="docutils literal notranslate"><span class="pre">source</span></code> (<code class="docutils literal notranslate"><span class="pre">key</span></code>, or <code class="docutils literal notranslate"><span class="pre">all</span></code>): it stops
 repeating on every run and falls back to slow reminders until it clears. If it
-turns critical again later, it repeats again. Returns the acknowledgement. Refused
-when it would cover nothing: the check was not critical at the source’s last run.</p>
+turns critical again later, it repeats again. Refused when it would cover nothing: the
+check was not critical at the source’s last run.</p>
+<p><code class="docutils literal notranslate"><span class="pre">all</span></code> covers the critical checks whose alert was delivered. One whose push got no
+answer is not covered: acknowledge it by its key. <code class="docutils literal notranslate"><span class="pre">all</span></code> is refused when no check was
+critical at the last run, or when every critical check not yet acknowledged is such a
+one. Returns the acknowledgement; after <code class="docutils literal notranslate"><span class="pre">all</span></code>, <code class="docutils literal notranslate"><span class="pre">uncovered</span></code> lists the critical
+checks that still repeat, if any. <code class="docutils literal notranslate"><span class="pre">key</span></code> is one key: acknowledge several one by one.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -576,7 +581,7 @@ the silence (its <code class="docutils literal notranslate"><span class="pre">id
       
     </aside>
   </div>
-</div><script src="../_static/documentation_options.js?v=f5b15773"></script>
+</div><script src="../_static/documentation_options.js?v=5cf12315"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/scripts/furo.js?v=46bd48cc"></script>

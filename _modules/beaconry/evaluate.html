@@ -301,7 +301,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Collection</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">replace</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beaconry.model</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -413,7 +413,7 @@
 <span class="w">    </span><span class="sd">"""``int(x)``, or ``default`` for a value a hand edit or an old version left behind."""</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="k">return</span> <span class="nb">int</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-    <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OverflowError</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">default</span>
 
 
@@ -498,9 +498,9 @@
     <span class="n">alerted</span> <span class="o">=</span> <span class="n">_migrate_alerted</span><span class="p">(</span><span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"alerted"</span><span class="p">)),</span> <span class="n">levels</span><span class="p">,</span> <span class="n">by_key</span><span class="p">,</span> <span class="n">level</span><span class="p">)</span>
     <span class="c1"># What a failed push announced: it may have arrived, so nothing here counts as told.</span>
     <span class="n">unanswered</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"unanswered"</span><span class="p">))</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">LEVELS</span><span class="p">}</span>
-    <span class="n">told_critical</span> <span class="o">=</span> <span class="n">critical_keys</span><span class="p">({</span><span class="s2">"alerted"</span><span class="p">:</span> <span class="n">alerted</span><span class="p">})</span>
-    <span class="n">maybe_critical</span> <span class="o">=</span> <span class="n">critical_keys</span><span class="p">({</span><span class="s2">"unanswered"</span><span class="p">:</span> <span class="n">unanswered</span><span class="p">})</span>
-    <span class="n">last_run</span> <span class="o">=</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"checked"</span><span class="p">))</span> <span class="ow">or</span> <span class="n">last_push</span>
+    <span class="c1"># Acknowledged: an ack made since the last run covers the checks then critical, and</span>
+    <span class="c1"># lasts while they stay critical.</span>
+    <span class="n">acked</span> <span class="o">=</span> <span class="n">acknowledged</span><span class="p">({</span><span class="o">**</span><span class="n">state</span><span class="p">,</span> <span class="s2">"alerted"</span><span class="p">:</span> <span class="n">alerted</span><span class="p">,</span> <span class="s2">"unanswered"</span><span class="p">:</span> <span class="n">unanswered</span><span class="p">},</span> <span class="n">acks</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"legacy"</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">alerted</span><span class="p">:</span>
         <span class="c1"># The one-line state kept no per-check record: adopt what fails now as already</span>
         <span class="c1"># told, so the upgrade does not re-push it (a critical one still repeats).</span>
@@ -520,18 +520,6 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">name</span><span class="p">(</span><span class="n">k</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">by_key</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">label</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">by_key</span> <span class="k">else</span> <span class="n">k</span>
 
-    <span class="c1"># Acknowledged: an ack made since the last run covers the checks then critical, and</span>
-    <span class="c1"># lasts while they stay critical. One whose push got no answer may be unknown to whoever</span>
-    <span class="c1"># answers "all" to another alert: it is covered by its key only.</span>
-    <span class="n">acked</span> <span class="o">=</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"acked"</span><span class="p">))</span>
-    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">acks</span><span class="p">:</span>
-        <span class="n">t</span> <span class="o">=</span> <span class="n">ack_epoch</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="n">last_run</span><span class="p">:</span>
-            <span class="n">named</span> <span class="o">=</span> <span class="n">a</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"keys"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()</span>
-            <span class="n">covered</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">told_critical</span> <span class="o">+</span> <span class="n">maybe_critical</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">named</span><span class="p">]</span>
-            <span class="k">if</span> <span class="s2">"all"</span> <span class="ow">in</span> <span class="n">named</span><span class="p">:</span>
-                <span class="n">covered</span> <span class="o">+=</span> <span class="n">told_critical</span>
-            <span class="n">acked</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">covered</span><span class="p">})</span>
     <span class="n">acked</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">acked</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">actionable</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="o">==</span> <span class="n">CRITICAL</span><span class="p">}</span>
     <span class="n">known</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">unanswered</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">acked</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">unanswered</span><span class="p">}</span>
     <span class="k">if</span> <span class="n">known</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">alerted</span><span class="p">:</span>
@@ -738,15 +726,51 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">critical_keys</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The checks an acknowledgement by key would cover now: critical at the last run of</span>
 <span class="sd">    ``state``, whether their alert was delivered or got no answer. ``"all"`` covers only</span>
-<span class="sd">    the delivered ones.</span>
+<span class="sd">    the delivered ones. A check that was ok at that run and is still recovering is not</span>
+<span class="sd">    critical.</span>
 
 <span class="sd">    &gt;&gt;&gt; critical_keys({"alerted": {"a": "critical", "b": "needs-action"}})</span>
 <span class="sd">    ['a']</span>
 <span class="sd">    &gt;&gt;&gt; critical_keys({"alerted": {}, "unanswered": {"c": "critical"}})</span>
 <span class="sd">    ['c']</span>
+<span class="sd">    &gt;&gt;&gt; critical_keys({"alerted": {"a": "critical"}, "ok_streak": {"a": 1}})</span>
+<span class="sd">    []</span>
 <span class="sd">    """</span>
     <span class="n">recorded</span> <span class="o">=</span> <span class="p">[</span><span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">part</span><span class="p">))</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"alerted"</span><span class="p">,</span> <span class="s2">"unanswered"</span><span class="p">)]</span>
-    <span class="k">return</span> <span class="nb">list</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">recorded</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">part</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="o">==</span> <span class="n">CRITICAL</span><span class="p">})</span>
+    <span class="n">ok_then</span> <span class="o">=</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ok_streak"</span><span class="p">))</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span>
+        <span class="p">{</span>
+            <span class="n">k</span><span class="p">:</span> <span class="kc">None</span>
+            <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">recorded</span>
+            <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">part</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">v</span> <span class="o">==</span> <span class="n">CRITICAL</span> <span class="ow">and</span> <span class="n">_int</span><span class="p">(</span><span class="n">ok_then</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">))</span> <span class="o">&lt;</span> <span class="mi">1</span>
+        <span class="p">}</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">covered_by_ack</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">keys</span><span class="p">:</span> <span class="n">Collection</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The critical checks of ``state`` that an acknowledgement of ``keys`` covers.</span>
+
+<span class="sd">    One whose push got no answer may be unknown to whoever answers ``"all"`` to another</span>
+<span class="sd">    alert: it is covered by its key only.</span>
+
+<span class="sd">    &gt;&gt;&gt; state = {"alerted": {"a": "critical"}, "unanswered": {"b": "critical"}}</span>
+<span class="sd">    &gt;&gt;&gt; covered_by_ack(state, ["all"]), covered_by_ack(state, ["all", "b"])</span>
+<span class="sd">    (['a'], ['a', 'b'])</span>
+<span class="sd">    """</span>
+    <span class="n">told</span> <span class="o">=</span> <span class="n">critical_keys</span><span class="p">({</span><span class="o">**</span><span class="n">state</span><span class="p">,</span> <span class="s2">"unanswered"</span><span class="p">:</span> <span class="p">{}})</span> <span class="k">if</span> <span class="s2">"all"</span> <span class="ow">in</span> <span class="n">keys</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">critical_keys</span><span class="p">(</span><span class="n">state</span><span class="p">)</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span> <span class="ow">or</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">told</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">acknowledged</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">acks</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""``{key: time}`` of the checks acknowledged at the last run of ``state`` or since."""</span>
+    <span class="n">acked</span> <span class="o">=</span> <span class="n">_dict</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"acked"</span><span class="p">))</span>
+    <span class="n">last_run</span> <span class="o">=</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"checked"</span><span class="p">))</span> <span class="ow">or</span> <span class="n">_int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">acks</span><span class="p">:</span>
+        <span class="n">t</span> <span class="o">=</span> <span class="n">ack_epoch</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="n">last_run</span><span class="p">:</span>
+            <span class="n">acked</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">covered_by_ack</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">a</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"keys"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())})</span>
+    <span class="k">return</span> <span class="n">acked</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_dict</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -811,7 +835,7 @@
       
     </aside>
   </div>
-</div><script src="../../_static/documentation_options.js?v=f5b15773"></script>
+</div><script src="../../_static/documentation_options.js?v=5cf12315"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
