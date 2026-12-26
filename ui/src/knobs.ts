@@ -39,6 +39,11 @@ export interface KnobField {
   field: SettingFieldConfig;
   /** The step a slider or a number field moves by. */
   step: number;
+  /**
+   * The ends a slider counts its steps between: multiples of the step, so that it stops at
+   * round values. They can lie just outside the knob's range: `withinRange` brings a value back.
+   */
+  track?: { min: number; max: number };
 }
 
 function stepFor(e: KnobEntry): number {
@@ -49,16 +54,28 @@ function stepFor(e: KnobEntry): number {
   return 0.25;
 }
 
+/**
+ * A browser counts the steps of a range input from its `min`, so from 0.25 a step of 1 would
+ * only ever give x.25. Hence the track starts and ends on multiples of the step.
+ */
+function trackFor({ min, max }: KnobSpec, step: number): KnobField['track'] {
+  if (min === undefined || max === undefined) return undefined;
+  return { min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step };
+}
+
+/** `value`, or the end of the knob's range it lies beyond. */
+export function withinRange({ min = -Infinity, max = Infinity }: KnobSpec, value: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
 /** The fields of a section of knobs, in declaration order, widgets chosen by zodal-dials. */
 export function knobFields(entries: Record<string, KnobEntry>): KnobField[] {
   const dials = defineDials(knobsSchema(entries));
   const byKey = new Map(describeSettings(dials).map((f) => [String(f.key), f]));
-  return Object.entries(entries).map(([name, entry]) => ({
-    name,
-    entry,
-    field: byKey.get(name)!,
-    step: stepFor(entry),
-  }));
+  return Object.entries(entries).map(([name, entry]) => {
+    const step = stepFor(entry);
+    return { name, entry, field: byKey.get(name)!, step, track: trackFor(entry, step) };
+  });
 }
 
 /**

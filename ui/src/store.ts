@@ -74,6 +74,23 @@ export function createBeaconsStore(
 ): BeaconsStore {
   let listToken = 0;
   let auditToken = 0;
+  // What an acknowledgement left uncovered is only in the answer to it, never in the settings,
+  // so it is kept here, by the acknowledgement's id (nothing, when it covered them all).
+  const uncoveredBy = new Map<string, string[]>();
+
+  /**
+   * `acks` (oldest first), each with the checks it left uncovered that no later one covers. A later
+   * "all" made elsewhere proves nothing: what it left uncovered was said there.
+   */
+  function withUncovered(acks: Ack[]): Ack[] {
+    return acks.map((a, i) => {
+      const after = acks.slice(i + 1);
+      const later = new Set(after.flatMap((x) => x.keys));
+      const left = after.some((x) => x.keys.includes('all') && uncoveredBy.has(x.id)) ? [] : (uncoveredBy.get(a.id) ?? []).filter((k) => !later.has(k));
+      const { uncovered: _, ...rest } = a;
+      return left.length ? { ...rest, uncovered: left } : rest;
+    });
+  }
 
   return createStore<BeaconsState & BeaconsActions>()(
     immer((set, get) => {
@@ -197,7 +214,7 @@ export function createBeaconsStore(
           try {
             const views = source ? [await client.settings(source)] : await client.allSettings();
             set((s) => {
-              for (const v of views) s.settings[v.source] = v;
+              for (const v of views) s.settings[v.source] = { ...v, acks: withUncovered(v.acks) };
               s.settingsError = null;
             });
           } catch (e) {
@@ -286,8 +303,9 @@ export function createBeaconsStore(
         async ack(source, key, reason) {
           const made = await write(`ack:${source}:${key}`, () => client.ack(source, key, reason));
           if (made) {
+            uncoveredBy.set(made.id, made.uncovered ?? []);
             patchSettings(source, (v) => {
-              v.acks.push(made);
+              v.acks = withUncovered([...v.acks.filter((a) => a.id !== made.id), made]);
             });
           }
           return made;
