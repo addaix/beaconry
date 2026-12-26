@@ -77,6 +77,24 @@ describe('the checks left uncovered, once the settings are loaded again', () => 
     expect(left()).toEqual([['db'], undefined]);
   });
 
+  it('keeps them when all was acknowledged elsewhere, which may have left them too', async () => {
+    const { store, acks, left } = served(all);
+    await store.getState().loadSettings('tw');
+    await store.getState().ack('tw', 'all');
+    acks.push({ ...made, id: 'a-9' });
+    await store.getState().loadSettings('tw');
+    expect(left()).toEqual([['db', 'svc:web'], undefined]);
+  });
+
+  it('lists an acknowledgement once, also when the settings had it before its answer came', async () => {
+    const { store, left } = served(all);
+    const { ack, loadSettings } = store.getState();
+    const answer = ack('tw', 'all');
+    await loadSettings('tw');
+    await answer;
+    expect(left()).toEqual([['db', 'svc:web']]);
+  });
+
   it('takes the word of the last acknowledgement of all', async () => {
     const { store, left } = served(all, { ...made, id: 'a-2', uncovered: ['db'] });
     await store.getState().loadSettings('tw');

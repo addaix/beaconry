@@ -59,6 +59,9 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
 
   if (field.widget === 'slider' && track) {
     const { min, max } = track;
+    // At an end of its range the thumb stands at that end of the track: the browser would round the
+    // end itself to a step, which can be another value.
+    const at = Number(draft) === entry.min ? min : Number(draft) === entry.max ? max : Number(draft);
     const pct = ((Number(saved) - min) / (max - min || 1)) * 100;
     // The native thumb is inset by half its width at each end; the ghost is inset the same.
     const ghostLeft = `calc(${pct}% + ${THUMB_HALF_PX - (pct / 50) * THUMB_HALF_PX}px)`;
@@ -74,7 +77,7 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
             min={min}
             max={max}
             step={step}
-            value={Number(draft)}
+            value={at}
             aria-describedby={entry.help ? `${id}-help` : undefined}
             aria-valuetext={withUnit(draft, entry.unit)}
             onPointerDown={() => setDragging(true)}

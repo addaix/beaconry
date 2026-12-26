@@ -144,8 +144,8 @@ function Acks({ view }: { view: SourceSettings }) {
                 </span>
                 {a.uncovered?.length ? (
                   <span className="bcn-error" role="alert">
-                    Not covered, their alert got no answer: {a.uncovered.join(', ')}. They still repeat until they clear:
-                    acknowledge each from its notice, or all again once the retry arrives.
+                    Not covered, their alert got no answer: {a.uncovered.join(', ')}. They repeat until they clear or
+                    you acknowledge them: each from its notice, or all again once the retry arrives.
                   </span>
                 ) : null}
               </div>

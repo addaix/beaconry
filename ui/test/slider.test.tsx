@@ -113,6 +113,23 @@ describe('a slider whose range starts between two steps', () => {
     expect(high.onCommit).toHaveBeenCalledExactlyOnceWith(167.5);
   });
 
+  it.each([
+    { min: 0.25, max: 24 },
+    { min: 0.5, max: 168 },
+    { min: 0.75, max: 168 },
+    { min: 0.25, max: 167.25 },
+  ])('commits the ends themselves, not the step beside them: $min to $max', (range) => {
+    for (const end of ['min', 'max'] as const) {
+      const entry = { ...hours, ...range, value: 12 };
+      const { input, onCommit } = slider(undefined, entry);
+      fireEvent.change(input, { target: { value: input[end] } });
+      expect(input.value).toBe(input[end]);
+      fireEvent.keyUp(input, { key: 'ArrowRight' });
+      expect(onCommit).toHaveBeenCalledExactlyOnceWith(range[end]);
+      cleanup();
+    }
+  });
+
   it('leaves a range that starts on a step as it is', () => {
     const { input } = slider(undefined, { ...hours, min: 2.5, max: 20, value: 3 });
     expect([input.min, input.max, input.step]).toEqual(['2.5', '20', '0.5']);
