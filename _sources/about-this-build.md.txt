@@ -5,17 +5,19 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-25 11:23 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/15307b8d5fc46c92cd0a70d3a6d057a87decd3f2"><code>15307b8</code></a> on branch <code>main</code>, for **beaconry 0.0.30** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-26 04:13 UTC** from commit <a href="https://github.com/addaix/beaconry/commit/261169da1e11ab61a15cc71b25bc08cd3327bf56"><code>261169d</code></a> on branch <code>main</code>, for **beaconry 0.0.31** (from <code>pyproject.toml</code>).
 
-:::{note}
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+:::{warning}
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.31) is behind the latest release on PyPI (0.0.32): `pip install beaconry` gives newer code than these docs describe.
 :::
 
 ## Source
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/beaconry/commit/15307b8d5fc46c92cd0a70d3a6d057a87decd3f2"><code>15307b8d5fc46c92cd0a70d3a6d057a87decd3f2</code></a> |
+| Commit | <a href="https://github.com/addaix/beaconry/commit/261169da1e11ab61a15cc71b25bc08cd3327bf56"><code>261169da1e11ab61a15cc71b25bc08cd3327bf56</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -26,9 +28,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>addaix/beaconry</code> |
-| Run | <a href="https://github.com/addaix/beaconry/actions/runs/51777173190">51777173190</a> |
+| Run | <a href="https://github.com/addaix/beaconry/actions/runs/51895032901">51895032901</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>15307b8d5fc46c92cd0a70d3a6d057a87decd3f2</code> (in the history of the built commit) |
+| Event commit | <code>261169da1e11ab61a15cc71b25bc08cd3327bf56</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,13 +55,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/beaconry/0.0.30/">0.0.30</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/beaconry/0.0.32/">0.0.32</a>, newer than the documented version (0.0.31).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/beaconry && cd beaconry
-git checkout 15307b8d5fc46c92cd0a70d3a6d057a87decd3f2
+git checkout 261169da1e11ab61a15cc71b25bc08cd3327bf56
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
