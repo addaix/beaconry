@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BeaconsClient } from '../src/client';
 import { BeaconsProvider, SettingsPanel } from '../src/react';
+import type { Ack } from '../src/schemas';
+import { createBeaconsStore } from '../src/store';
 
 afterEach(cleanup);
 
@@ -35,5 +37,52 @@ describe('an acknowledgement of all', () => {
     await acknowledged({ ...made, ...rest });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/still repeat/i)).toBeNull();
+  });
+});
+
+describe('the checks left uncovered, once the settings are loaded again', () => {
+  const all = { ...made, uncovered: ['db', 'svc:web'] };
+
+  /** A store over a server that, as the real one, never repeats `uncovered` in the settings. */
+  function served(...answers: Ack[]) {
+    const acks: Ack[] = [];
+    const store = createBeaconsStore({
+      settings: async () => structuredClone({ ...view, acks }),
+      ack: async () => {
+        const { uncovered, ...kept } = answers.shift()!;
+        acks.push(kept);
+        return uncovered ? { ...kept, uncovered } : kept;
+      },
+    } as unknown as BeaconsClient);
+    return { store, acks, left: () => store.getState().settings.tw!.acks.map((a) => a.uncovered) };
+  }
+
+  it('keeps those that still repeat, without the one acknowledged from its notice', async () => {
+    const { store, left } = served(all, { ...made, id: 'a-2', keys: ['db'] });
+    const { loadSettings, ack } = store.getState();
+    await loadSettings('tw');
+    await ack('tw', 'all');
+    await ack('tw', 'db');
+    expect(left()).toEqual([['svc:web'], undefined]);
+    await loadSettings('tw');
+    expect(left()).toEqual([['svc:web'], undefined]);
+  });
+
+  it('forgets one that was acknowledged elsewhere', async () => {
+    const { store, acks, left } = served(all);
+    await store.getState().loadSettings('tw');
+    await store.getState().ack('tw', 'all');
+    acks.push({ ...made, id: 'a-9', keys: ['svc:web'] });
+    await store.getState().loadSettings('tw');
+    expect(left()).toEqual([['db'], undefined]);
+  });
+
+  it('takes the word of the last acknowledgement of all', async () => {
+    const { store, left } = served(all, { ...made, id: 'a-2', uncovered: ['db'] });
+    await store.getState().loadSettings('tw');
+    await store.getState().ack('tw', 'all');
+    await store.getState().ack('tw', 'all');
+    await store.getState().loadSettings('tw');
+    expect(left()).toEqual([undefined, ['db']]);
   });
 });

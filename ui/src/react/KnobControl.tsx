@@ -7,7 +7,7 @@
 import { RotateCcw } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { humanize, withUnit } from '../format';
-import { parseKnobValue, type KnobField } from '../knobs';
+import { parseKnobValue, withinRange, type KnobField } from '../knobs';
 import { Button } from './Button';
 
 /** Half the width of the browser's range thumb (16 px in Chromium and WebKit). */
@@ -22,7 +22,7 @@ export interface KnobControlProps {
 }
 
 export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps) {
-  const { name, entry, field, step } = knob;
+  const { name, entry, field, step, track } = knob;
   const id = useId();
   const saved = entry.value;
   const [draft, setDraft] = useState<unknown>(saved);
@@ -49,7 +49,7 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
   };
 
   const commitMove = (input: HTMLInputElement) => {
-    if (moved.current) void commit(Number(input.value));
+    if (moved.current) void commit(withinRange(entry, Number(input.value)));
   };
 
   const label = humanize(name);
@@ -57,9 +57,8 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
   const shown = error || local;
   let control: React.ReactNode;
 
-  if (field.widget === 'slider' && entry.min !== undefined && entry.max !== undefined) {
-    const min = entry.min;
-    const max = entry.max;
+  if (field.widget === 'slider' && track) {
+    const { min, max } = track;
     const pct = ((Number(saved) - min) / (max - min || 1)) * 100;
     // The native thumb is inset by half its width at each end; the ghost is inset the same.
     const ghostLeft = `calc(${pct}% + ${THUMB_HALF_PX - (pct / 50) * THUMB_HALF_PX}px)`;
@@ -81,7 +80,7 @@ export function KnobControl({ knob, pending, error, onCommit }: KnobControlProps
             onPointerDown={() => setDragging(true)}
             onChange={(e) => {
               moved.current = true;
-              setDraft(Number(e.target.value));
+              setDraft(withinRange(entry, Number(e.target.value)));
             }}
             onPointerUp={(e) => {
               setDragging(false);
